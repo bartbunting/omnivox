@@ -1,7 +1,7 @@
 {
   "settings": {
-    "output": "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-fast",
-    "program": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
+    "output": "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-fast",
+    "program": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
     "engine": "dectalk",
     "voice": "paul",
     "rate": "150",

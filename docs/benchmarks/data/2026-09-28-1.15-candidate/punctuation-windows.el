@@ -2,15 +2,15 @@
 ;; Qualification through the actual bundled WSL launcher and native service.
 (require 'ert)
 (require 'cl-lib)
-(load "/home/bart/src/emacsvox/lisp/emacsvox-preamble.el" nil nil)
+(load "/home/example/src/emacsvox/lisp/emacsvox-preamble.el" nil nil)
 (require 'omnivox-punctuation)
 (require 'tts-speak)
 (ert-deftest punctuation-windows-launcher-round-trip ()
-  (let* ((root (make-temp-file "/mnt/c/Users/bart/AppData/Local/Temp/omnivox punctuation editor " t))
+  (let* ((root (make-temp-file "/mnt/c/Users/example/AppData/Local/Temp/omnivox punctuation editor " t))
          (file (expand-file-name "config.json" root))
          (process-environment (copy-sequence process-environment))
          (tts-program "omnivox")
-         (emacsvox-servers-directory "/home/bart/src/emacsvox/servers/")
+         (emacsvox-servers-directory "/home/example/src/emacsvox/servers/")
          (load-path load-path))
     (unwind-protect
         (progn

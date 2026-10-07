@@ -1,6 +1,6 @@
 import argparse, copy, hashlib, importlib.util, json, random, subprocess, sys
 from pathlib import Path
-root=Path('/home/bart/src/emacsvox')
+root=Path('/home/example/src/emacsvox')
 spec=importlib.util.spec_from_file_location('benchmark',root/'utils/voice_benchmark.py')
 b=importlib.util.module_from_spec(spec);spec.loader.exec_module(b)
 parser=argparse.ArgumentParser()

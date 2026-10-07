@@ -1,7 +1,7 @@
 import json,subprocess
 from pathlib import Path
-root=Path('/home/bart/src/emacsvox/.benchmarks/dectalk-letter-buffer-2026-09-20')
-program='/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe'
+root=Path('/home/example/src/emacsvox/.benchmarks/dectalk-letter-buffer-2026-09-20')
+program='/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe'
 manifest=[]
 for name,script,args in [
  ('deployment-matched','measure-letters.py',[]),

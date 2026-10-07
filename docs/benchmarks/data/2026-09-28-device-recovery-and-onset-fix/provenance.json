@@ -27,7 +27,7 @@
     "omnivox-audio/src/tone.rs": "f5da54d19ad6462e123f255aefe56beb36a174f50c50e1b2e6202ed7799fef69"
   },
   "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.97.1\nLLVM version: 22.1.6\n",
-  "linux": "Linux URSYS-8M3WMB4 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux",
+  "linux": "Linux example-host 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux",
   "windows": "Microsoft Windows NT 10.0.26200.0",
   "commands": [
     "cargo +1.97.1 test --locked --workspace",
@@ -48,7 +48,7 @@
   "development_staging": {
     "recorded_utc": "2026-09-28T09:52:53.847134+00:00",
     "command": "make windows-omnivox-dev",
-    "cwd": "/home/bart/src/emacsvox",
+    "cwd": "/home/example/src/emacsvox",
     "exit_code": 0,
     "build_id": "ad5be9cca3f9e40b",
     "runtime_provenance": "runtime-PROVENANCE",

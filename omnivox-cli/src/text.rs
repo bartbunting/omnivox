@@ -1051,10 +1051,10 @@ mod tests {
 
     #[test]
     fn test_parse_resource_path_preserves_unquoted_windows_backslashes() {
-        let path = r"C:\Users\Bart\sounds\complete.ogg";
+        let path = r"C:\Users\example\sounds\complete.ogg";
         assert_eq!(parse_resource_path(path).unwrap(), PathBuf::from(path));
 
-        let encoded = r#""C:\\Users\\Bart\\sounds\\complete.ogg""#;
+        let encoded = r#""C:\\Users\\example\\sounds\\complete.ogg""#;
         assert_eq!(parse_resource_path(encoded).unwrap(), PathBuf::from(path));
     }
 

@@ -12,9 +12,9 @@
     "preferred_engine_id": null,
     "replacement_burst": 5,
     "server_command": [
-      "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/f2321317c67b838f/omnivox.exe",
+      "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/f2321317c67b838f/omnivox.exe",
       "--config-dir",
-      "C:\\Users\\bart\\AppData\\Local\\Temp\\omnivox-chunk-benchmark-a3l5se4k\\15",
+      "C:\\Users\\example\\AppData\\Local\\Temp\\omnivox-chunk-benchmark-a3l5se4k\\15",
       "--audio-output",
       "null"
     ],

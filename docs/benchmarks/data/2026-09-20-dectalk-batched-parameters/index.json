@@ -1,7 +1,7 @@
 {
   "implementation_commit": "8119e02d1d17e9214a00a2042cd4a57a7b86b099",
   "emacsvox_commit": "55a31047285cd183a3ee34f368007466d0341e15",
-  "source_directory": "/home/bart/src/emacsvox/.benchmarks/dectalk-parameter-barrier-2026-09-20",
+  "source_directory": "/home/example/src/emacsvox/.benchmarks/dectalk-parameter-barrier-2026-09-20",
   "files": [
     {
       "path": "candidate.json",

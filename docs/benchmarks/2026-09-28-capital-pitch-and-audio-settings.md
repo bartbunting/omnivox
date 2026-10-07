@@ -89,7 +89,7 @@ not acceptance. No failing run is counted as a pass.
 ## Reproduction
 
 Use the pinned Rust 1.97.1 toolchain and prepared native inputs. This run reused
-`CARGO_TARGET_DIR=/home/bart/ov113.v3MoTB`, disabled incremental compilation and
+`CARGO_TARGET_DIR=/home/example/ov113.v3MoTB`, disabled incremental compilation and
 set `OMNIVOX_PIPER_INPUTS_DIR` to the verified repository Piper input directory.
 From the Omnivox root:
 

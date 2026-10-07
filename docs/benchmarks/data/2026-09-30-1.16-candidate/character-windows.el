@@ -14,7 +14,7 @@
 (require 'cl-lib)
 (require 'ert)
 (setq load-prefer-newer t)
-(let* ((root "/home/bart/src/emacsvox/")
+(let* ((root "/home/example/src/emacsvox/")
        (directory (expand-file-name "lisp/" root))
        (source (getenv "EMACSVOX_CHARACTER_TEST_SOURCE")))
   (add-to-list 'load-path directory)

@@ -12,7 +12,7 @@
   "flavour": "legacy",
   "iterations": 5,
   "mode": "warm",
-  "omnivox_root": "/home/bart/src/omnivox",
+  "omnivox_root": "/home/example/src/omnivox",
   "rate": 225,
   "replacement_burst": 5,
   "route": {
@@ -22,7 +22,7 @@
     "value": 61,
     "voice": "paul"
   },
-  "server": "/home/bart/src/emacsvox/servers/omnivox",
+  "server": "/home/example/src/emacsvox/servers/omnivox",
   "timeout": 30,
   "warmups": 3
 }

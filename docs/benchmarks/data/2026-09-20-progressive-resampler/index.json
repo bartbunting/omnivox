@@ -2,8 +2,8 @@
   "configuration": {
     "audio_output": "null",
     "display": "xvfb",
-    "emacs": "/home/bart/opt/emacs-31/bin/emacs-31.0.90",
-    "omnivox_root": "/home/bart/src/omnivox",
+    "emacs": "/home/example/opt/emacs-31/bin/emacs-31.0.90",
+    "omnivox_root": "/home/example/src/omnivox",
     "rate": 225,
     "routes": [
       {
@@ -30,42 +30,42 @@
       }
     ],
     "runtime_inputs": {
-      "ESPEAK_NG_DATA": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/espeak-data/9a2e176369cfe0b982737abf6c26037f21d2b9af2a2fabcc08062864d0157718",
-      "OMNIVOX_DECTALK_DLL": "/mnt/c/Users/bart/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll",
-      "dectalk-dictionary": "/mnt/c/Users/bart/AppData/Local/Omnivox/runtimes/dectalk/x86/dtalk_us.dic",
+      "ESPEAK_NG_DATA": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/espeak-data/9a2e176369cfe0b982737abf6c26037f21d2b9af2a2fabcc08062864d0157718",
+      "OMNIVOX_DECTALK_DLL": "/mnt/c/Users/example/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll",
+      "dectalk-dictionary": "/mnt/c/Users/example/AppData/Local/Omnivox/runtimes/dectalk/x86/dtalk_us.dic",
       "eloquence-runtime": "/mnt/c/Program Files (x86)/Freedom Scientific/Shared/Eloquence/6.1"
     },
     "schema": 1,
     "seed": 71423,
     "targets": [
       {
-        "emacsvox_root": "/home/bart/src/emacsvox",
+        "emacsvox_root": "/home/example/src/emacsvox",
         "environment": {
-          "ESPEAK_NG_DATA": "C:/Users/bart/AppData/Local/Emacsvox/Omnivox/espeak-data/9a2e176369cfe0b982737abf6c26037f21d2b9af2a2fabcc08062864d0157718",
-          "OMNIVOX_DECTALK_DLL": "C:/Users/bart/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll",
+          "ESPEAK_NG_DATA": "C:/Users/example/AppData/Local/Emacsvox/Omnivox/espeak-data/9a2e176369cfe0b982737abf6c26037f21d2b9af2a2fabcc08062864d0157718",
+          "OMNIVOX_DECTALK_DLL": "C:/Users/example/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll",
           "OMNIVOX_ECI_DLL": "C:/Program Files (x86)/Freedom Scientific/Shared/Eloquence/6.1/ECI.DLL",
-          "OMNIVOX_PROGRAM": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/6e55a493cb9d2562/omnivox.exe",
+          "OMNIVOX_PROGRAM": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/6e55a493cb9d2562/omnivox.exe",
           "RUST_LOG": "warn"
         },
         "id": "before",
         "native": false,
-        "program": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/6e55a493cb9d2562/omnivox.exe",
-        "server": "/home/bart/src/emacsvox/servers/omnivox",
+        "program": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/6e55a493cb9d2562/omnivox.exe",
+        "server": "/home/example/src/emacsvox/servers/omnivox",
         "ui": false
       },
       {
-        "emacsvox_root": "/home/bart/src/emacsvox",
+        "emacsvox_root": "/home/example/src/emacsvox",
         "environment": {
-          "ESPEAK_NG_DATA": "C:/Users/bart/AppData/Local/Emacsvox/Omnivox/espeak-data/9a2e176369cfe0b982737abf6c26037f21d2b9af2a2fabcc08062864d0157718",
-          "OMNIVOX_DECTALK_DLL": "C:/Users/bart/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll",
+          "ESPEAK_NG_DATA": "C:/Users/example/AppData/Local/Emacsvox/Omnivox/espeak-data/9a2e176369cfe0b982737abf6c26037f21d2b9af2a2fabcc08062864d0157718",
+          "OMNIVOX_DECTALK_DLL": "C:/Users/example/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll",
           "OMNIVOX_ECI_DLL": "C:/Program Files (x86)/Freedom Scientific/Shared/Eloquence/6.1/ECI.DLL",
-          "OMNIVOX_PROGRAM": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/f73e3fc2b777f977/omnivox.exe",
+          "OMNIVOX_PROGRAM": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/f73e3fc2b777f977/omnivox.exe",
           "RUST_LOG": "warn"
         },
         "id": "after",
         "native": false,
-        "program": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/f73e3fc2b777f977/omnivox.exe",
-        "server": "/home/bart/src/emacsvox/servers/omnivox",
+        "program": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/f73e3fc2b777f977/omnivox.exe",
+        "server": "/home/example/src/emacsvox/servers/omnivox",
         "ui": false
       }
     ],
@@ -81,7 +81,7 @@
     "voice_benchmark_server.py": "54120e495c097971015eb54489c48ce47b926deb7cb075b72d9c1ff43f5cf1e8"
   },
   "host": {
-    "hostname": "URSYS-8M3WMB4",
+    "hostname": "[redacted]",
     "machine": "x86_64",
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "python": "3.14.4"
@@ -1083,15 +1083,15 @@
         "omnivox-espeak-data.sha256": "c692aa80efdd85fdb87e68f883fbe46467366eb448d6fdf7c96859bc75303b3a",
         "omnivox-espeak-voices-v1.json": "159ddecb9f2af4822139ea49a9d59cb18deb2d7be6d6eea240aae65a8a4cd9f3"
       },
-      "path": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/espeak-data/9a2e176369cfe0b982737abf6c26037f21d2b9af2a2fabcc08062864d0157718",
+      "path": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/espeak-data/9a2e176369cfe0b982737abf6c26037f21d2b9af2a2fabcc08062864d0157718",
       "sha256": "d44903c76a52e16e882dc670d1950e8c104cfa6e06943a9aa98844f13b49569d"
     },
     "OMNIVOX_DECTALK_DLL": {
-      "path": "/mnt/c/Users/bart/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll",
+      "path": "/mnt/c/Users/example/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll",
       "sha256": "af25879d858846aaaa80b8f9626b1cbf4e57a1ab0467e8e2d82990558033c852"
     },
     "dectalk-dictionary": {
-      "path": "/mnt/c/Users/bart/AppData/Local/Omnivox/runtimes/dectalk/x86/dtalk_us.dic",
+      "path": "/mnt/c/Users/example/AppData/Local/Omnivox/runtimes/dectalk/x86/dtalk_us.dic",
       "sha256": "72271446c6d656842b389ff67f2bfafd6e0d4732f8a3a37442133dfb206206e7"
     },
     "eloquence-runtime": {

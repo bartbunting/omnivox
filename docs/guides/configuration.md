@@ -293,7 +293,7 @@ Replace its path and ID with those supplied by the helper's author.
    {
      "schema": 1,
      "engine_id": "wintalker",
-     "program": "C:\\Users\\me\\speech\\omnivox-wintalker-helper.exe",
+     "program": "C:\\Users\\example\\speech\\omnivox-wintalker-helper.exe",
      "timeouts": {
        "synthesis_idle_ms": 60000
      }

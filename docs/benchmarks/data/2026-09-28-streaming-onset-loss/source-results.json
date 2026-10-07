@@ -2,10 +2,10 @@
   "chirp-22050-1": {
     "command": [
       "/tmp/omnivox-1.14-onset-source-42kiksm_/target/debug/examples/onset_probe",
-      "/mnt/c/Users/bart/AppData/Local/Temp/omnivox-loopback-uw2uok6u/chirp-22050-1.pcm",
+      "/mnt/c/Users/example/AppData/Local/Temp/omnivox-loopback-uw2uok6u/chirp-22050-1.pcm",
       "22050",
       "1",
-      "/mnt/c/Users/bart/AppData/Local/Temp/omnivox-loopback-uw2uok6u/probe-chirp-22050-1"
+      "/mnt/c/Users/example/AppData/Local/Temp/omnivox-loopback-uw2uok6u/probe-chirp-22050-1"
     ],
     "counts": "source=2646 buffered=5032 progressive=5292",
     "dropped_frames": 256,
@@ -35,10 +35,10 @@
   "chirp-16000-1": {
     "command": [
       "/tmp/omnivox-1.14-onset-source-42kiksm_/target/debug/examples/onset_probe",
-      "/mnt/c/Users/bart/AppData/Local/Temp/omnivox-loopback-uw2uok6u/chirp-16000-1.pcm",
+      "/mnt/c/Users/example/AppData/Local/Temp/omnivox-loopback-uw2uok6u/chirp-16000-1.pcm",
       "16000",
       "1",
-      "/mnt/c/Users/bart/AppData/Local/Temp/omnivox-loopback-uw2uok6u/probe-chirp-16000-1"
+      "/mnt/c/Users/example/AppData/Local/Temp/omnivox-loopback-uw2uok6u/probe-chirp-16000-1"
     ],
     "counts": "source=1920 buffered=4934 progressive=5292",
     "dropped_frames": 352,
@@ -68,10 +68,10 @@
   "chirp-22050-1-lead": {
     "command": [
       "/tmp/omnivox-1.14-onset-source-42kiksm_/target/debug/examples/onset_probe",
-      "/mnt/c/Users/bart/AppData/Local/Temp/omnivox-loopback-uw2uok6u/chirp-22050-1-lead.pcm",
+      "/mnt/c/Users/example/AppData/Local/Temp/omnivox-loopback-uw2uok6u/chirp-22050-1-lead.pcm",
       "22050",
       "1",
-      "/mnt/c/Users/bart/AppData/Local/Temp/omnivox-loopback-uw2uok6u/probe-chirp-22050-1-lead"
+      "/mnt/c/Users/example/AppData/Local/Temp/omnivox-loopback-uw2uok6u/probe-chirp-22050-1-lead"
     ],
     "counts": "source=3087 buffered=5914 progressive=6174",
     "dropped_frames": 256,

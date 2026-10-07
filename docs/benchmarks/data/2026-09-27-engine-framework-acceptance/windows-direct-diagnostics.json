@@ -1,7 +1,7 @@
 [
   {
     "command": [
-      "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/308ff70ae39887f0/omnivox.exe",
+      "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/308ff70ae39887f0/omnivox.exe",
       "--engine",
       "espeak",
       "--list-voices-alist"
@@ -12,7 +12,7 @@
   },
   {
     "command": [
-      "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/308ff70ae39887f0/omnivox.exe",
+      "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/308ff70ae39887f0/omnivox.exe",
       "--engine",
       "flite",
       "--list-voices-alist"
@@ -23,7 +23,7 @@
   },
   {
     "command": [
-      "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/308ff70ae39887f0/omnivox.exe",
+      "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/308ff70ae39887f0/omnivox.exe",
       "--engine",
       "rutts",
       "--list-voices-alist"

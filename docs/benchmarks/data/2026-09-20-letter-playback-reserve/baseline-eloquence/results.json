@@ -1,7 +1,7 @@
 {
   "settings": {
-    "output": "/home/bart/src/emacsvox/.benchmarks/dectalk-letter-buffer-2026-09-20/baseline-eloquence",
-    "program": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/f8b3b04d3243ee76/omnivox.exe",
+    "output": "/home/example/src/emacsvox/.benchmarks/dectalk-letter-buffer-2026-09-20/baseline-eloquence",
+    "program": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/f8b3b04d3243ee76/omnivox.exe",
     "engine": "eloquence",
     "voice": "v1",
     "rate": "85",

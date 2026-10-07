@@ -2,7 +2,7 @@
 import hashlib,json,shutil,subprocess,sys
 from pathlib import Path
 root=Path(__file__).resolve().parent
-evox=Path('/home/bart/src/emacsvox'); ovx=Path('/home/bart/src/omnivox')
+evox=Path('/home/example/src/emacsvox'); ovx=Path('/home/example/src/omnivox')
 current=(root/'staged-runtime/current').resolve(strict=True)
 assert (current/'PROVENANCE').is_file()
 windows=Path((current/'windows-runtime.path').read_text().strip())
@@ -10,7 +10,7 @@ windows=Path((current/'windows-runtime.path').read_text().strip())
 print('staged path',windows,flush=True)
 if not windows.is_dir():
  windows=Path(subprocess.check_output(['wslpath','-u',str(windows)],text=True).strip())
-programs={'before':Path('/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe'),'after':windows/'omnivox.exe'}
+programs={'before':Path('/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe'),'after':windows/'omnivox.exe'}
 shutil.copy2(evox/'.benchmarks/voices.json',root/'voices-plan-used.json')
 manifest={'programs':{k:str(v) for k,v in programs.items()},'jobs':[]}
 for name,program in programs.items():

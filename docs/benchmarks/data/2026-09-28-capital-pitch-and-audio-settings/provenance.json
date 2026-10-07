@@ -6,20 +6,20 @@
   "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]",
   "programs": {
     "linux_debug": {
-      "path": "/home/bart/ov113.v3MoTB/debug/omnivox",
+      "path": "/home/example/ov113.v3MoTB/debug/omnivox",
       "sha256": "768b887f97bd8adc957bbe6c7d24446038e2f6e591fca262c435817ffdf6769f",
       "bytes": 154079240
     },
     "windows_release": {
-      "path": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/ec8c5bf9c84451c8/omnivox.exe",
+      "path": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/ec8c5bf9c84451c8/omnivox.exe",
       "sha256": "dbf10d79bb365a3b407966156d0a0401ab42c982f99d3dca6676c43d619be242",
       "bytes": 15003136
     }
   },
   "linux_environment": {
-    "CARGO_TARGET_DIR": "/home/bart/ov113.v3MoTB",
+    "CARGO_TARGET_DIR": "/home/example/ov113.v3MoTB",
     "CARGO_INCREMENTAL": "0",
-    "OMNIVOX_PIPER_INPUTS_DIR": "/home/bart/src/omnivox/target/piper-inputs/1.7.0/x86_64-unknown-linux-gnu"
+    "OMNIVOX_PIPER_INPUTS_DIR": "/home/example/src/omnivox/target/piper-inputs/1.7.0/x86_64-unknown-linux-gnu"
   },
   "fixture_sources": [
     {
@@ -59,9 +59,9 @@
   "windows_os": "Microsoft Windows NT 10.0.26200.0",
   "linux_source_note": "Linux checks ran before committing each slice; final post-check edits were documentation/comments. Full Windows build uses committed source.",
   "windows_staging": {
-    "command": "make windows-omnivox-dev OMNIVOX_RUNTIME_DIR=/home/bart/src/omnivox/target/presentation-settings-windows",
-    "cwd": "/home/bart/src/emacsvox",
-    "native_runtime": "C:\\Users\\bart\\AppData\\Local\\Emacsvox\\Omnivox\\runtime\\ec8c5bf9c84451c8",
+    "command": "make windows-omnivox-dev OMNIVOX_RUNTIME_DIR=/home/example/src/omnivox/target/presentation-settings-windows",
+    "cwd": "/home/example/src/emacsvox",
+    "native_runtime": "C:\\Users\\example\\AppData\\Local\\Emacsvox\\Omnivox\\runtime\\ec8c5bf9c84451c8",
     "provenance_file": "windows-PROVENANCE",
     "installed_launcher_changed": false
   }

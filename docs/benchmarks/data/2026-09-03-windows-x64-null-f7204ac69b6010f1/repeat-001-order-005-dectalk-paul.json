@@ -16,7 +16,7 @@
     "preferred_engine_id": "dectalk",
     "replacement_burst": 5,
     "server_command": [
-      "/home/bart/src/emacsvox/servers/omnivox",
+      "/home/example/src/emacsvox/servers/omnivox",
       "--audio-output",
       "null"
     ],
