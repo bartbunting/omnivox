@@ -1,6 +1,6 @@
 from pathlib import Path
 import hashlib, json, subprocess, sys
-sys.path.insert(0, '/home/bart/src/omnivox-issue-3-main/tools')
+sys.path.insert(0, '/home/example/src/omnivox-issue-3-main/tools')
 from verify_release_asset_set import require_exact_names, checksum_names
 root = Path(__file__).parent
 raw = subprocess.check_output(['gh','api','repos/bartbunting/omnivox/releases/tags/v1.16.0'])

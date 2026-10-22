@@ -16,22 +16,22 @@
   "output_events": [
     {
       "launcher_pid": 674319,
-      "source_log": "/home/bart/.local/state/emacsvox/omnivox/omnivox-20260928T095828Z-674319-part000001.log",
+      "source_log": "/home/example/.local/state/emacsvox/omnivox/omnivox-20260928T095828Z-674319-part000001.log",
       "device_events": [
         "2026-09-28T09:58:34.188763Z  INFO Initializing audio output audio_backend=Device",
-        "2026-09-28T09:58:34.696967Z  INFO Following Windows default audio output lifecycle_stage=\"output_device_ready\" device_id=Some(\"{0.0.0.00000000}.{4c3fe051-bea7-4199-85a3-3e10957f1b90}\")",
-        "2026-09-28T09:58:47.789925Z  INFO Following Windows default audio output lifecycle_stage=\"output_device_ready\" device_id=Some(\"{0.0.0.00000000}.{8b5bb0dc-0a59-40e2-a746-bfd1381acee9}\")",
-        "2026-09-28T09:59:03.280421Z  INFO Following Windows default audio output lifecycle_stage=\"output_device_ready\" device_id=Some(\"{0.0.0.00000000}.{4c3fe051-bea7-4199-85a3-3e10957f1b90}\")"
+        "2026-09-28T09:58:34.696967Z  INFO Following Windows default audio output lifecycle_stage=\"output_device_ready\" device_id=Some(\"{endpoint-3ff76944ae72}\")",
+        "2026-09-28T09:58:47.789925Z  INFO Following Windows default audio output lifecycle_stage=\"output_device_ready\" device_id=Some(\"{endpoint-6a859a8ab2bb}\")",
+        "2026-09-28T09:59:03.280421Z  INFO Following Windows default audio output lifecycle_stage=\"output_device_ready\" device_id=Some(\"{endpoint-3ff76944ae72}\")"
       ]
     },
     {
       "launcher_pid": 674322,
-      "source_log": "/home/bart/.local/state/emacsvox/omnivox/omnivox-20260928T095828Z-674322-part000001.log",
+      "source_log": "/home/example/.local/state/emacsvox/omnivox/omnivox-20260928T095828Z-674322-part000001.log",
       "device_events": [
         "2026-09-28T09:58:34.319788Z  INFO Initializing audio output audio_backend=Device",
-        "2026-09-28T09:58:34.746599Z  INFO Following Windows default audio output lifecycle_stage=\"output_device_ready\" device_id=Some(\"{0.0.0.00000000}.{4c3fe051-bea7-4199-85a3-3e10957f1b90}\")",
-        "2026-09-28T09:58:47.844092Z  INFO Following Windows default audio output lifecycle_stage=\"output_device_ready\" device_id=Some(\"{0.0.0.00000000}.{8b5bb0dc-0a59-40e2-a746-bfd1381acee9}\")",
-        "2026-09-28T09:59:03.246359Z  INFO Following Windows default audio output lifecycle_stage=\"output_device_ready\" device_id=Some(\"{0.0.0.00000000}.{4c3fe051-bea7-4199-85a3-3e10957f1b90}\")"
+        "2026-09-28T09:58:34.746599Z  INFO Following Windows default audio output lifecycle_stage=\"output_device_ready\" device_id=Some(\"{endpoint-3ff76944ae72}\")",
+        "2026-09-28T09:58:47.844092Z  INFO Following Windows default audio output lifecycle_stage=\"output_device_ready\" device_id=Some(\"{endpoint-6a859a8ab2bb}\")",
+        "2026-09-28T09:59:03.246359Z  INFO Following Windows default audio output lifecycle_stage=\"output_device_ready\" device_id=Some(\"{endpoint-3ff76944ae72}\")"
       ]
     }
   ]

@@ -1,5 +1,5 @@
 {
-  "runtime": "C:\\Users\\bart\\AppData\\Local\\Emacsvox\\Omnivox\\runtime\\454e40235fb929ce",
+  "runtime": "C:\\Users\\example\\AppData\\Local\\Emacsvox\\Omnivox\\runtime\\454e40235fb929ce",
   "checks": [
     {
       "name": "windows-framework-process-final",
@@ -7,7 +7,7 @@
         "python3",
         "tools/verify_engine_configuration.py",
         "--windows",
-        "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/454e40235fb929ce/omnivox.exe"
+        "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/454e40235fb929ce/omnivox.exe"
       ],
       "exit_code": 0,
       "elapsed_seconds": 14.812221912958194
@@ -15,7 +15,7 @@
     {
       "name": "windows-compiled-emacs",
       "command": [
-        "/home/bart/opt/emacs-31/bin/emacs",
+        "/home/example/opt/emacs-31/bin/emacs",
         "-Q",
         "--batch",
         "-L",
@@ -25,7 +25,7 @@
         "-l",
         "test/omnivox-library-tests.el",
         "--eval",
-        "(progn (setq temporary-file-directory \"/mnt/c/Users/bart/AppData/Local/Temp/\") (dolist (fn (quote (tts-initialize omnivox-library--acknowledge-engines))) (unless (string-suffix-p \".elc\" (symbol-file fn (quote defun))) (error \"Expected compiled acceptance: %S\" fn))) (ert-run-tests-batch-and-exit \"omnivox-library-engine-\"))"
+        "(progn (setq temporary-file-directory \"/mnt/c/Users/example/AppData/Local/Temp/\") (dolist (fn (quote (tts-initialize omnivox-library--acknowledge-engines))) (unless (string-suffix-p \".elc\" (symbol-file fn (quote defun))) (error \"Expected compiled acceptance: %S\" fn))) (ert-run-tests-batch-and-exit \"omnivox-library-engine-\"))"
       ],
       "exit_code": 1,
       "elapsed_seconds": 1.5189626680221409

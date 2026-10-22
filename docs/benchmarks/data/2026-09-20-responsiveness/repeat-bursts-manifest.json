@@ -3,10 +3,10 @@
     "name": "after-bursts-1",
     "command": [
       "/usr/bin/python3",
-      "/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py",
-      "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-bursts-1",
+      "/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py",
+      "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-bursts-1",
       "--program",
-      "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe"
+      "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe"
     ],
     "exit_code": 0
   },
@@ -14,10 +14,10 @@
     "name": "before-bursts-1",
     "command": [
       "/usr/bin/python3",
-      "/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py",
-      "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/before-bursts-1",
+      "/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py",
+      "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/before-bursts-1",
       "--program",
-      "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe"
+      "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe"
     ],
     "exit_code": 0
   },
@@ -25,10 +25,10 @@
     "name": "before-bursts-2",
     "command": [
       "/usr/bin/python3",
-      "/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py",
-      "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/before-bursts-2",
+      "/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py",
+      "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/before-bursts-2",
       "--program",
-      "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe"
+      "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe"
     ],
     "exit_code": 0
   },
@@ -36,10 +36,10 @@
     "name": "after-bursts-2",
     "command": [
       "/usr/bin/python3",
-      "/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py",
-      "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-bursts-2",
+      "/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py",
+      "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-bursts-2",
       "--program",
-      "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe"
+      "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe"
     ],
     "exit_code": 0
   }

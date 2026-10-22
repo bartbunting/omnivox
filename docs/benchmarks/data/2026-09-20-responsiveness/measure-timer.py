@@ -1,6 +1,6 @@
 import base64, hashlib, json, os, sys, time
 from pathlib import Path
-sys.path.insert(0, '/home/bart/src/omnivox/tools')
+sys.path.insert(0, '/home/example/src/omnivox/tools')
 from test_helper6_eloquence import Session
 root=Path(__file__).resolve().parent
 program=root/'timer-probe/bin/OmnivoxDectalkHelper32.exe'
@@ -8,7 +8,7 @@ os.environ['WSLENV']=os.environ.get('WSLENV','')+':OMNIVOX_PROBE_TIMER'
 rows=[]
 for block, enabled in enumerate([False,True,True,False]):
  os.environ['OMNIVOX_PROBE_TIMER']='1' if enabled else '0'
- session=Session(program,'C:/Users/bart/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll')
+ session=Session(program,'C:/Users/example/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll')
  try:
   for text in ['a','b','w','A','A short line for the timing comparison.']:
    for i in range(23):

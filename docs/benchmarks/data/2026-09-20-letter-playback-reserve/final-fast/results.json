@@ -1,7 +1,7 @@
 {
   "settings": {
-    "output": "/home/bart/src/emacsvox/.benchmarks/dectalk-letter-buffer-2026-09-20/final-fast",
-    "program": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/d214e1ecc77ec84f/omnivox.exe",
+    "output": "/home/example/src/emacsvox/.benchmarks/dectalk-letter-buffer-2026-09-20/final-fast",
+    "program": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/d214e1ecc77ec84f/omnivox.exe",
     "engine": "dectalk",
     "voice": "paul",
     "rate": "150",

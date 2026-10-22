@@ -2,7 +2,7 @@ import json,subprocess,sys
 from pathlib import Path
 root=Path(__file__).resolve().parent
 programs=json.loads((root/'acceptance-manifest.json').read_text())['programs']
-script=Path('/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py')
+script=Path('/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py')
 manifest=[]
 for repeat in (1,2):
  for target in (['after','before'] if repeat==1 else ['before','after']):

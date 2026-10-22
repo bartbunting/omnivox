@@ -97,7 +97,7 @@ historical control, not an otherwise identical build configuration.
 - Validation used a fresh, short on-disk Cargo target directory. An old shared
   cache pointed to another checkout and omitted the new tests; those results
   were discarded. A longer fresh directory exceeded upstream Piper/eSpeak path
-  limits, and /tmp ran out of space; final checks used /home/bart/ovx-lat20 and
+  limits, and /tmp ran out of space; final checks used /home/example/ovx-lat20 and
   the existing verified Piper inputs.
 
 No physical onset or macOS performance measurement is claimed. Existing Emacs

@@ -1,4 +1,4 @@
-   Compiling omnivox-audio v1.14.0 (/home/bart/src/omnivox/omnivox-audio)
+   Compiling omnivox-audio v1.14.0 (/home/example/src/omnivox/omnivox-audio)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.25s
      Running unittests src/lib.rs (target/debug/deps/omnivox_audio-ad3a661464747a13)
 

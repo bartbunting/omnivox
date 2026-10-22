@@ -1,6 +1,6 @@
 from pathlib import Path
 import shutil,subprocess,hashlib,json,difflib
-repo=Path('/home/bart/src/omnivox');root=Path('/home/bart/src/emacsvox/.benchmarks/dectalk-latency-2026-09-20')
+repo=Path('/home/example/src/omnivox');root=Path('/home/example/src/emacsvox/.benchmarks/dectalk-latency-2026-09-20')
 dest=root/'probe-source/windows-helpers';dest.mkdir(parents=True,exist_ok=False)
 for name in subprocess.check_output(['git','ls-files','windows-helpers'],cwd=repo,text=True).splitlines():
  p=Path(name);out=dest/p.relative_to('windows-helpers');out.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(repo/p,out)

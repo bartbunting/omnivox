@@ -12,9 +12,9 @@
     "preferred_engine_id": null,
     "replacement_burst": 5,
     "server_command": [
-      "/home/bart/ov113.v3MoTB/debug/omnivox",
+      "/home/example/ov113.v3MoTB/debug/omnivox",
       "--config-dir",
-      "/home/bart/src/omnivox/target/host-configuration-benchmark/15",
+      "/home/example/src/omnivox/target/host-configuration-benchmark/15",
       "--audio-output",
       "null"
     ],

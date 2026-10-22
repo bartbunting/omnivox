@@ -3,14 +3,14 @@
   "omnivox_source": "3ac0991fe5c57f24104d9df9ed062d0aadf695a5",
   "emacsvox_source": "55a31047285cd183a3ee34f368007466d0341e15",
   "implementation_commit": "8119e02d1d17e9214a00a2042cd4a57a7b86b099",
-  "runtime": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656",
+  "runtime": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656",
   "payload_and_transport_sha256": {
-    "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656/omnivox.exe": "18b2f9799eba790b4c859973c766facc87be55826944572337e33232993ca8bf",
-    "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656/OmnivoxDectalkHelper32.exe": "c4e605f39977781b30e867f61929fa3215a0d34d77afe56af3bf2dcd0cf7f258",
-    "/mnt/c/Users/bart/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll": "af25879d858846aaaa80b8f9626b1cbf4e57a1ab0467e8e2d82990558033c852",
-    "/mnt/c/Users/bart/AppData/Local/Omnivox/runtimes/dectalk/x86/dtalk_us.dic": "72271446c6d656842b389ff67f2bfafd6e0d4732f8a3a37442133dfb206206e7",
+    "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656/omnivox.exe": "18b2f9799eba790b4c859973c766facc87be55826944572337e33232993ca8bf",
+    "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656/OmnivoxDectalkHelper32.exe": "c4e605f39977781b30e867f61929fa3215a0d34d77afe56af3bf2dcd0cf7f258",
+    "/mnt/c/Users/example/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll": "af25879d858846aaaa80b8f9626b1cbf4e57a1ab0467e8e2d82990558033c852",
+    "/mnt/c/Users/example/AppData/Local/Omnivox/runtimes/dectalk/x86/dtalk_us.dic": "72271446c6d656842b389ff67f2bfafd6e0d4732f8a3a37442133dfb206206e7",
     "tools/benchmark_server.py": "71cfa6545064133ff776a4ed220957d7f476cb89e2f8bd2e0b6845cf3e75bb8b",
-    "/home/bart/src/emacsvox/servers/omnivox": "83b38b9255627617005f085f50c2604171990dee5668a7cf49ffc80a53ce3753"
+    "/home/example/src/emacsvox/servers/omnivox": "83b38b9255627617005f085f50c2604171990dee5668a7cf49ffc80a53ce3753"
   },
   "original_sha256": {
     "probe-letters.py": "d8163c5c986f1361c6c47e171aec04a7a440839483a7047cbad714cf437f32f3",
@@ -41,7 +41,7 @@
       "probe-letters.py",
       "NEW-OUTPUT",
       "--program",
-      "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656/omnivox.exe",
+      "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656/omnivox.exe",
       "--rate",
       "85"
     ],
@@ -50,7 +50,7 @@
       "probe-device.py",
       "NEW-OUTPUT",
       "--program",
-      "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656/omnivox.exe",
+      "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656/omnivox.exe",
       "--backend",
       "device"
     ],
@@ -59,7 +59,7 @@
       "probe-device.py",
       "NEW-OUTPUT",
       "--program",
-      "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656/omnivox.exe",
+      "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656/omnivox.exe",
       "--backend",
       "null"
     ],
@@ -68,7 +68,7 @@
       "probe-burst.py",
       "NEW-OUTPUT",
       "--program",
-      "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656/omnivox.exe"
+      "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/b98c08411e68a656/omnivox.exe"
     ]
   ],
   "recorded_output_directories": [

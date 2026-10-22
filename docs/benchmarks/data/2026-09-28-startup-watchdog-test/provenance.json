@@ -10,7 +10,7 @@
   "windows_build": "cargo +1.97.1 test --locked -p omnivox-tts --no-default-features --target x86_64-pc-windows-gnu --no-run",
   "workspace": "cargo +1.97.1 test --locked --workspace",
   "lint": "cargo +1.97.1 clippy --locked --workspace --all-targets --features omnivox-cli/piper -- -D warnings",
-  "cargo_target_dir": "/home/bart/ov113.v3MoTB",
+  "cargo_target_dir": "/home/example/ov113.v3MoTB",
   "baseline_instrumentation": "Temporary test-only output recorded result, case, elapsed time and mock deadline remaining. Baseline executable hash was not retained.",
   "share_timeout": "After 37 passing repetitions, attempt 38 exceeded the 15-second process deadline; captured output was not retained."
 }

@@ -1,4 +1,4 @@
-Native acceptance selection: server=/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/f73e3fc2b777f977/omnivox.exe DECtalk=C:/Users/bart/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll Eloquence=automatic discovery
+Native acceptance selection: server=/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/f73e3fc2b777f977/omnivox.exe DECtalk=C:/Users/example/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll Eloquence=automatic discovery
 editor comparison and readback: paul-main passed
 editor comparison and readback: eci-default passed
 native palette save and reload passed
