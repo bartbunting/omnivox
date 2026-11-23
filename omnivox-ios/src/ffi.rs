@@ -1,7 +1,11 @@
 //! Private C boundary used by the paired Swift module. A lane is serially
 //! owned. The immutable resource loader and cancellation token may be shared
 //! with render operations while their owning references remain live.
-use super::{control::PlatformVoice, Worker};
+use super::{
+    control::PlatformVoice,
+    mix::{MixClock, ToneMark},
+    Worker,
+};
 use omnivox_audio::{AudioBuffer, AudioFileLoader, CancellationToken, ToneGenerator};
 use std::ffi::{c_char, CStr, CString};
 use std::{path::Path, ptr, slice, str};
@@ -76,6 +80,109 @@ unsafe extern "C" fn ov_ios_loader_free(loader: *mut AudioFileLoader) {
 #[no_mangle]
 extern "C" fn ov_ios_token_new() -> *mut CancellationToken {
     Box::into_raw(Box::default())
+}
+
+#[no_mangle]
+extern "C" fn ov_ios_mix_new() -> *mut MixClock {
+    Box::into_raw(Box::default())
+}
+
+#[no_mangle]
+unsafe extern "C" fn ov_ios_mix_free(clock: *mut MixClock) {
+    drop(Box::from_raw(clock));
+}
+
+#[no_mangle]
+extern "C" fn ov_ios_mix_tone(
+    clock: &mut MixClock,
+    insert: bool,
+    hz: f32,
+    ms: u32,
+    gain: f32,
+    token: &CancellationToken,
+) -> bool {
+    clock.tone(insert, hz, ms, gain, token).is_some()
+}
+
+#[no_mangle]
+unsafe extern "C" fn ov_ios_mix_speech(
+    clock: &mut MixClock,
+    samples: *const f32,
+    count: usize,
+    rate: u32,
+    channels: u16,
+    end: bool,
+    token: &CancellationToken,
+) -> *mut AudioBuffer {
+    if count > 384000 || (count != 0 && samples.is_null()) {
+        return ptr::null_mut();
+    }
+    let input = if count == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(samples, count)
+    };
+    clock
+        .speech(input, rate, channels, end, token)
+        .map_or(ptr::null_mut(), |pcm| Box::into_raw(Box::new(pcm)))
+}
+
+#[no_mangle]
+unsafe extern "C" fn ov_ios_mix_finish(
+    clock: &mut MixClock,
+    play_pending: bool,
+    tail: *mut *mut AudioBuffer,
+    token: &CancellationToken,
+) -> *mut AudioBuffer {
+    if tail.is_null() {
+        return ptr::null_mut();
+    }
+    *tail = ptr::null_mut();
+    if token.is_cancelled() {
+        return ptr::null_mut();
+    }
+    let Some(window) = clock.finish(play_pending) else {
+        return ptr::null_mut();
+    };
+    if let Some(audio) = window.overlay_tail {
+        *tail = Box::into_raw(Box::new(audio));
+    }
+    Box::into_raw(Box::new(window.audio))
+}
+
+#[no_mangle]
+unsafe extern "C" fn ov_ios_mix_marked(
+    clock: &mut MixClock,
+    samples: *const f32,
+    count: usize,
+    rate: u32,
+    channels: u16,
+    marks: *const ToneMark,
+    mark_count: usize,
+    token: &CancellationToken,
+) -> *mut AudioBuffer {
+    if samples.is_null()
+        || count == 0
+        || count > 16 * 1024 * 1024
+        || mark_count > 512
+        || (mark_count != 0 && marks.is_null())
+    {
+        return ptr::null_mut();
+    }
+    let marks = if mark_count == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(marks, mark_count)
+    };
+    clock
+        .marked(
+            slice::from_raw_parts(samples, count),
+            rate,
+            channels,
+            marks,
+            token,
+        )
+        .map_or(ptr::null_mut(), |pcm| Box::into_raw(Box::new(pcm)))
 }
 
 #[no_mangle]

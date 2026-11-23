@@ -3,6 +3,7 @@
 
 mod control;
 mod ffi;
+mod mix;
 // The prototype builds from the paired source tree. Use the desktop text,
 // inline-code and Tcl path handling without a second implementation.
 #[allow(dead_code)]

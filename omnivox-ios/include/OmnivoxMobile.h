@@ -7,6 +7,7 @@ typedef struct OvWorker OvWorker;
 typedef struct OvLoader OvLoader;
 typedef struct OvToken OvToken;
 typedef struct OvPcm OvPcm;
+typedef struct OvMix OvMix;
 OvWorker *ov_ios_worker_new(void);
 void ov_ios_worker_free(OvWorker *);
 bool ov_ios_set_voices(OvWorker *, const char *rows_json, const char *preferred);
@@ -22,4 +23,16 @@ OvPcm *ov_ios_sound(const OvLoader *, const char *resource_id, float gain, const
 const float *ov_ios_samples(const OvPcm *);
 size_t ov_ios_frames(const OvPcm *);
 void ov_ios_pcm_free(OvPcm *);
+/* One serial owner per presentation. Each non-null PCM is owned by the caller.
+   Empty PCM means the converter is waiting for more input. An overlay tail
+   plays beyond the primary clock and contributes to tracked completion. */
+OvMix *ov_ios_mix_new(void);
+void ov_ios_mix_free(OvMix *);
+bool ov_ios_mix_tone(OvMix *, bool insert, float hz, uint32_t ms, float gain, const OvToken *);
+OvPcm *ov_ios_mix_speech(OvMix *, const float *, size_t sample_count, uint32_t rate,
+                         uint16_t channels, bool end_voice, const OvToken *);
+OvPcm *ov_ios_mix_finish(OvMix *, bool play_pending, OvPcm **tail, const OvToken *);
+typedef struct { uint32_t frame; float hz; uint32_t ms; float gain; bool insert; } OvToneMark;
+OvPcm *ov_ios_mix_marked(OvMix *, const float *, size_t sample_count, uint32_t rate, uint16_t channels,
+                         const OvToneMark *, size_t mark_count, const OvToken *);
 #endif
