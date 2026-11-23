@@ -144,6 +144,9 @@ enum Output {
     Immediate {
         item: Item,
     },
+    Preview {
+        bytes: usize,
+    },
     Timeline {
         interrupt: bool,
         key: Option<String>,

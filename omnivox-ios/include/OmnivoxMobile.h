@@ -23,6 +23,15 @@ bool ov_ios_word_frame(uint32_t offset, bool after, const OvWordBoundary *, size
 typedef struct OvPresentation OvPresentation;
 typedef struct { uint32_t frame; uint8_t precision; } OvAnchorFrame;
 OvPresentation *ov_ios_take_presentation(OvWorker *);
+/* Transfer preview evidence to the playback queue before preparing the audio.
+   Finish consumes the handle and returns an owned control reply. */
+typedef struct OvPreview OvPreview;
+OvPreview *ov_ios_take_preview(OvPresentation *);
+void ov_ios_preview_accepted(OvPreview *);
+void ov_ios_preview_started(const OvPreview *);
+typedef enum { OvPreviewCompleted, OvPreviewFailed, OvPreviewCancelled } OvPreviewStatus;
+char *ov_ios_preview_finish(OvPreview *, uint8_t status);
+void ov_ios_preview_free(OvPreview *);
 char *ov_ios_take_notice(OvWorker *);
 int32_t ov_ios_parts_remaining(OvWorker *);
 void ov_ios_presentation_free(OvPresentation *);

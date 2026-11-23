@@ -51,7 +51,7 @@ pub(super) fn engine() -> EngineDescriptor {
     }
 }
 
-fn envelope(id: Option<u64>, response: ControlResponse) -> String {
+pub(super) fn envelope(id: Option<u64>, response: ControlResponse) -> String {
     let record = |response| ControlResponseEnvelope {
         protocol_version: CONTROL_PROTOCOL_VERSION,
         request_id: id,
@@ -66,7 +66,7 @@ fn envelope(id: Option<u64>, response: ControlResponse) -> String {
     })
 }
 
-fn error(id: Option<u64>, code: ControlErrorCode, reason: &str) -> Output {
+pub(super) fn error(id: Option<u64>, code: ControlErrorCode, reason: &str) -> Output {
     Output::Reply {
         line: envelope(
             id,
@@ -177,6 +177,9 @@ impl Worker {
                     &mut self.policy,
                 )
                 .response
+            }
+            ControlRequest::PreviewVoiceV2(draft) => {
+                return self.preview(request.request_id, draft)
             }
             ControlRequest::Preview {
                 text,

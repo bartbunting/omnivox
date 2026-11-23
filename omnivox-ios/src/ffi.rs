@@ -362,6 +362,38 @@ extern "C" fn ov_ios_take_presentation(worker: &mut Worker) -> *mut Presentation
         .take()
         .map_or(ptr::null_mut(), Box::into_raw)
 }
+// Transfer before rendering. Only the playback owner touches the evidence.
+use super::presentation::preview::Preview;
+#[no_mangle]
+extern "C" fn ov_ios_take_preview(plan: &mut Presentation) -> *mut Preview {
+    plan.preview.take().map_or(ptr::null_mut(), Box::into_raw)
+}
+#[no_mangle]
+extern "C" fn ov_ios_preview_accepted(preview: &mut Preview) {
+    preview.accepted();
+}
+#[no_mangle]
+extern "C" fn ov_ios_preview_started(preview: &Preview) {
+    preview.started();
+}
+#[no_mangle]
+unsafe extern "C" fn ov_ios_preview_finish(ptr: *mut Preview, status: u8) -> *mut c_char {
+    use omnivox_tts::control::PreviewStatus;
+    let preview = Box::from_raw(ptr);
+    let (status, reason) = match status {
+        0 => (PreviewStatus::Completed, None),
+        1 => (
+            PreviewStatus::Failed,
+            Some("The selected voice could not play the preview".into()),
+        ),
+        _ => (PreviewStatus::Cancelled, None),
+    };
+    owned_string(Some(preview.finish(status, reason)))
+}
+#[no_mangle]
+unsafe extern "C" fn ov_ios_preview_free(ptr: *mut Preview) {
+    drop(Box::from_raw(ptr));
+}
 #[no_mangle]
 extern "C" fn ov_ios_parts_remaining(worker: &mut Worker) -> i32 {
     worker.timelines.expire();

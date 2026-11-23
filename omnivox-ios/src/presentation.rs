@@ -1,4 +1,5 @@
 //! Admit Emacs presentations on the wire and render Apple speech on the desktop sample clock.
+pub(crate) mod preview;
 use super::{
     mix::canonical_voice, synthesis_settings, CommandId, LogicalVoiceBinding, Output, Receipts,
     Worker, ENGINE,
@@ -176,11 +177,33 @@ impl Worker {
         else {
             return None;
         };
+        LayeredVoice::resolve(
+            definition,
+            resolution,
+            span,
+            rate,
+            self.logical.generation(),
+            marker_version,
+            &self.engine.capabilities,
+        )
+        .map(|voice| SpanVoice::Layered(Box::new(voice)))
+    }
+}
+
+impl LayeredVoice {
+    fn resolve(
+        definition: &omnivox_tts::voice_choices::LayeredVoiceDefinition,
+        resolution: &omnivox_tts::resolver::VoiceResolution,
+        span: &LayeredSpeechSpan,
+        rate: f32,
+        registry_generation: u64,
+        marker_version: u32,
+        caps: &omnivox_tts::contracts::EngineCapabilities,
+    ) -> Option<Self> {
         let index = definition.selected_choice(resolution).ok()?;
         let composed = definition
             .compose(index, &span.context, rate, span.placement.pan)
             .ok()?;
-        let caps = &self.engine.capabilities;
         let acss = composed.acss.degrade_for(&caps.acss);
         let effects = composed
             .effects
@@ -193,21 +216,23 @@ impl Worker {
             degraded_effects: effects.omitted,
         };
         validate_audio_choice_identity(&choice).ok()?;
-        Some(SpanVoice::Layered(Box::new(LayeredVoice {
+        Some(LayeredVoice {
             acss: acss.style,
             effects: effects.style,
             receipt: VoiceChoiceApplied {
                 utterance_id: 1,
                 span_id: span.id,
-                registry_generation: self.logical.generation(),
+                registry_generation,
                 logical_voice_id: span.logical_voice_id.clone(),
                 choice,
                 native_application: (marker_version == NATIVE_VOICE_EVENT_PROTOCOL_VERSION)
                     .then_some(None),
             },
-        })))
+        })
     }
+}
 
+impl Worker {
     pub(super) fn timeline_record(&mut self, arg: &str, command: CommandId) -> Option<Output> {
         let part = command == CommandId::EmacsvoxTimelinePart;
         let prepared = if part {
@@ -239,7 +264,7 @@ impl Worker {
                     document.replacement_key().unwrap_or("")
                 )
             });
-        let Some((plan, bytes)) = self.admit_timeline(document, letter) else {
+        let Some((plan, bytes)) = self.admit_timeline(document, letter, None) else {
             return Some(Output::Reply {
                 line: receipts.failed,
             });
@@ -258,7 +283,9 @@ impl Worker {
         &self,
         document: TimelineDocument,
         isolated: bool,
+        mut preview_voice: Option<SpanVoice>,
     ) -> Option<(Presentation, usize)> {
+        let private = preview_voice.is_some();
         let mut state = self.state.clone();
         let letter = if isolated {
             validate_palette_letter(&document).ok()?;
@@ -284,7 +311,9 @@ impl Worker {
                 (Execution::Legacy(doc), TIMELINE_EVENT_PROTOCOL_VERSION)
             }
             TimelineDocument::Layered(doc) => {
-                doc.validate_registry(&self.logical).ok()?;
+                if !private {
+                    doc.validate_registry(&self.logical).ok()?;
+                }
                 (Execution::Mixed(doc), VOICE_CHOICE_EVENT_PROTOCOL_VERSION)
             }
             TimelineDocument::Native(doc) => {
@@ -331,9 +360,12 @@ impl Worker {
                 for span in &doc.spans {
                     let voice = match span {
                         MixedSpeechSpan::Legacy(span) => self.legacy_span_voice(span),
-                        MixedSpeechSpan::Layered(span) => {
-                            self.layered_span_voice(span, state.speech_rate, marker_version)?
-                        }
+                        MixedSpeechSpan::Layered(span) => match preview_voice.take() {
+                            Some(voice) => voice,
+                            None => {
+                                self.layered_span_voice(span, state.speech_rate, marker_version)?
+                            }
+                        },
                         MixedSpeechSpan::EngineLayered(_) => return None,
                     };
                     retain(voice)?;
@@ -342,6 +374,8 @@ impl Worker {
         };
         Some((
             Presentation {
+                private,
+                preview: None,
                 dispatch_id,
                 shapes,
                 document: Some(document),
@@ -422,6 +456,8 @@ pub(super) struct PlayedEvent {
     pub line: String,
 }
 pub(super) struct Presentation {
+    private: bool,
+    pub(super) preview: Option<Box<preview::Preview>>,
     dispatch_id: u64,
     document: Option<Execution>,
     shapes: HashMap<String, ToneShape>,
@@ -577,7 +613,7 @@ impl Presentation {
                 });
             }
         }
-        if self.marker_version >= VOICE_CHOICE_EVENT_PROTOCOL_VERSION {
+        if !self.private && self.marker_version >= VOICE_CHOICE_EVENT_PROTOCOL_VERSION {
             // Include actual voice IDs and worst-width counters before requesting any Apple samples.
             for chunk in &self.chunks {
                 chunk.voice.voice.as_ref()?;
@@ -686,22 +722,24 @@ impl Presentation {
             return None;
         }
         self.events.clear();
-        let reached = chunk
-            .start_events(uid, rendered.audio.frame_count() as u64)
-            .map(|event| (0, event))
-            .chain(markers);
-        for (frame, event) in reached {
-            self.sequence += 1;
-            self.events.push(PlayedEvent {
-                frame,
-                line: format_marker_event(&MarkerEventEnvelope {
-                    protocol_version: self.marker_version,
-                    dispatch_id: self.dispatch_id,
-                    sequence: self.sequence,
-                    event,
-                })
-                .ok()?,
-            });
+        if !self.private {
+            let reached = chunk
+                .start_events(uid, rendered.audio.frame_count() as u64)
+                .map(|event| (0, event))
+                .chain(markers);
+            for (frame, event) in reached {
+                self.sequence += 1;
+                self.events.push(PlayedEvent {
+                    frame,
+                    line: format_marker_event(&MarkerEventEnvelope {
+                        protocol_version: self.marker_version,
+                        dispatch_id: self.dispatch_id,
+                        sequence: self.sequence,
+                        event,
+                    })
+                    .ok()?,
+                });
+            }
         }
         self.tail = match (rendered.overlay_tail, styled.tail) {
             (Some(mut overlay), Some(fx)) => {
