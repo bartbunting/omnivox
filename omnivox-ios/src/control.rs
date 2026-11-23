@@ -119,8 +119,8 @@ impl Worker {
         let policy = self
             .policy
             .effective_fallback_policy(self.logical.fallback_policy());
-        Arc::make_mut(&mut self.logical)
-            .resolve_and_store_with_policy(std::slice::from_ref(engine), &policy);
+        let projected = self.policy.project_inventory(vec![engine.clone()]);
+        Arc::make_mut(&mut self.logical).resolve_and_store_with_policy(&projected, &policy);
         self.measure_route_snapshot();
     }
 
@@ -181,6 +181,7 @@ impl Worker {
                     "presentation_timeline_v7",
                     "punctuation_profiles_v1",
                     "relative_rate_v1",
+                    "runtime_routing_policy",
                     "playback_marker_events_v1",
                     "playback_marker_events_v2",
                     "playback_marker_events_v3",
@@ -214,11 +215,7 @@ impl Worker {
                 }
                 let result = if query.engine_id != ENGINE
                     || self.engine.voices.is_empty()
-                    || self
-                        .policy
-                        .policy()
-                        .disabled_engine_ids
-                        .contains(&query.engine_id)
+                    || self.engine_disabled()
                 {
                     unavailable(
                         CatalogueUnavailable::EngineUnavailable,
@@ -249,6 +246,7 @@ impl Worker {
                 }
             }
             ControlRequest::Inventory
+            | ControlRequest::SetRoutingPolicy { .. }
             | ControlRequest::RegisterLogicalVoices { .. }
             | ControlRequest::RegisterLogicalVoicesV2(_)
             | ControlRequest::RegisterLogicalVoicesV3(_) => {
@@ -257,14 +255,10 @@ impl Worker {
                     circuit: EngineCircuitStatus::Closed,
                     last_failure: None,
                     cooldown_remaining_ms: None,
-                    disabled_by_policy: self
-                        .policy
-                        .policy()
-                        .disabled_engine_ids
-                        .iter()
-                        .any(|id| id == ENGINE),
+                    disabled_by_policy: self.engine_disabled(),
                 };
                 let generation = self.logical.generation();
+                let policy_generation = self.policy.generation();
                 let response = process_control_request_with_parameters(
                     arg,
                     env!("CARGO_PKG_VERSION"),
@@ -282,7 +276,9 @@ impl Worker {
                     ],
                 )
                 .response;
-                if self.logical.generation() != generation {
+                if self.logical.generation() != generation
+                    || self.policy.generation() != policy_generation
+                {
                     self.measure_route_snapshot();
                 }
                 response

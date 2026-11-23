@@ -195,10 +195,21 @@ impl Worker {
     }
 
     fn voice_id(&self, requested: &str) -> Option<String> {
+        if self.engine_disabled() {
+            return None;
+        }
         self.engine
             .voice(requested)
             .map(|v| v.id.voice_id)
             .or_else(|| self.engine.default_voice_id.clone())
+    }
+
+    fn engine_disabled(&self) -> bool {
+        self.policy
+            .policy()
+            .disabled_engine_ids
+            .iter()
+            .any(|id| id == ENGINE)
     }
 
     fn speech(
@@ -852,6 +863,135 @@ mod worker_tests {
             assert!((items[0]["rate"].as_f64().unwrap() - 0.79).abs() < 0.0001);
             assert_eq!(w.state.speech_rate, 0.75);
         }
+    }
+
+    #[test]
+    fn disabling_apple_speech_freezes_admitted_work_and_survives_inventory_refresh() {
+        use omnivox_tts::routing_policy::RoutingPolicy;
+        use omnivox_tts::timeline_protocol::encode_presentation_timeline;
+        let mut worker = fixture();
+        let ask = |w: &mut Worker, request| {
+            let envelope = ControlRequestEnvelope {
+                protocol_version: 1,
+                request_id: 21,
+                request,
+            };
+            let Output::Reply { line } = w.control(&encode_request(&envelope).unwrap()) else {
+                panic!("Expected an immediate reply");
+            };
+            decode_response(line.strip_prefix("__OMNIVOX_CONTROL__ ").unwrap())
+                .unwrap()
+                .response
+        };
+        let policy = |generation, disabled| ControlRequest::SetRoutingPolicy {
+            routing_policy_generation: generation,
+            policy: RoutingPolicy {
+                preferred_engine_ids: vec![ENGINE.into()],
+                fallback_engine_ids: vec![],
+                disabled_engine_ids: if disabled {
+                    vec![ENGINE.into()]
+                } else {
+                    vec![]
+                },
+            },
+        };
+        let admit = |w: &mut Worker, generation| {
+            let doc = serde_json::from_value(json!({"protocol_version":3,"generation":generation,
+                "dispatch_id":generation,"delivery_policy":"ordered","spans":[{"id":1,"text":"sample","logical_voice_id":"accent"}]})).unwrap();
+            w.record(&format!(
+                "emacsvox_timeline {}",
+                encode_presentation_timeline(&doc).unwrap()
+            ));
+            w.timelines.ready.take().unwrap()
+        };
+        let registry = ControlRequest::RegisterLogicalVoices {
+            registry_generation: 1,
+            definitions: vec![serde_json::from_value(json!({
+                "id":"accent","preferences":[{"kind":"exact","engine_id":"ios","voice_id":"two"}],"acss":{}
+            }))
+            .unwrap()],
+            fallback_policy: Default::default(),
+        };
+        assert!(matches!(
+            ask(&mut worker, registry),
+            ControlResponse::LogicalVoicesRegistered { .. }
+        ));
+        let mut before = admit(&mut worker, 1);
+        assert!(matches!(
+            ask(&mut worker, policy(4, true)),
+            ControlResponse::RoutingPolicyApplied { .. }
+        ));
+        worker.set_voices(
+            serde_json::from_value(json!([
+                {"id":"one", "name":"Installed one", "language":"en-US", "quality":"compact"},
+                {"id":"two", "name":"Installed two", "language":"en-US", "quality":"enhanced"}
+            ]))
+            .unwrap(),
+            "one",
+        );
+        let ControlResponse::Inventory {
+            engines,
+            engine_runtime,
+            ..
+        } = ask(&mut worker, ControlRequest::Inventory)
+        else {
+            panic!("Missing inventory");
+        };
+        assert!(!engines[0].availability.is_available() && engine_runtime[0].disabled_by_policy);
+        assert!(matches!(
+            worker.logical.bindings()[0],
+            LogicalVoiceBinding::Unresolved { .. }
+        ));
+        assert!(feed(&mut worker, "l a")["item"]["voice"].is_null());
+        worker.record("q unheard");
+        let pending = feed(&mut worker, "emacsvox_marker_dispatch 37");
+        assert!(pending["items"][0]["voice"].is_null());
+        assert_eq!(
+            pending["receipts"]["failed"],
+            "__EMACSVOX_TRACKED__ 37 failed"
+        );
+        worker.record("emacsvox_tone 1 insert 440 20");
+        assert_eq!(feed(&mut worker, "d")["items"][0]["kind"], "tone");
+        let preview = ControlRequest::Preview {
+            text: "audition".into(),
+            selector: VoiceSelector::Exact(PhysicalVoiceId::new(ENGINE, "two")),
+            language: None,
+            acss: Default::default(),
+            rate_offset: None,
+            effects: Default::default(),
+        };
+        assert!(matches!(
+            ask(&mut worker, preview),
+            ControlResponse::PreviewCompleted {
+                status: omnivox_tts::control::PreviewStatus::Failed,
+                realized: None,
+                ..
+            }
+        ));
+        let mut disabled = admit(&mut worker, 2);
+        assert!(matches!(
+            ask(&mut worker, policy(3, false)),
+            ControlResponse::Error { .. }
+        ));
+        assert!(matches!(
+            ask(&mut worker, policy(5, false)),
+            ControlResponse::RoutingPolicyApplied { .. }
+        ));
+        let mut after = admit(&mut worker, 3);
+        for (plan, expected) in [
+            (&mut before, vec!["two"]),
+            (&mut disabled, vec![]),
+            (&mut after, vec!["two"]),
+        ] {
+            let mut acquired = Vec::new();
+            plan.bind_voices(None, |_, id| {
+                acquired.push(id.to_owned());
+                true
+            })
+            .unwrap();
+            assert_eq!(acquired, expected);
+        }
+        assert_eq!(feed(&mut worker, "l a")["item"]["voice"], "one");
     }
 
     #[test]
