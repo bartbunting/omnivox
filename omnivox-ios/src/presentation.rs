@@ -463,6 +463,7 @@ impl Worker {
                 sequence: 0,
                 renderer: Default::default(),
                 effects: DispatchEffects::new(),
+                loudness: Default::default(),
                 events: Vec::new(),
                 tail: None,
             },
@@ -548,6 +549,7 @@ pub(super) struct Presentation {
     sequence: u64,
     renderer: TimelineAudioRenderer,
     effects: DispatchEffects,
+    pub(crate) loudness: crate::loudness::SpeechLoudness,
     pub events: Vec<PlayedEvent>,
     pub tail: Option<AudioBuffer>,
 }
@@ -728,6 +730,7 @@ impl Presentation {
         build_speech_output_pipeline(&self.state)
             .process(&mut dry)
             .ok()?;
+        self.loudness.apply(&mut dry);
         let (actions, resources) = prepare_speech_timeline_actions(
             &chunk.caps,
             &chunk.actions,
@@ -1325,7 +1328,7 @@ mod tests {
             include_str!("../../docs/protocol-fixtures/extended-tones.json"),
         ] {
             let fixture: serde_json::Value = serde_json::from_str(fixture).unwrap();
-            for mode in ["overlay", "insert"] {
+            for (mode, boost) in [("overlay", 0), ("insert", 0), ("overlay", 3), ("insert", 3)] {
                 let (mut worker, _) = layered_worker();
                 worker.record("tts_set_tone_volume 0.625");
                 let mut doc = fixture["timeline"].clone();
@@ -1340,8 +1343,10 @@ mod tests {
                 };
                 assert_eq!(key, format!("{}:navigation", doc["protocol_version"]));
                 let mut plan = worker.timelines.ready.take().unwrap();
+                plan.loudness.set(boost);
                 plan.prepare(&AudioFileLoader::new(), None, &token).unwrap();
                 let dry = vec![0.125; 2048];
+                let speech = 0.125 * 10.0_f32.powf(f32::from(boost) / 20.0);
                 let pcm = plan
                     .render(
                         &dry,
@@ -1364,10 +1369,10 @@ mod tests {
                 let mut expected: Vec<_> =
                     raw.samples.iter().map(|x| *x * parameters.volume).collect();
                 if mode == "insert" {
-                    expected.extend(vec![0.125; dry.len() * 2]);
+                    expected.extend(vec![speech; dry.len() * 2]);
                 } else {
                     expected.resize(dry.len() * 2, 0.0);
-                    expected.iter_mut().for_each(|v| *v += 0.125);
+                    expected.iter_mut().for_each(|v| *v += speech);
                 }
                 assert_eq!(pcm.samples.len(), expected.len());
                 assert!(

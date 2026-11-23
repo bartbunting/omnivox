@@ -35,6 +35,7 @@ void ov_ios_preview_free(OvPreview *);
 char *ov_ios_take_notice(OvWorker *);
 int32_t ov_ios_parts_remaining(OvWorker *);
 void ov_ios_presentation_free(OvPresentation *);
+void ov_ios_presentation_set_loudness(OvPresentation *, uint8_t boost_db);
 /* Synchronously acquire each requested physical voice while the plan and its
    detached preview are exclusively owned. The platform retains successful handles. */
 typedef bool (*OvVoiceLookup)(void *, const uint8_t *, size_t, const uint8_t *, size_t);
@@ -62,6 +63,7 @@ void ov_ios_pcm_free(OvPcm *);
 OvMix *ov_ios_mix_new(void);
 void ov_ios_mix_free(OvMix *);
 bool ov_ios_mix_begin_voice(OvMix *, float master, const char *channel, const char *effects_json);
+void ov_ios_mix_set_loudness(OvMix *, uint8_t boost_db);
 bool ov_ios_mix_tone(OvMix *, bool insert, float hz, uint32_t ms, float gain, const OvToken *);
 bool ov_ios_mix_shaped_tone(OvMix *, bool insert, const char *recipe_json, const OvToken *);
 OvPcm *ov_ios_mix_speech(OvMix *, const float *, size_t sample_count, uint32_t rate,

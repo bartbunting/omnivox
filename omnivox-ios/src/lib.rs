@@ -3,6 +3,7 @@
 
 mod control;
 mod ffi;
+mod loudness;
 mod mix;
 mod presentation;
 mod timeline;

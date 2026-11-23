@@ -151,6 +151,19 @@ extern "C" fn ov_ios_token_new() -> *mut CancellationToken {
 }
 
 #[no_mangle]
+extern "C" fn ov_ios_mix_set_loudness(clock: &mut MixClock, db: u8) {
+    clock.loudness.set(db);
+}
+
+#[no_mangle]
+extern "C" fn ov_ios_presentation_set_loudness(
+    plan: &mut crate::presentation::Presentation,
+    db: u8,
+) {
+    plan.loudness.set(db);
+}
+
+#[no_mangle]
 extern "C" fn ov_ios_mix_new() -> *mut MixClock {
     Box::into_raw(Box::default())
 }

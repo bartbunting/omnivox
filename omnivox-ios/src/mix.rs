@@ -38,6 +38,7 @@ impl ToneRecipe {
 
 #[derive(Default)]
 pub(crate) struct MixClock {
+    pub(crate) loudness: crate::loudness::SpeechLoudness,
     renderer: TimelineAudioRenderer,
     pending: Vec<PreparedAudioResource>,
     actions: Vec<ResolvedTimelineAction>,
@@ -118,6 +119,7 @@ impl MixClock {
         if let Some(channel) = self.channel {
             ChannelRouter::new(channel).process(&mut pcm).ok()?;
         }
+        self.loudness.apply(&mut pcm);
         Some(match &mut self.effects {
             Some(processor) => processor.process_window(&pcm, self.parameters, false).audio,
             None => pcm,
