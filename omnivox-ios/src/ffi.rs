@@ -79,6 +79,38 @@ unsafe extern "C" fn ov_ios_timing_sample(
 }
 
 #[no_mangle]
+unsafe extern "C" fn ov_ios_word_frame(
+    offset: u32,
+    after: bool,
+    words: *const WordBoundary,
+    count: usize,
+    frame: &mut u32,
+) -> bool {
+    if words.is_null() || count == 0 || count > omnivox_tts::helper_protocol::MAX_HELPER_MARKERS {
+        return false;
+    }
+    let affinity = if after {
+        omnivox_tts::AnchorAffinity::After
+    } else {
+        omnivox_tts::AnchorAffinity::Before
+    };
+    let words = slice::from_raw_parts(words, count)
+        .iter()
+        .map(|w| (w.offset, u64::from(w.frame)));
+    let Some(found) = omnivox_tts::synthesis::word_boundary_frame(offset, affinity, words) else {
+        return false;
+    };
+    *frame = found as u32;
+    true
+}
+
+#[repr(C)]
+struct WordBoundary {
+    offset: u32,
+    frame: u32,
+}
+
+#[no_mangle]
 unsafe extern "C" fn ov_ios_string_free(value: *mut c_char) {
     drop(CString::from_raw(value));
 }

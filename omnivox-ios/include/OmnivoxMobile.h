@@ -15,6 +15,8 @@ char *ov_ios_record(OvWorker *, const uint8_t *bytes, size_t length);
 /* Local audition of a Base64 Omnivox envelope using the worker's current voice
    settings. The returned JSON array belongs to the caller. */
 char *ov_ios_timing_sample(const OvWorker *, const uint8_t *bytes, size_t length);
+typedef struct { uint32_t offset; uint32_t frame; } OvWordBoundary;
+bool ov_ios_word_frame(uint32_t offset, bool after, const OvWordBoundary *, size_t count, uint32_t *frame);
 void ov_ios_string_free(char *);
 OvLoader *ov_ios_loader_new(const char *resource_root);
 void ov_ios_loader_free(OvLoader *);

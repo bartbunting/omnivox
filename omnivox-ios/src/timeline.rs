@@ -16,6 +16,7 @@ use serde::Serialize;
 #[derive(Serialize)]
 pub(super) struct PositionedTone {
     offset: u32,
+    after: bool,
     placement: Placement,
     hz: f32,
     ms: u32,
@@ -69,6 +70,7 @@ impl Worker {
                             effect_bus: EffectBus::Dry,
                         } => marks.push(PositionedTone {
                             offset: action.text_offset,
+                            after: action.affinity == omnivox_tts::AnchorAffinity::After,
                             placement: match mode {
                                 AudioActionMode::Insert => Placement::Insert,
                                 AudioActionMode::Overlay => Placement::Overlay,

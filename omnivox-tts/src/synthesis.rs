@@ -374,30 +374,39 @@ pub(crate) fn stream_buffered_result(
     Ok(SynthesisStreamCompletion { frame_count })
 }
 
+/// Find a word marker on the requested side of a UTF-8 text position.
+/// The returned frame uses the same sample clock as the supplied markers.
+pub fn word_boundary_frame(
+    offset: u32,
+    affinity: AnchorAffinity,
+    words: impl Iterator<Item = (u32, u64)>,
+) -> Option<u64> {
+    let candidate = match affinity {
+        AnchorAffinity::Before => words
+            .filter(|(start, _)| *start >= offset)
+            .min_by_key(|(start, _)| *start),
+        AnchorAffinity::After => words
+            .filter(|(start, _)| *start <= offset)
+            .max_by_key(|(start, _)| *start),
+    };
+    candidate.map(|(_, frame)| frame)
+}
+
 fn approximate_at_word_boundary(
     requested: &RequestedAnchor,
     markers: &[SynthesisMarker],
     frame_count: u64,
 ) -> Option<ResolvedAnchor> {
-    let offset = requested.text_offset;
-    let candidate = match requested.affinity {
-        AnchorAffinity::Before => markers
-            .iter()
-            .filter(|marker| marker.kind == SynthesisMarkerKind::Word)
-            .filter_map(|marker| marker.text_start.map(|start| (start, marker.frame_offset)))
-            .filter(|(start, _)| *start >= offset)
-            .min_by_key(|(start, _)| *start),
-        AnchorAffinity::After => markers
-            .iter()
-            .filter(|marker| marker.kind == SynthesisMarkerKind::Word)
-            .filter_map(|marker| marker.text_start.map(|start| (start, marker.frame_offset)))
-            .filter(|(start, _)| *start <= offset)
-            .max_by_key(|(start, _)| *start),
-    };
-    candidate.map(|(_, frame_offset)| ResolvedAnchor {
-        id: requested.id.clone(),
-        frame_offset: Some(frame_offset.min(frame_count)),
-        resolution: AnchorResolution::WordBoundary,
+    let words = markers
+        .iter()
+        .filter(|marker| marker.kind == SynthesisMarkerKind::Word)
+        .filter_map(|marker| marker.text_start.map(|start| (start, marker.frame_offset)));
+    word_boundary_frame(requested.text_offset, requested.affinity, words).map(|frame_offset| {
+        ResolvedAnchor {
+            id: requested.id.clone(),
+            frame_offset: Some(frame_offset.min(frame_count)),
+            resolution: AnchorResolution::WordBoundary,
+        }
     })
 }
 
