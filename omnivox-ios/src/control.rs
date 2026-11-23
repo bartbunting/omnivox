@@ -171,6 +171,7 @@ impl Worker {
                     "rich_tones_v1",
                     "rich_tones_v2",
                     "palette_letter_v1",
+                    "post_synthesis_effects_v1",
                     "presentation_timeline_v1",
                     "presentation_timeline_v2",
                     "presentation_timeline_v3",

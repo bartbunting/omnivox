@@ -1,8 +1,9 @@
 //! Render the phone's boundary cues on the same sample clock as desktop
 //! presentations. Apple supplies native speech PCM in arbitrary chunks.
 use omnivox_audio::{
-    AudioBuffer, CancellationToken, PreparedAudioResource, ProgressivePcmCanonicalizer,
-    RenderedTimelineWindow, TimelineAudioRenderer, ToneGenerator, MAX_TIMELINE_ACTIONS_PER_WINDOW,
+    AudioBuffer, AudioEffect, CancellationToken, ChannelRouter, PostSynthesisParameters,
+    PreparedAudioResource, ProgressivePcmCanonicalizer, RenderedTimelineWindow,
+    TimelineAudioRenderer, ToneGenerator, VolumeAdjust, MAX_TIMELINE_ACTIONS_PER_WINDOW,
 };
 use omnivox_core::timeline::{
     ActionAffinity, AudioActionMode, EffectBus, PresentationPosition, ResolvedTimelineAction,
@@ -42,6 +43,10 @@ pub(crate) struct MixClock {
     actions: Vec<ResolvedTimelineAction>,
     pending_frames: usize,
     voice: Option<(u32, u16, ProgressivePcmCanonicalizer)>,
+    master: Option<f32>,
+    channel: Option<omnivox_core::ChannelMode>,
+    parameters: PostSynthesisParameters,
+    effects: Option<omnivox_tts::dispatch_effects::DispatchEffects>,
 }
 
 /// The synthesizer supplies native frame offsets for a single continuous span.
@@ -85,6 +90,40 @@ pub(crate) fn canonical_voice(
 }
 
 impl MixClock {
+    pub(crate) fn begin_voice(
+        &mut self,
+        master: f32,
+        channel: omnivox_core::ChannelMode,
+        style: &omnivox_tts::contracts::PostSynthesisStyle,
+    ) -> bool {
+        if self.voice.is_some() || !(0.0..=1.0).contains(&master) {
+            return false;
+        }
+        self.master = (master != 1.0).then_some(master);
+        self.channel = (channel != omnivox_core::ChannelMode::Both).then_some(channel);
+        self.parameters = omnivox_tts::timeline_playback::post_synthesis_parameters(style);
+        if self.parameters != PostSynthesisParameters::default() {
+            self.effects.get_or_insert_with(Default::default);
+        }
+        true
+    }
+
+    fn voice_output(&mut self, mut pcm: AudioBuffer) -> Option<AudioBuffer> {
+        if pcm.is_empty() {
+            return Some(pcm);
+        }
+        if let Some(master) = self.master {
+            VolumeAdjust::new(master).process(&mut pcm).ok()?;
+        }
+        if let Some(channel) = self.channel {
+            ChannelRouter::new(channel).process(&mut pcm).ok()?;
+        }
+        Some(match &mut self.effects {
+            Some(processor) => processor.process_window(&pcm, self.parameters, false).audio,
+            None => pcm,
+        })
+    }
+
     pub(crate) fn marked(
         &mut self,
         samples: &[f32],
@@ -103,7 +142,7 @@ impl MixClock {
             return None;
         }
         let source_frames = samples.len() / channels as usize;
-        let dry = canonical_voice(samples, rate, channels, token)?;
+        let dry = self.voice_output(canonical_voice(samples, rate, channels, token)?)?;
         for mark in marks {
             if mark.frame as usize > source_frames {
                 return None;
@@ -242,6 +281,7 @@ impl MixClock {
         if token.is_cancelled() {
             return None;
         }
+        let primary = self.voice_output(primary)?;
         if primary.is_empty() || (self.pending.is_empty() && !self.renderer.has_overlay_carry()) {
             return Some(primary);
         }
@@ -249,8 +289,17 @@ impl MixClock {
     }
 
     pub(crate) fn finish(&mut self, play_pending: bool) -> Option<RenderedTimelineWindow> {
-        if !play_pending {
+        if play_pending {
+            if let Some(tail) = self
+                .effects
+                .as_mut()
+                .and_then(|processor| processor.finish())
+            {
+                self.renderer.overlay_at_boundary(tail).ok()?;
+            }
+        } else {
             // The direct voice fallback will deliver the unplayed prefix.
+            self.effects = None;
             self.pending.clear();
             self.actions.clear();
             self.pending_frames = 0;
@@ -327,6 +376,57 @@ mod tests {
         assert_eq!(&wet.samples[..boundary], &dry.samples[..boundary]);
         assert_eq!(&wet.samples[boundary..boundary + 1764], &tone.samples);
         assert_eq!(&wet.samples[boundary + 1764..], &dry.samples[boundary..]);
+    }
+
+    #[test]
+    fn queued_and_marked_voice_match_the_desktop_effect_wave_and_stereo_tail() {
+        use omnivox_core::ChannelMode;
+        use omnivox_tts::contracts::PostSynthesisStyle;
+        let token = CancellationToken::new();
+        let style = PostSynthesisStyle {
+            echo: Some(0.8),
+            pan: Some(0.1),
+            ..Default::default()
+        };
+        let source: Vec<_> = (0..6400).map(|i| (i as f32 * 0.011).sin() * 0.25).collect();
+        let mut expected = AudioBuffer::new(source.clone());
+        VolumeAdjust::new(0.5).process(&mut expected).unwrap();
+        ChannelRouter::new(ChannelMode::Left)
+            .process(&mut expected)
+            .unwrap();
+        let parameters = omnivox_tts::timeline_playback::post_synthesis_parameters(&style);
+        let mut desktop = omnivox_audio::PostSynthesisProcessor::new();
+        let expected = desktop.process_window(&expected, parameters, false).audio;
+        let tail = desktop.finish().unwrap();
+        assert!(tail.samples.iter().any(|sample| sample.abs() > 0.01));
+        for marked in [false, true] {
+            let mut phone = MixClock::default();
+            assert!(phone.begin_voice(0.5, ChannelMode::Left, &style));
+            let mut output = Vec::new();
+            if marked {
+                output = phone
+                    .marked(&source, 44100, 2, &[], &token)
+                    .unwrap()
+                    .samples;
+            } else {
+                let first = phone
+                    .speech(&source[..3200], 44100, 2, false, &token)
+                    .unwrap();
+                assert!(!phone.begin_voice(1.0, ChannelMode::Both, &Default::default()));
+                output.extend(first.samples);
+                output.extend(
+                    phone
+                        .speech(&source[3200..], 44100, 2, true, &token)
+                        .unwrap()
+                        .samples,
+                );
+            }
+            assert_eq!(output, expected.samples);
+            assert_eq!(
+                phone.finish(true).unwrap().overlay_tail.unwrap().samples,
+                tail.samples
+            );
+        }
     }
 
     #[test]

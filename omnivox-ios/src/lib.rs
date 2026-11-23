@@ -33,6 +33,12 @@ enum Item {
         rate: f32,
         pitch: f32,
         gain: f32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        master: Option<f32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        channel: Option<omnivox_core::ChannelMode>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        effects: Option<String>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         marks: Vec<timeline::PositionedTone>,
         #[serde(rename = "startMarker", skip_serializing_if = "Option::is_none")]
@@ -195,13 +201,25 @@ impl Worker {
             .or_else(|| self.engine.default_voice_id.clone())
     }
 
-    fn speech(&self, text: String, settings: &TtsSettings) -> Item {
+    fn speech(
+        &self,
+        text: String,
+        settings: &TtsSettings,
+        effects: Option<&PostSynthesisStyle>,
+    ) -> Item {
+        let channel = self.state.speech_routing.channel_mode;
         Item::Speech {
             text,
             voice: self.voice_id(&settings.voice),
             rate: settings.rate.clamp(0.0, 2.0),
             pitch: settings.pitch.clamp(0.5, 2.0),
-            gain: (settings.volume * self.state.voice_volume).clamp(0.0, 1.0),
+            gain: settings.volume.clamp(0.0, 1.0),
+            master: (self.state.voice_volume != 1.0)
+                .then_some(self.state.voice_volume.clamp(0.0, 1.0)),
+            channel: (channel != omnivox_core::ChannelMode::Both).then_some(channel),
+            effects: effects
+                .filter(|style| **style != PostSynthesisStyle::default())
+                .map(|style| serde_json::to_string(style).expect("numeric voice effects")),
             marks: Vec::new(),
             start_marker: None,
         }
@@ -244,7 +262,9 @@ impl Worker {
             return receipts.map(|r| Output::Reply { line: r.completed });
         }
         let state = &self.state;
-        let mut settings = self.logical_settings(None, None);
+        let mut physical = self.logical_settings(None, None);
+        let mut settings = physical.clone();
+        let mut effects = None;
         let mut actions = Vec::with_capacity(items.len());
         let mut utterance_id = 0;
         let mut logical_voice = None;
@@ -253,7 +273,7 @@ impl Worker {
                 QueueItem::Speech(words) => {
                     let prepared = text::prepare_speech_text(&words, state);
                     if !marked {
-                        self.speech(prepared.text, &settings)
+                        self.speech(prepared.text, &settings, effects)
                     } else {
                         for chunk in
                             text::chunk_prepared_speech(prepared, state.max_chunk_words.get())
@@ -261,7 +281,7 @@ impl Worker {
                             if chunk.text.trim().is_empty() {
                                 continue;
                             }
-                            let mut item = self.speech(chunk.text, &settings);
+                            let mut item = self.speech(chunk.text, &settings, effects);
                             utterance_id += 1;
                             if item
                                 .mark_start(id?, utterance_id, logical_voice.as_deref())
@@ -275,14 +295,24 @@ impl Worker {
                     }
                 }
                 QueueItem::Code(codes) => {
-                    if let Some(id) = text::extract_logical_voice(&codes) {
-                        settings = self.logical_settings(Some(&id), None);
-                        logical_voice = Some(id);
-                    }
                     if let Some(id) = text::extract_voice(&codes) {
-                        settings.voice = id;
+                        physical.voice = id;
+                        settings = physical.clone();
+                        effects = None;
+                        logical_voice = None;
+                    }
+                    if let Some(id) = text::extract_logical_voice(&codes) {
+                        let (voice, registered) = self.registered_voice(Some(&id));
+                        settings = physical.clone();
+                        if let Some(definition) = registered {
+                            settings.voice = voice.to_owned();
+                            settings.apply_normalized_acss(&definition.acss);
+                        }
+                        effects = registered.map(|d| &d.effects);
+                        logical_voice = registered.map(|_| id);
                     }
                     if let Some(value) = text::extract_pitch(&codes) {
+                        physical.pitch = value;
                         settings.pitch = value;
                     }
                     continue;
@@ -440,7 +470,7 @@ impl Worker {
                     words = format!("Omnivox {}", env!("CARGO_PKG_VERSION"));
                 }
                 return Some(Output::Immediate {
-                    item: self.speech(words, &settings),
+                    item: self.speech(words, &settings, None),
                 });
             }
             TtsSetVoice => self.state.current_voice = arg,
@@ -450,6 +480,9 @@ impl Worker {
             TtsSetVoiceVolume => self.state.voice_volume = number()?,
             TtsSetToneVolume => self.state.tone_volume = number()?,
             TtsSetSoundVolume => self.state.sound_volume = number()?,
+            TtsSetSpeechChannel => {
+                self.state.speech_routing.channel_mode = omnivox_core::ChannelMode::parse(&arg)?
+            }
             TtsSetPunctuationProfile => {
                 use omnivox_tts::control::ControlResponse;
                 let response = ControlResponse::select_punctuation(&mut self.state, arg);
@@ -538,7 +571,12 @@ mod worker_tests {
             (items[0]["voice"].as_str(), items[1]["voice"].as_str()),
             (Some("one"), Some("two"))
         );
-        for (field, expected) in [("pitch", 0.75), ("rate", 0.7), ("gain", 0.4)] {
+        for (field, expected) in [
+            ("pitch", 0.75),
+            ("rate", 0.7),
+            ("gain", 1.0),
+            ("master", 0.4),
+        ] {
             assert!((items[0][field].as_f64().unwrap() - expected).abs() < 0.00001);
         }
         assert!((items[1]["pitch"].as_f64().unwrap() - 1.6).abs() < 0.00001);
@@ -548,6 +586,66 @@ mod worker_tests {
         assert_eq!(letter["item"]["pitch"], 1.5);
         w.record("tts_reset");
         assert_eq!(feed(&mut w, "tts_say fresh")["item"]["rate"], 1.5);
+    }
+
+    #[test]
+    fn queued_voice_codes_keep_their_effects_until_the_physical_voice_changes() {
+        let mut w = fixture();
+        let request = ControlRequestEnvelope {
+            protocol_version: 1,
+            request_id: 3,
+            request: ControlRequest::RegisterLogicalVoices {
+                registry_generation: 1,
+                definitions: vec![serde_json::from_value(json!({
+                    "id":"accent","preferences":[{"kind":"exact","engine_id":"ios","voice_id":"two"}],
+                    "acss":{"volume":0.25},"effects":{"pan":0.125,"echo":0.75}
+                })).unwrap()],
+                fallback_policy: Default::default(),
+            },
+        };
+        w.record(&format!(
+            "omnivox_control {}",
+            encode_request(&request).unwrap()
+        ));
+        for dispatch in ["d", "emacsvox_marker_dispatch 44"] {
+            for line in [
+                "tts_set_voice_volume 0.5",
+                "tts_set_speech_channel left",
+                "c {[[logical_voice accent]]}",
+                "q first",
+                "c {[[pitch 1.25]]}",
+                "q second",
+                "c {[{voice one}]}",
+                "q third",
+                "c {[[logical_voice accent]]}",
+                "q fourth",
+            ] {
+                w.record(line);
+            }
+            let batch = feed(&mut w, dispatch);
+            let items = batch["items"].as_array().unwrap();
+            assert_eq!(items.len(), 4);
+            for (idx, item) in items.iter().enumerate() {
+                let named = idx != 2;
+                assert_eq!(item["voice"], if named { "two" } else { "one" });
+                assert_eq!(item["master"], 0.5);
+                assert_eq!(item["channel"], "left");
+                assert_eq!(item["gain"], if named { 0.25 } else { 1.0 });
+                if named {
+                    let style: PostSynthesisStyle =
+                        serde_json::from_str(item["effects"].as_str().unwrap()).unwrap();
+                    assert_eq!((style.pan, style.echo), (Some(0.125), Some(0.75)));
+                } else {
+                    assert!(item.get("effects").is_none());
+                }
+                assert_eq!(item.get("startMarker").is_some(), dispatch != "d");
+            }
+            assert_eq!(items[1]["pitch"], 1.25);
+            w.record("q following");
+            let next = feed(&mut w, "d");
+            assert_eq!(next["items"][0]["voice"], "one");
+            assert!(next["items"][0].get("effects").is_none());
+        }
     }
 
     #[test]
@@ -602,7 +700,8 @@ mod worker_tests {
         let next = feed(&mut w, "tts_say plain");
         assert_eq!(next["item"]["voice"], "one");
         assert_eq!(next["item"]["pitch"], 1.75);
-        assert_eq!(next["item"]["gain"], 0.5);
+        assert_eq!(next["item"]["gain"], 1.0);
+        assert_eq!(next["item"]["master"], 0.5);
     }
 
     #[test]

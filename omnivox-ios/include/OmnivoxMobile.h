@@ -61,6 +61,7 @@ void ov_ios_pcm_free(OvPcm *);
    plays beyond the primary clock and contributes to tracked completion. */
 OvMix *ov_ios_mix_new(void);
 void ov_ios_mix_free(OvMix *);
+bool ov_ios_mix_begin_voice(OvMix *, float master, const char *channel, const char *effects_json);
 bool ov_ios_mix_tone(OvMix *, bool insert, float hz, uint32_t ms, float gain, const OvToken *);
 bool ov_ios_mix_shaped_tone(OvMix *, bool insert, const char *recipe_json, const OvToken *);
 OvPcm *ov_ios_mix_speech(OvMix *, const float *, size_t sample_count, uint32_t rate,

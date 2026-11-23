@@ -51,7 +51,7 @@ impl Worker {
                 (acss != Default::default()).then_some(&acss),
             );
             for (words, actions) in span.chunks.into_iter().zip(span.actions) {
-                let mut item = self.speech(words.text, &settings);
+                let mut item = self.speech(words.text, &settings, None);
                 let Item::Speech { marks, .. } = &mut item else {
                     return None;
                 };

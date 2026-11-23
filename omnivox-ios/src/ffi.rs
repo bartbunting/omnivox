@@ -70,7 +70,7 @@ unsafe extern "C" fn ov_ios_local_speech(
     let Ok(words) = str::from_utf8(slice::from_raw_parts(bytes, length)) else {
         return ptr::null_mut();
     };
-    let item = worker.speech(words.to_owned(), &worker.logical_settings(None, None));
+    let item = worker.speech(words.to_owned(), &worker.logical_settings(None, None), None);
     owned_string(serde_json::to_string(&item).ok())
 }
 
@@ -158,6 +158,37 @@ extern "C" fn ov_ios_mix_new() -> *mut MixClock {
 #[no_mangle]
 unsafe extern "C" fn ov_ios_mix_free(clock: *mut MixClock) {
     drop(Box::from_raw(clock));
+}
+
+#[no_mangle]
+unsafe extern "C" fn ov_ios_mix_begin_voice(
+    clock: &mut MixClock,
+    master: f32,
+    channel: *const c_char,
+    effects: *const c_char,
+) -> bool {
+    if channel.is_null() || effects.is_null() {
+        return false;
+    }
+    let Some(channel) = CStr::from_ptr(channel)
+        .to_str()
+        .ok()
+        .and_then(omnivox_core::ChannelMode::parse)
+    else {
+        return false;
+    };
+    let bytes = CStr::from_ptr(effects).to_bytes();
+    let style = if bytes.is_empty() {
+        Default::default()
+    } else if bytes.len() <= 2048 {
+        let Ok(style) = serde_json::from_slice(bytes) else {
+            return false;
+        };
+        style
+    } else {
+        return false;
+    };
+    clock.begin_voice(master, channel, &style)
 }
 
 #[no_mangle]
