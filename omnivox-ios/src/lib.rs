@@ -452,13 +452,26 @@ impl Worker {
             TtsSetVoiceVolume => self.state.voice_volume = number()?,
             TtsSetToneVolume => self.state.tone_volume = number()?,
             TtsSetSoundVolume => self.state.sound_volume = number()?,
-            TtsSetPunctuations => self.state.punctuation_level = PunctuationLevel::parse(&arg)?,
+            TtsSetPunctuationProfile => {
+                use omnivox_tts::control::ControlResponse;
+                let response = ControlResponse::select_punctuation(&mut self.state, arg);
+                if matches!(response, ControlResponse::Error { .. }) {
+                    return Some(Output::Reply {
+                        line: control::envelope(None, response),
+                    });
+                }
+            }
+            TtsSetPunctuations => {
+                self.state.punctuation_level = PunctuationLevel::parse(&arg)?;
+                self.state.punctuation_profile = None;
+            }
             TtsSplitCaps => self.state.split_caps = arg == "1",
             TtsSyncState => {
                 let parts: Vec<_> = arg.split_whitespace().take(4).collect();
                 if let [punct, split, _, rate] = parts[..] {
                     if let Some(level) = PunctuationLevel::parse(punct) {
                         self.state.punctuation_level = level;
+                        self.state.punctuation_profile = None;
                     }
                     self.state.split_caps = split == "1";
                     if let Ok(rate) = parse_finite_float(rate) {
@@ -638,6 +651,110 @@ mod worker_tests {
         w.record("q fresh");
         assert!(w.record("emacsvox_tracked_dispatch 0").is_none());
         assert_eq!(feed(&mut w, "d")["items"][0]["text"], "fresh");
+    }
+
+    #[test]
+    fn named_punctuation_matches_desktop_catalogue_and_resets_per_worker() {
+        use omnivox_core::punctuation::PunctuationProfile;
+        let mut w = fixture();
+        let table = std::collections::BTreeMap::from([('#', Some("hash mark".into()))]);
+        std::sync::Arc::make_mut(&mut w.state.punctuation_tables)
+            .profiles
+            .insert(
+                "code".into(),
+                PunctuationProfile {
+                    fallback: PunctuationLevel::Some,
+                    table,
+                },
+            );
+        let ask = |w: &mut Worker, request| {
+            let arg = encode_request(&ControlRequestEnvelope {
+                protocol_version: 1,
+                request_id: 4,
+                request,
+            })
+            .unwrap();
+            let Output::Reply { line } = w.control(&arg) else {
+                panic!("control reply")
+            };
+            decode_response(line.strip_prefix("__OMNIVOX_CONTROL__ ").unwrap())
+                .unwrap()
+                .response
+        };
+        let ControlResponse::PunctuationProfilesV1 { profiles } =
+            ask(&mut w, ControlRequest::GetPunctuationProfilesV1)
+        else {
+            panic!("punctuation catalogue")
+        };
+        assert_eq!(profiles.len(), 1);
+        assert_eq!(profiles[0].id, "code");
+        assert_eq!(profiles[0].sha256.len(), 64);
+        assert!(matches!(
+            ask(
+                &mut w,
+                ControlRequest::SetPunctuationProfileV1 {
+                    profile: "code".into()
+                }
+            ),
+            ControlResponse::PunctuationProfileSelectedV1 { .. }
+        ));
+        assert!(matches!(
+            ask(
+                &mut w,
+                ControlRequest::SetPunctuationProfileV1 {
+                    profile: "missing".into()
+                }
+            ),
+            ControlResponse::Error { .. }
+        ));
+        w.record("q {#}");
+        assert!(feed(&mut w, "d")["items"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("hash mark"));
+        let mut other = fixture();
+        other.record("tts_set_punctuation_profile code");
+        assert!(other.state.punctuation_profile.is_none());
+        for reset in [
+            "tts_set_punctuations none",
+            "tts_sync_state all 1 0 75",
+            "tts_reset",
+        ] {
+            w.record("tts_set_punctuation_profile code");
+            assert_eq!(w.state.punctuation_profile.as_deref(), Some("code"));
+            w.record(reset);
+            assert!(w.state.punctuation_profile.is_none());
+        }
+    }
+
+    #[test]
+    fn earlier_timeline_versions_apply_relative_rate_without_changing_the_host() {
+        use omnivox_audio::{AudioFileLoader, CancellationToken};
+        use omnivox_tts::timeline_protocol::encode_presentation_timeline;
+        let mut w = fixture();
+        w.record("tts_set_speech_rate 75");
+        let loader = AudioFileLoader::with_remote_icons(None).unwrap();
+        for version in 1..=3 {
+            let mut doc = json!({"protocol_version":version,"generation":version,"dispatch_id":version,
+                                 "spans":[{"id":1,"text":"example","rate_offset":4}]});
+            if version > 1 {
+                doc["delivery_policy"] = json!("ordered");
+            }
+            let wire = encode_presentation_timeline(&serde_json::from_value(doc).unwrap()).unwrap();
+            assert!(matches!(
+                w.record(&format!("emacsvox_timeline {wire}")),
+                Some(Output::Timeline { .. })
+            ));
+            let mut plan = w.timelines.ready.take().unwrap();
+            let items: Vec<Value> = serde_json::from_str(
+                &plan
+                    .prepare(&loader, None, &CancellationToken::new())
+                    .unwrap(),
+            )
+            .unwrap();
+            assert!((items[0]["rate"].as_f64().unwrap() - 0.79).abs() < 0.0001);
+            assert_eq!(w.state.speech_rate, 0.75);
+        }
     }
 
     #[test]

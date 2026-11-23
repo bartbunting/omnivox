@@ -219,6 +219,42 @@ pub struct PunctuationProfileDescriptor {
     pub sha256: String,
 }
 
+impl PunctuationProfileDescriptor {
+    /// Catalogue the profiles in this worker's admitted punctuation tables.
+    pub fn catalogue(tables: &omnivox_core::punctuation::PunctuationTables) -> Vec<Self> {
+        use sha2::{Digest, Sha256};
+        tables
+            .profiles
+            .iter()
+            .map(|(id, profile)| Self {
+                id: id.clone(),
+                fallback: profile.fallback,
+                sha256: Sha256::digest(
+                    serde_json::to_vec(profile).expect("punctuation profile encoding"),
+                )
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect(),
+            })
+            .collect()
+    }
+}
+
+impl ControlResponse {
+    /// Select a profile on this worker, retaining its selection on error.
+    pub fn select_punctuation(state: &mut omnivox_core::TtsState, profile: String) -> Self {
+        if state.punctuation_tables.profiles.contains_key(&profile) {
+            state.punctuation_profile = Some(profile.clone());
+            Self::PunctuationProfileSelectedV1 { profile }
+        } else {
+            Self::Error {
+                code: ControlErrorCode::InvalidConfiguration,
+                message: "unknown punctuation profile; current selection unchanged".into(),
+            }
+        }
+    }
+}
+
 /// Response payloads emitted by the control channel.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

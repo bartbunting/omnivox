@@ -147,7 +147,11 @@ impl Worker {
                     "logical_voice_registration",
                     "logical_voice_routing",
                     "presentation_tone_v1",
+                    "presentation_timeline_v1",
+                    "presentation_timeline_v2",
                     "presentation_timeline_v3",
+                    "punctuation_profiles_v1",
+                    "relative_rate_v1",
                     "playback_marker_events_v1",
                     "playback_marker_events_v2",
                     "stable_voice_ids",
@@ -157,6 +161,12 @@ impl Worker {
                 .into(),
                 deprecated_commands: vec![],
             },
+            ControlRequest::GetPunctuationProfilesV1 => ControlResponse::PunctuationProfilesV1 {
+                profiles: PunctuationProfileDescriptor::catalogue(&self.state.punctuation_tables),
+            },
+            ControlRequest::SetPunctuationProfileV1 { profile } => {
+                ControlResponse::select_punctuation(&mut self.state, profile)
+            }
             ControlRequest::GetEngineParametersV1(query) => {
                 use omnivox_tts::engine_parameters::{
                     unavailable, validate_query, CatalogueUnavailable,

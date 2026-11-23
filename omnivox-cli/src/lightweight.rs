@@ -81,17 +81,6 @@ fn digest(value: &impl serde::Serialize) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect()
 }
-fn catalogue(tables: &PunctuationTables) -> Vec<PunctuationProfileDescriptor> {
-    tables
-        .profiles
-        .iter()
-        .map(|(id, profile)| PunctuationProfileDescriptor {
-            id: id.clone(),
-            fallback: profile.fallback,
-            sha256: digest(profile),
-        })
-        .collect()
-}
 fn native_identity(snapshot: &LaunchSnapshot) -> Value {
     let mut value = serde_json::to_value(snapshot).expect("snapshot encoding");
     for key in [
@@ -188,7 +177,7 @@ impl Runtime {
                 startup_host_preferences_sha256: host_hash,
                 last_operation: None,
             },
-            profiles: catalogue(&state.punctuation_tables),
+            profiles: PunctuationProfileDescriptor::catalogue(&state.punctuation_tables),
             pending: None,
         }));
         let closed = Arc::new(AtomicBool::new(false));
@@ -229,7 +218,7 @@ impl Runtime {
                         Ok(policy) => {
                             let hash = policy.digest();
                             let punctuation_digest = digest(policy.tables.as_ref());
-                            let profiles = catalogue(&policy.tables);
+                            let profiles = PunctuationProfileDescriptor::catalogue(&policy.tables);
                             let (installed, receipt) = mpsc::sync_channel(1);
                             {
                                 let mut shared = worker.lock().unwrap();

@@ -3397,24 +3397,9 @@ fn handle_command(
                     });
                 }
                 Some((request_id, ControlRequest::GetPunctuationProfilesV1)) => {
-                    use sha2::{Digest, Sha256};
-                    let profiles = state
-                        .punctuation_tables
-                        .profiles
-                        .iter()
-                        .map(
-                            |(id, profile)| omnivox_tts::control::PunctuationProfileDescriptor {
-                                id: id.clone(),
-                                fallback: profile.fallback,
-                                sha256: Sha256::digest(
-                                    serde_json::to_vec(profile).expect("profile serialization"),
-                                )
-                                .iter()
-                                .map(|byte| format!("{byte:02x}"))
-                                .collect(),
-                            },
-                        )
-                        .collect();
+                    let profiles = omnivox_tts::control::PunctuationProfileDescriptor::catalogue(
+                        &state.punctuation_tables,
+                    );
                     write_control_response(&ControlResponseEnvelope {
                         protocol_version: CONTROL_PROTOCOL_VERSION,
                         request_id: Some(request_id),
@@ -3422,16 +3407,7 @@ fn handle_command(
                     });
                 }
                 Some((request_id, ControlRequest::SetPunctuationProfileV1 { profile })) => {
-                    let response = if state.punctuation_tables.profiles.contains_key(&profile) {
-                        state.punctuation_profile = Some(profile.clone());
-                        ControlResponse::PunctuationProfileSelectedV1 { profile }
-                    } else {
-                        ControlResponse::Error {
-                            code: ControlErrorCode::InvalidConfiguration,
-                            message: "unknown punctuation profile; current selection unchanged"
-                                .into(),
-                        }
-                    };
+                    let response = ControlResponse::select_punctuation(state, profile);
                     write_control_response(&ControlResponseEnvelope {
                         protocol_version: CONTROL_PROTOCOL_VERSION,
                         request_id: Some(request_id),
@@ -3784,17 +3760,12 @@ fn handle_command(
 
         CommandId::TtsSetPunctuationProfile => {
             if let Some(profile) = command.args {
-                if state.punctuation_tables.profiles.contains_key(&profile) {
-                    state.punctuation_profile = Some(profile);
-                } else {
+                let response = ControlResponse::select_punctuation(state, profile);
+                if matches!(response, ControlResponse::Error { .. }) {
                     write_control_response(&ControlResponseEnvelope {
                         protocol_version: CONTROL_PROTOCOL_VERSION,
                         request_id: None,
-                        response: ControlResponse::Error {
-                            code: ControlErrorCode::InvalidConfiguration,
-                            message: "unknown punctuation profile; current selection unchanged"
-                                .into(),
-                        },
+                        response,
                     });
                 }
             }
