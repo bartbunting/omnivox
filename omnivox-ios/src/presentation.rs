@@ -793,10 +793,15 @@ impl Presentation {
             ));
         }
         let scheduled = ScheduledTimeline::build(frames, resolved).ok()?;
-        let rendered = self
+        let mut rendered = self
             .renderer
             .render_shared_window(&styled.audio, &scheduled, &resources, last)
             .ok()?;
+        // A silent separator can still own markers. Give the phone player a
+        // single stereo frame on which to acknowledge them after playback.
+        if rendered.audio.is_empty() && chunk.voice.text.chars().all(char::is_whitespace) {
+            rendered.audio.samples.extend_from_slice(&[0.0, 0.0]);
+        }
         for event in rendered.semantic_events {
             markers.push((
                 event.frame_offset,
@@ -940,6 +945,28 @@ mod tests {
         )
         .unwrap();
         format!("{command} {payload}")
+    }
+
+    #[test]
+    fn silent_separator_keeps_a_playback_frame_before_the_next_word() {
+        let (mut worker, _) = layered_worker();
+        let mut doc = envelope(1, 1);
+        doc.spans[0].text = " ".into();
+        let mut command = doc.spans[0].clone();
+        command.id = 2;
+        command.text = "Command".into();
+        doc.spans.push(command);
+        worker.record(&format!(
+            "emacsvox_timeline {}",
+            encode_presentation_timeline(&doc).unwrap()
+        ));
+        let mut plan = worker.timelines.ready.take().unwrap();
+        let token = CancellationToken::new();
+        plan.prepare(&AudioFileLoader::new(), None, &token).unwrap();
+        let space = plan.render(&[0.0], 44100, 1, &[], &token).unwrap();
+        assert_eq!(space.samples, [0.0, 0.0]);
+        let word = plan.render(&[0.2; 240], 44100, 1, &[], &token).unwrap();
+        assert!(word.samples.iter().any(|sample| *sample != 0.0));
     }
 
     #[test]
