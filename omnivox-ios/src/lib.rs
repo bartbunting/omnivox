@@ -143,6 +143,7 @@ enum Output {
         item: Item,
     },
     Timeline {
+        interrupt: bool,
         key: Option<String>,
         bytes: usize,
         receipts: Receipts,
@@ -356,8 +357,9 @@ impl Worker {
                     placement: TonePlacement::Independent,
                 });
             }
-            EmacsvoxTimeline => return self.timeline_record(&arg, false),
-            EmacsvoxTimelinePart => return self.timeline_record(&arg, true),
+            kind @ (EmacsvoxTimeline | EmacsvoxLetter | EmacsvoxTimelinePart) => {
+                return self.timeline_record(&arg, kind);
+            }
             EmacsvoxTone => {
                 let tone = omnivox_core::parse_presentation_tone_arguments(&arg).ok()?;
                 self.pending.push(QueueItem::Tone {

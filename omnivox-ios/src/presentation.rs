@@ -1,5 +1,8 @@
 //! Admit Emacs presentations on the wire and render Apple speech on the desktop sample clock.
-use super::{mix::canonical_voice, synthesis_settings, Output, Receipts, Worker, ENGINE};
+use super::{
+    mix::canonical_voice, synthesis_settings, CommandId, LogicalVoiceBinding, Output, Receipts,
+    Worker, ENGINE,
+};
 use omnivox_audio::{
     AudioBuffer, AudioFileLoader, CancellationToken, PostSynthesisProcessor, TimelineAudioRenderer,
 };
@@ -12,26 +15,36 @@ use omnivox_tts::{
     contracts::{
         AcssCapabilities, AcssDimension, NormalizedAcss, PhysicalVoiceId, PostSynthesisStyle,
     },
-    marker_protocol::{format_marker_event, MarkerEvent, MarkerEventEnvelope},
-    timeline_plan::validate_presentation_timeline_action_windows,
+    marker_protocol::{
+        format_marker_event, MarkerEvent, MarkerEventEnvelope, VoiceChoiceApplied,
+        TIMELINE_EVENT_PROTOCOL_VERSION, VOICE_CHOICE_EVENT_PROTOCOL_VERSION,
+    },
+    timeline_plan::{
+        validate_presentation_timeline_action_windows,
+        validate_presentation_timeline_v4_action_windows,
+    },
     timeline_playback::{
-        build_speech_output_pipeline, post_synthesis_parameters, prepare_speech_timeline_actions,
-        prepare_timeline_resources_with_loader, prepare_timeline_spans, speech_trimmer,
-        PreparedTimelineStyle, TimelineChunkAction, MAX_PRESENTATION_DECODED_PCM_SAMPLES,
+        build_speech_output_pipeline, post_synthesis_parameters, prepare_mixed_timeline_spans,
+        prepare_speech_timeline_actions, prepare_timeline_resources_with_loader,
+        prepare_timeline_spans, speech_trimmer, PreparedTimelineStyle, TimelineChunkAction,
+        MAX_PRESENTATION_DECODED_PCM_SAMPLES,
     },
     timeline_protocol::{
-        PresentationDeliveryPolicy, PresentationEffectDirective, PresentationTimelineEnvelope,
+        PresentationDeliveryPolicy, PresentationEffectDirective, PresentationSpeechSpan,
     },
-    timeline_v4::TimelineDocument,
+    timeline_v4::{validate_palette_letter, LayeredSpeechSpan, MixedSpeechSpan, TimelineDocument},
     transaction::{
         MultipartTimelineAssembler, PreparedStructuredPresentation, PresentationGenerations,
         StructuredTimelineRejectionKind,
     },
+    voice_choices::{AudioChoiceIdentity, RegisteredVoiceDefinition},
+    voice_preview_v2::validate_audio_choice_identity,
     AnchorAffinity, AnchorResolution,
 };
 use serde::Serialize;
 use std::{
     collections::VecDeque,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -101,9 +114,85 @@ impl Inbox {
     }
 }
 
-type VoiceSettings = (Option<String>, NormalizedAcss);
+#[derive(Serialize)]
+enum SpanVoice {
+    Legacy {
+        voice: Option<String>,
+        acss: NormalizedAcss,
+    },
+    Layered(Box<LayeredVoice>),
+}
+
+#[derive(Serialize)]
+struct LayeredVoice {
+    acss: NormalizedAcss,
+    effects: PostSynthesisStyle,
+    receipt: VoiceChoiceApplied,
+}
+
 impl Worker {
-    pub(super) fn timeline_record(&mut self, arg: &str, part: bool) -> Option<Output> {
+    fn legacy_span_voice(&self, span: &PresentationSpeechSpan) -> SpanVoice {
+        let (id, style) = self.registered_voice(span.logical_voice_id.as_deref());
+        SpanVoice::Legacy {
+            voice: self.voice_id(id),
+            acss: style.cloned().unwrap_or_default(),
+        }
+    }
+
+    fn layered_span_voice(&self, span: &LayeredSpeechSpan, rate: f32) -> Option<SpanVoice> {
+        let definition =
+            self.logical
+                .registered_definitions()
+                .iter()
+                .find_map(|def| match def {
+                    RegisteredVoiceDefinition::Layered(voice)
+                        if voice.id == span.logical_voice_id =>
+                    {
+                        Some(voice)
+                    }
+                    _ => None,
+                })?;
+        let LogicalVoiceBinding::Resolved { resolution } = self
+            .logical
+            .bindings()
+            .iter()
+            .find(|binding| binding.logical_voice_id() == span.logical_voice_id)?
+        else {
+            return None;
+        };
+        let index = definition.selected_choice(resolution).ok()?;
+        let composed = definition
+            .compose(index, &span.context, rate, span.placement.pan)
+            .ok()?;
+        let caps = &self.engine.capabilities;
+        let acss = composed.acss.degrade_for(&caps.acss);
+        let effects = composed
+            .effects
+            .degrade_for(&caps.post_synthesis_dimensions);
+        let choice = AudioChoiceIdentity {
+            choice_id: composed.choice_id,
+            reason: resolution.reason.clone(),
+            realized: resolution.realized.clone(),
+            degraded_acss: acss.omitted,
+            degraded_effects: effects.omitted,
+        };
+        validate_audio_choice_identity(&choice).ok()?;
+        Some(SpanVoice::Layered(Box::new(LayeredVoice {
+            acss: acss.style,
+            effects: effects.style,
+            receipt: VoiceChoiceApplied {
+                utterance_id: 1,
+                span_id: span.id,
+                registry_generation: self.logical.generation(),
+                logical_voice_id: span.logical_voice_id.clone(),
+                choice,
+                native_application: None,
+            },
+        })))
+    }
+
+    pub(super) fn timeline_record(&mut self, arg: &str, command: CommandId) -> Option<Output> {
+        let part = command == CommandId::EmacsvoxTimelinePart;
         let prepared = if part {
             self.timelines.part(arg)?
         } else {
@@ -123,54 +212,110 @@ impl Worker {
             }
         };
         let receipts = Receipts::tracked(prepared.timeline.dispatch_id());
-        let TimelineDocument::Legacy(document) = prepared.timeline else {
-            return Some(Output::Reply {
-                line: receipts.failed,
-            });
-        };
-        if validate_presentation_timeline_action_windows(&document, &self.state).is_err() {
-            return Some(Output::Reply {
-                line: receipts.failed,
-            });
-        }
-        self.timelines.generations.commit(prepared.generation);
-        let voices = document
-            .spans
-            .iter()
-            .map(|span| {
-                let (id, style) = self.registered_voice(span.logical_voice_id.as_deref());
-                (self.voice_id(id), style.cloned().unwrap_or_default())
-            })
-            .collect();
+        let document = prepared.timeline;
+        let letter = command == CommandId::EmacsvoxLetter;
         let key = (document.effective_delivery_policy() == PresentationDeliveryPolicy::Replaceable)
             .then(|| {
                 format!(
                     "{}:{}",
-                    document.protocol_version,
-                    document.replacement_key.as_deref().unwrap_or("")
+                    document.protocol_version(),
+                    document.replacement_key().unwrap_or("")
                 )
             });
-        // Bound admitted decoded documents even if transported as many small records.
-        let bytes = serde_json::to_vec(&document).ok()?.len();
-        self.timelines.ready = Some(Box::new(Presentation {
-            dispatch_id: document.dispatch_id,
-            document: Some(document),
-            state: self.state.clone(),
-            capabilities: self.engine.capabilities.acss,
-            voices,
-            chunks: Vec::new(),
-            next: 0,
-            sequence: 0,
-            renderer: Default::default(),
-            effects: PostSynthesisProcessor::new(),
-            events: Vec::new(),
-            tail: None,
-        }));
+        let Some((plan, bytes)) = self.admit_timeline(document, letter) else {
+            return Some(Output::Reply {
+                line: receipts.failed,
+            });
+        };
+        self.timelines.generations.commit(prepared.generation);
+        self.timelines.ready = Some(Box::new(plan));
         Some(Output::Timeline {
+            interrupt: letter,
             key,
             bytes,
             receipts,
         })
+    }
+
+    fn admit_timeline(
+        &self,
+        document: TimelineDocument,
+        isolated: bool,
+    ) -> Option<(Presentation, usize)> {
+        let mut state = self.state.clone();
+        let letter = if isolated {
+            validate_palette_letter(&document).ok()?;
+            state.speech_rate = state.character_rate();
+            Some(omnivox_core::text::prepare_isolated_letter(
+                document.span_text(0)?,
+            ))
+        } else {
+            None
+        };
+        let mut voices = Vec::new();
+        let mut bytes = match &document {
+            TimelineDocument::Legacy(doc) => serde_json::to_vec(doc).ok()?.len(),
+            TimelineDocument::Layered(doc) => serde_json::to_vec(doc).ok()?.len(),
+            _ => return None,
+        };
+        // Charge frozen physical IDs and composed styles even when the wire only names a role.
+        let mut retain = |voice: SpanVoice| -> Option<()> {
+            bytes = bytes.checked_add(
+                serde_json::to_vec(&voice)
+                    .ok()?
+                    .len()
+                    .max(std::mem::size_of::<SpanVoice>()),
+            )?;
+            if bytes > 32 * 1024 * 1024 {
+                return None;
+            }
+            voices.push(voice);
+            Some(())
+        };
+        let marker_version = match &document {
+            TimelineDocument::Legacy(doc) => {
+                validate_presentation_timeline_action_windows(doc, &state).ok()?;
+                for span in &doc.spans {
+                    retain(self.legacy_span_voice(span))?;
+                }
+                TIMELINE_EVENT_PROTOCOL_VERSION
+            }
+            TimelineDocument::Layered(doc) => {
+                doc.validate_registry(&self.logical).ok()?;
+                validate_presentation_timeline_v4_action_windows(doc, &state).ok()?;
+                for span in &doc.spans {
+                    let voice = match span {
+                        MixedSpeechSpan::Legacy(span) => self.legacy_span_voice(span),
+                        MixedSpeechSpan::Layered(span) => {
+                            self.layered_span_voice(span, state.speech_rate)?
+                        }
+                        MixedSpeechSpan::EngineLayered(_) => return None,
+                    };
+                    retain(voice)?;
+                }
+                VOICE_CHOICE_EVENT_PROTOCOL_VERSION
+            }
+            _ => return None,
+        };
+        Some((
+            Presentation {
+                dispatch_id: document.dispatch_id(),
+                document: Some(document),
+                state,
+                marker_version,
+                letter,
+                capabilities: self.engine.capabilities.acss,
+                voices,
+                chunks: Vec::new(),
+                next: 0,
+                sequence: 0,
+                renderer: Default::default(),
+                effects: PostSynthesisProcessor::new(),
+                events: Vec::new(),
+                tail: None,
+            },
+            bytes,
+        ))
     }
 }
 
@@ -193,10 +338,33 @@ struct Chunk {
     voice: VoiceChunk,
     logical_voice: Option<String>,
     degraded: Vec<AcssDimension>,
+    choice: Option<Arc<VoiceChoiceApplied>>,
     caps: Vec<CapitalizationTone>,
     actions: Vec<TimelineChunkAction>,
     style: PostSynthesisStyle,
     reset_effects: bool,
+}
+
+impl Chunk {
+    fn start_events(&self, uid: u64, frames: u64) -> impl Iterator<Item = MarkerEvent> {
+        let started = MarkerEvent::UtteranceStarted {
+            utterance_id: uid,
+            text: self.voice.text.clone(),
+            engine_id: ENGINE.into(),
+            actual_voice: self
+                .voice
+                .voice
+                .as_ref()
+                .map(|id| PhysicalVoiceId::new(ENGINE, id)),
+            logical_voice_id: self.logical_voice.clone(),
+            sample_rate: 44100,
+            frame_count: frames,
+        };
+        std::iter::once(started).chain(self.choice.as_deref().cloned().map(move |mut choice| {
+            choice.utterance_id = uid;
+            MarkerEvent::VoiceChoiceApplied(choice)
+        }))
+    }
 }
 
 #[repr(C)]
@@ -211,10 +379,12 @@ pub(super) struct PlayedEvent {
 }
 pub(super) struct Presentation {
     dispatch_id: u64,
-    document: Option<PresentationTimelineEnvelope>,
+    document: Option<TimelineDocument>,
+    marker_version: u32,
+    letter: Option<(String, bool)>,
     state: TtsState,
     capabilities: AcssCapabilities,
-    voices: Vec<VoiceSettings>,
+    voices: Vec<SpanVoice>,
     chunks: Vec<Chunk>,
     next: usize,
     sequence: u64,
@@ -234,7 +404,11 @@ impl Presentation {
         let document = self.document.take()?;
         let cancelled = || token.is_cancelled();
         let resources = prepare_timeline_resources_with_loader(
-            &document.actions,
+            match &document {
+                TimelineDocument::Legacy(doc) => &doc.actions,
+                TimelineDocument::Layered(doc) => &doc.actions,
+                _ => return None,
+            },
             &self.state,
             MAX_PRESENTATION_DECODED_PCM_SAMPLES,
             &cancelled,
@@ -251,26 +425,80 @@ impl Presentation {
             },
         )
         .ok()?;
-        let spans = prepare_timeline_spans(&document, &self.state, &resources, &cancelled).ok()?;
+        let spans = match &document {
+            TimelineDocument::Legacy(doc) => {
+                prepare_timeline_spans(doc, &self.state, &resources, &cancelled)
+            }
+            TimelineDocument::Layered(doc) => prepare_mixed_timeline_spans(
+                doc,
+                &self.state,
+                &resources,
+                self.letter.as_ref().map(|(text, _)| text.as_str()),
+                &cancelled,
+            ),
+            _ => return None,
+        }
+        .ok()?;
         let mut style = PostSynthesisStyle::default();
-        for (span, (voice, registered)) in spans.into_iter().zip(self.voices.drain(..)) {
-            let PreparedTimelineStyle::Legacy { acss, effects } = span.style else {
-                return None;
+        for (span, frozen) in spans.into_iter().zip(self.voices.drain(..)) {
+            let previous = self.chunks.last();
+            let (voice, mut settings, degraded, choice, mut reset) = match (span.style, frozen) {
+                (
+                    PreparedTimelineStyle::Legacy { acss, effects },
+                    SpanVoice::Legacy {
+                        voice,
+                        acss: registered,
+                    },
+                ) => {
+                    let applied = if acss == NormalizedAcss::default() {
+                        registered
+                    } else {
+                        acss
+                    }
+                    .degrade_for(&self.capabilities);
+                    let mut settings =
+                        synthesis_settings(&self.state, voice.as_deref().unwrap_or_default());
+                    settings.apply_normalized_acss(&applied.style);
+                    let boundary = previous.is_some_and(|p| p.choice.is_some());
+                    if boundary {
+                        style = Default::default();
+                    }
+                    let reset = boundary || !matches!(effects, PresentationEffectDirective::Retain);
+                    match effects {
+                        PresentationEffectDirective::Replace { style: v, .. } => style = v,
+                        PresentationEffectDirective::End => style = Default::default(),
+                        PresentationEffectDirective::Retain => {}
+                    }
+                    (voice, settings, applied.omitted, None, reset)
+                }
+                (PreparedTimelineStyle::Layered { .. }, SpanVoice::Layered(frozen)) => {
+                    let receipt = frozen.receipt;
+                    let id = receipt.choice.realized.voice_id.clone();
+                    let mut settings = omnivox_tts::TtsSettings {
+                        rate: self.state.speech_rate,
+                        voice: id.clone(),
+                        ..Default::default()
+                    };
+                    settings.apply_normalized_acss(&frozen.acss);
+                    let reset = !previous.is_some_and(|p| {
+                        p.choice.as_ref().is_some_and(|r| {
+                            r.logical_voice_id == receipt.logical_voice_id
+                                && r.choice == receipt.choice
+                        }) && p.style == frozen.effects
+                    });
+                    style = frozen.effects;
+                    (
+                        Some(id),
+                        settings,
+                        receipt.choice.degraded_acss.clone(),
+                        Some(Arc::new(receipt)),
+                        reset,
+                    )
+                }
+                _ => return None,
             };
-            let requested = if acss == NormalizedAcss::default() {
-                registered
-            } else {
-                acss
-            };
-            let applied = requested.degrade_for(&self.capabilities);
-            let mut settings =
-                synthesis_settings(&self.state, voice.as_deref().unwrap_or_default());
-            settings.apply_normalized_acss(&applied.style);
-            let mut reset = !matches!(effects, PresentationEffectDirective::Retain);
-            match effects {
-                PresentationEffectDirective::Replace { style: v, .. } => style = v,
-                PresentationEffectDirective::End => style = Default::default(),
-                PresentationEffectDirective::Retain => {}
+            if self.letter.as_ref().is_some_and(|(_, upper)| *upper) {
+                settings.pitch = self.state.capital_pitch.pitch_for(ENGINE, settings.pitch);
             }
             for (words, actions) in span.chunks.into_iter().zip(span.actions) {
                 let anchors = words
@@ -296,12 +524,28 @@ impl Presentation {
                         anchors,
                     },
                     logical_voice: span.logical_voice_id.clone(),
-                    degraded: applied.omitted.clone(),
+                    degraded: degraded.clone(),
+                    choice: choice.clone(),
                     actions,
                     caps: words.capitalization_tones,
                     style: style.clone(),
                     reset_effects: std::mem::take(&mut reset),
                 });
+            }
+        }
+        if self.marker_version == VOICE_CHOICE_EVENT_PROTOCOL_VERSION {
+            // Include actual voice IDs and worst-width counters before requesting any Apple samples.
+            for chunk in &self.chunks {
+                chunk.voice.voice.as_ref()?;
+                for event in chunk.start_events(u64::MAX, u64::MAX) {
+                    format_marker_event(&MarkerEventEnvelope {
+                        protocol_version: self.marker_version,
+                        dispatch_id: self.dispatch_id,
+                        sequence: u64::MAX,
+                        event,
+                    })
+                    .ok()?;
+                }
             }
         }
         serde_json::to_string(&self.chunks.iter().map(|c| &c.voice).collect::<Vec<_>>()).ok()
@@ -344,19 +588,6 @@ impl Presentation {
                 .process_window(&dry, post_synthesis_parameters(&chunk.style), last);
         let frames = styled.audio.frame_count() as u64;
         let uid = self.next as u64 + 1;
-        let started = |frame_count| MarkerEvent::UtteranceStarted {
-            utterance_id: uid,
-            text: chunk.voice.text.clone(),
-            engine_id: ENGINE.into(),
-            actual_voice: chunk
-                .voice
-                .voice
-                .as_ref()
-                .map(|id| PhysicalVoiceId::new(ENGINE, id)),
-            logical_voice_id: chunk.logical_voice.clone(),
-            sample_rate: 44100,
-            frame_count,
-        };
         let mut markers = Vec::with_capacity(actions.len() + 2);
         let mut resolved = Vec::with_capacity(actions.len());
         for (action, mark) in actions.into_iter().zip(positions) {
@@ -411,14 +642,16 @@ impl Presentation {
             return None;
         }
         self.events.clear();
-        let reached =
-            std::iter::once((0, started(rendered.audio.frame_count() as u64))).chain(markers);
+        let reached = chunk
+            .start_events(uid, rendered.audio.frame_count() as u64)
+            .map(|event| (0, event))
+            .chain(markers);
         for (frame, event) in reached {
             self.sequence += 1;
             self.events.push(PlayedEvent {
                 frame,
                 line: format_marker_event(&MarkerEventEnvelope {
-                    protocol_version: 2,
+                    protocol_version: self.marker_version,
                     dispatch_id: self.dispatch_id,
                     sequence: self.sequence,
                     event,
@@ -453,7 +686,9 @@ impl Presentation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use omnivox_tts::timeline_protocol::encode_presentation_timeline;
+    use omnivox_tts::timeline_protocol::{
+        encode_presentation_timeline, PresentationTimelineEnvelope,
+    };
     use serde_json::json;
 
     fn envelope(generation: u64, id: u64) -> PresentationTimelineEnvelope {
@@ -481,6 +716,171 @@ mod tests {
             .collect::<Vec<_>>()
             .try_into()
             .unwrap()
+    }
+
+    fn layered_worker() -> (Worker, serde_json::Value) {
+        use omnivox_tts::control::{encode_request, ControlRequestEnvelope};
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../docs/protocol-fixtures/voice-choice-tuning.json"
+        ))
+        .unwrap();
+        let mut registration = fixture["messages"]["registration"].clone();
+        let choices = registration["definitions"][0]["definition"]["choices"]
+            .as_array_mut()
+            .unwrap();
+        for choice in &mut choices[1..] {
+            choice["selector"] = json!({"kind":"exact","engine_id":"ios","voice_id":"reed"});
+        }
+        let mut w = Worker::new();
+        w.set_voices(
+            serde_json::from_value(json!([
+                {"id":"reed", "name":"Reed","language":"en-US","quality":"compact"},
+                {"id":"other","name":"Other","language":"en-US","quality":"compact"}
+            ]))
+            .unwrap(),
+            "other",
+        );
+        let request: ControlRequestEnvelope = serde_json::from_value(registration).unwrap();
+        let Output::Reply { line } = w
+            .record(&format!(
+                "omnivox_control {}",
+                encode_request(&request).unwrap()
+            ))
+            .unwrap()
+        else {
+            panic!("missing registration reply")
+        };
+        let response =
+            omnivox_tts::control::decode_response(line.split_once(' ').unwrap().1).unwrap();
+        assert!(matches!(
+            response.response,
+            omnivox_tts::control::ControlResponse::LogicalVoicesRegisteredV2 {
+                registry_generation: 41,
+                ..
+            }
+        ));
+        w.record("tts_split_caps 0");
+        (w, fixture["messages"]["timeline"].clone())
+    }
+
+    fn layered_record(doc: serde_json::Value, command: &str) -> String {
+        let payload = omnivox_tts::timeline_v4::encode_timeline_v4(
+            &serde_json::from_value(doc).unwrap(),
+            false,
+        )
+        .unwrap();
+        format!("{command} {payload}")
+    }
+
+    #[test]
+    fn layered_line_freezes_the_actual_choice_and_reports_it_at_the_first_frame() {
+        use omnivox_tts::marker_protocol::decode_marker_event;
+        let (mut w, mut doc) = layered_worker();
+        doc["spans"][0]["span"]["placement"]["pan"] = json!(1.0);
+        let Output::Timeline {
+            interrupt: false, ..
+        } = w.record(&layered_record(doc, "emacsvox_timeline")).unwrap()
+        else {
+            panic!("not admitted")
+        };
+        let mut plan = w.timelines.ready.take().unwrap();
+        w.record("tts_reset");
+        let token = CancellationToken::new();
+        let loader = AudioFileLoader::new();
+        plan.prepare(&loader, None, &token).unwrap();
+        assert_eq!(plan.chunks.len(), 4);
+        assert_eq!(plan.chunks[0].voice.voice.as_deref(), Some("reed"));
+        assert_eq!(plan.chunks[0].voice.rate, 1.5); // context clears the selected offset
+        assert_eq!(plan.chunks[0].style.low_pass, Some(0.33));
+        assert_eq!(plan.chunks[0].style.pan, Some(1.0));
+        assert_eq!(plan.chunks[1].style.low_pass, Some(0.75));
+        assert_eq!(plan.chunks[2].style.low_pass, Some(0.33));
+        assert_eq!(plan.chunks[3].style, PostSynthesisStyle::default());
+        assert!(plan.chunks[3].reset_effects);
+        assert!(plan.events.is_empty());
+        let mut sequence = 0;
+        for i in 0..4 {
+            plan.render(&[0.15; 240], 44100, 1, &[], &token).unwrap();
+            let events: Vec<_> = plan
+                .events
+                .iter()
+                .map(|m| {
+                    let e = decode_marker_event(m.line.split_once(' ').unwrap().1).unwrap();
+                    sequence += 1;
+                    assert_eq!((m.frame, e.protocol_version, e.sequence), (0, 3, sequence));
+                    e.event
+                })
+                .collect();
+            assert!(matches!(events[0], MarkerEvent::UtteranceStarted { .. }));
+            if matches!(i, 0 | 2) {
+                let MarkerEvent::VoiceChoiceApplied(receipt) = &events[1] else {
+                    panic!("missing adjacent choice")
+                };
+                assert_eq!(
+                    (
+                        receipt.registry_generation,
+                        receipt.span_id,
+                        receipt.utterance_id
+                    ),
+                    (41, i + 1, i + 1)
+                );
+                assert_eq!(receipt.choice.choice_id.as_deref(), Some("eloquence-reed"));
+                assert_eq!(receipt.choice.realized.voice_id, "reed");
+                assert_eq!(
+                    receipt.choice.reason,
+                    omnivox_tts::resolver::ResolutionReason::ExplicitAlternative {
+                        preference_index: 1
+                    }
+                );
+                assert!(receipt
+                    .choice
+                    .degraded_acss
+                    .contains(&AcssDimension::Richness));
+            } else {
+                assert!(!events
+                    .iter()
+                    .any(|e| matches!(e, MarkerEvent::VoiceChoiceApplied(_))));
+            }
+        }
+    }
+
+    #[test]
+    fn palette_letter_validates_before_interrupting_and_uses_character_settings() {
+        let (mut w, mut doc) = layered_worker();
+        w.record("tts_set_speech_rate 50");
+        w.record("tts_set_character_scale 1.5");
+        doc["spans"].as_array_mut().unwrap().truncate(1);
+        let invalid = layered_record(doc.clone(), "emacsvox_letter");
+        assert!(
+            matches!(w.record(&invalid),Some(Output::Reply { line }) if line.ends_with(" failed"))
+        );
+        assert!(w.timelines.ready.is_none());
+        doc["spans"][0]["span"]["text"] = json!("É");
+        let record = layered_record(doc.clone(), "emacsvox_letter");
+        assert!(matches!(
+            w.record(&record),
+            Some(Output::Timeline {
+                interrupt: true,
+                ..
+            })
+        ));
+        let mut plan = w.timelines.ready.take().unwrap();
+        plan.prepare(&AudioFileLoader::new(), None, &CancellationToken::new())
+            .unwrap();
+        let character = &plan.chunks[0].voice;
+        assert_eq!(
+            (character.text.as_str(), character.rate, character.pitch),
+            ("é", 0.75, 1.5)
+        );
+        assert!(character.anchors.is_empty());
+        assert!(
+            matches!(w.record(&record),Some(Output::Reply{line}) if line.ends_with(" cancelled"))
+        );
+        doc["generation"] = json!(9);
+        doc["registry_generation"] = json!(40);
+        assert!(
+            matches!(w.record(&layered_record(doc,"emacsvox_letter")),Some(Output::Reply{line}) if line.ends_with(" failed"))
+        );
     }
 
     #[test]

@@ -26,7 +26,7 @@ use omnivox_tts::contracts::{
 };
 use omnivox_tts::engine_registry::EngineRegistry;
 #[cfg(test)]
-use omnivox_tts::timeline_playback::TimelineChunkActionKind;
+use omnivox_tts::timeline_playback::{TimelineAudioResource, TimelineChunkActionKind};
 use omnivox_tts::timeline_protocol::{PresentationEffectDirective, PresentationTimelineEnvelope};
 use omnivox_tts::{
     AnchorAffinity, AnchorResolution, RequestedAnchor, ResolvedAnchor, SynthesisCancellationToken,
@@ -60,7 +60,7 @@ use omnivox_tts::timeline_playback::{
     post_synthesis_parameters, prepare_mixed_timeline_spans, prepare_shaped_tone_audio,
     prepare_speech_timeline_actions, prepare_timeline_resources, prepare_timeline_spans,
     prepare_tone_audio, speech_trimmer, PreparedTimelineSpan, PreparedTimelineStyle,
-    TimelineAudioResource, TimelineChunkAction, TimelinePreparationError,
+    TimelineChunkAction, TimelinePreparationError,
 };
 pub(crate) use omnivox_tts::timeline_playback::{build_sound_pipeline, build_tone_pipeline};
 #[cfg(test)]

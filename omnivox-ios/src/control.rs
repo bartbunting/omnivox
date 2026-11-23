@@ -156,7 +156,9 @@ impl Worker {
                 .into(),
                 deprecated_commands: vec![],
             },
-            ControlRequest::Inventory | ControlRequest::RegisterLogicalVoices { .. } => {
+            ControlRequest::Inventory
+            | ControlRequest::RegisterLogicalVoices { .. }
+            | ControlRequest::RegisterLogicalVoicesV2(_) => {
                 let runtime = EngineRuntimeStatus {
                     engine_id: ENGINE.into(),
                     circuit: EngineCircuitStatus::Closed,
