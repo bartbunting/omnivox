@@ -2531,43 +2531,30 @@ fn validate_structured_admission(
     } else {
         Ok(())
     }
+    .and_then(|_| {
+        presentation
+            .timeline
+            .validate_voice_references(logical_voices)
+            .map_err(|e| e.to_string())
+    })
     .and_then(|_| match &presentation.timeline {
-        TimelineDocument::Legacy(timeline) => {
-            if timeline.spans.iter().any(|span| {
-                span.logical_voice_id
-                    .as_deref()
-                    .is_some_and(|id| logical_voices.is_engine_layered(id))
-            }) {
-                Err("engine-layered definitions require timeline version 5".into())
-            } else {
-                validate_presentation_timeline_action_windows(timeline, state)
-            }
+        TimelineDocument::Legacy(doc) => validate_presentation_timeline_action_windows(doc, state),
+        TimelineDocument::Layered(doc) => {
+            crate::pipeline::validate_presentation_timeline_v4_action_windows(doc, state)
         }
-        TimelineDocument::Rich(timeline) => timeline
-            .validate_registry(logical_voices)
-            .map_err(|error| error.to_string())
-            .and_then(|_| {
-                let (native, _) = timeline.clone().into_execution_parts();
-                crate::pipeline::validate_presentation_timeline_v4_action_windows(
-                    &native.into_execution(),
-                    state,
-                )
-            }),
-        TimelineDocument::Native(timeline) => timeline
-            .validate_registry(logical_voices)
-            .map_err(|error| error.to_string())
-            .and_then(|_| {
-                crate::pipeline::validate_presentation_timeline_v4_action_windows(
-                    &timeline.clone().into_execution(),
-                    state,
-                )
-            }),
-        TimelineDocument::Layered(timeline) => timeline
-            .validate_registry(logical_voices)
-            .map_err(|error| error.to_string())
-            .and_then(|_| {
-                crate::pipeline::validate_presentation_timeline_v4_action_windows(timeline, state)
-            }),
+        TimelineDocument::Native(doc) => {
+            crate::pipeline::validate_presentation_timeline_v4_action_windows(
+                &doc.clone().into_execution(),
+                state,
+            )
+        }
+        TimelineDocument::Rich(doc) => {
+            let (native, _) = doc.clone().into_execution_parts();
+            crate::pipeline::validate_presentation_timeline_v4_action_windows(
+                &native.into_execution(),
+                state,
+            )
+        }
     });
     match validation {
         Ok(()) => StructuredSubmissionRead::Prepared(presentation),

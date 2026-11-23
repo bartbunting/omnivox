@@ -34,6 +34,26 @@ impl From<PresentationTimelineV4> for TimelineDocument {
 }
 
 impl TimelineDocument {
+    /// Check references against the registry that will be frozen for playback.
+    pub fn validate_voice_references(
+        &self,
+        registry: &LogicalVoiceRegistry,
+    ) -> Result<(), PresentationTimelineError> {
+        match self {
+            Self::Legacy(doc) => require(
+                !doc.spans.iter().any(|span| {
+                    span.logical_voice_id
+                        .as_deref()
+                        .is_some_and(|id| registry.is_engine_layered(id))
+                }),
+                "engine-layered definitions require timeline version 5",
+            ),
+            Self::Layered(doc) => doc.validate_registry(registry),
+            Self::Native(doc) => doc.validate_registry(registry),
+            Self::Rich(doc) => doc.validate_registry(registry),
+        }
+    }
+
     pub fn protocol_version(&self) -> u32 {
         match self {
             Self::Legacy(t) => t.protocol_version,

@@ -355,6 +355,9 @@ impl Worker {
         mut preview_voice: Option<SpanVoice>,
     ) -> Option<(Presentation, usize)> {
         let private = preview_voice.is_some();
+        if !private {
+            document.validate_voice_references(&self.logical).ok()?;
+        }
         let mut state = self.state.clone();
         let letter = if isolated {
             validate_palette_letter(&document).ok()?;
@@ -384,20 +387,13 @@ impl Worker {
                 (Execution::Legacy(doc), TIMELINE_EVENT_PROTOCOL_VERSION)
             }
             TimelineDocument::Layered(doc) => {
-                if !private {
-                    doc.validate_registry(&self.logical).ok()?;
-                }
                 (Execution::Mixed(doc), VOICE_CHOICE_EVENT_PROTOCOL_VERSION)
             }
-            TimelineDocument::Native(doc) => {
-                doc.validate_registry(&self.logical).ok()?;
-                (
-                    Execution::Mixed(doc.into_execution()),
-                    NATIVE_VOICE_EVENT_PROTOCOL_VERSION,
-                )
-            }
+            TimelineDocument::Native(doc) => (
+                Execution::Mixed(doc.into_execution()),
+                NATIVE_VOICE_EVENT_PROTOCOL_VERSION,
+            ),
             TimelineDocument::Rich(doc) => {
-                doc.validate_registry(&self.logical).ok()?;
                 let (native, tone_shapes) = doc.into_execution_parts();
                 shapes = tone_shapes;
                 (
