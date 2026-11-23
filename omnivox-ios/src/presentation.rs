@@ -1097,6 +1097,100 @@ mod tests {
     }
 
     #[test]
+    fn previews_lines_and_palette_letters_share_the_desktop_effect_tail() {
+        use omnivox_tts::control::{decode_response, encode_request, ControlRequestEnvelope};
+        use omnivox_tts::voice_choices::SharedVoiceStyle;
+        let (mut worker, mut doc) = layered_worker();
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../docs/protocol-fixtures/voice-choice-tuning.json"
+        ))
+        .unwrap();
+        let mut registration = fixture["messages"]["registration"].clone();
+        let definition = &mut registration["definitions"][0]["definition"];
+        let selector = json!({"kind":"exact","engine_id":"ios","voice_id":"reed"});
+        definition["choices"] = json!([{"id":"reed","selector":selector,"adjustments":{}}]);
+        definition["shared"] = serde_json::to_value(SharedVoiceStyle::default()).unwrap();
+        let effects = json!({"reverb":0.65,"echo":0.8,"pan":0.25,"chorus":0.3});
+        for (key, value) in effects.as_object().unwrap() {
+            definition["shared"]["effects"][key] = value.clone();
+        }
+        registration["registry_generation"] = json!(42);
+        let send = |w: &mut Worker, payload| {
+            let request: ControlRequestEnvelope = serde_json::from_value(payload).unwrap();
+            w.control(&encode_request(&request).unwrap())
+        };
+        assert!(matches!(
+            send(&mut worker, registration),
+            Output::Reply { .. }
+        ));
+        doc["registry_generation"] = json!(42);
+        doc["spans"].as_array_mut().unwrap().truncate(1);
+        doc["spans"][0]["span"]["context"] = json!({});
+        doc["spans"][0]["span"]["text"] = json!("x");
+        doc["actions"] = json!([]);
+        let render = |w: &mut Worker| {
+            let mut plan = w.timelines.ready.take().unwrap();
+            let mut preview = plan.preview.take();
+            plan.bind_voices(preview.as_deref_mut(), |engine, voice| {
+                engine == "ios" && voice == "reed"
+            })
+            .unwrap();
+            let token = CancellationToken::new();
+            plan.prepare(&AudioFileLoader::new(), None, &token).unwrap();
+            let mut dry = vec![0.1; 256];
+            dry[32] = -0.15;
+            let speech = plan.render(&dry, 44100, 1, &[], &token).unwrap();
+            let tail = plan
+                .tail
+                .take()
+                .map(|audio| audio.samples)
+                .unwrap_or_default();
+            if let Some(mut preview) = preview {
+                preview.accepted();
+                preview.started();
+                let line = preview.finish(omnivox_tts::control::PreviewStatus::Completed, None);
+                let result = decode_response(line.split_once(' ').unwrap().1).unwrap();
+                let result = serde_json::to_value(result).unwrap();
+                assert_eq!(result["realized"]["voice_id"], "reed");
+                assert_eq!(result["degraded_effects"], json!([]));
+                if result["type"] == "preview_voice_completed" {
+                    assert_eq!(
+                        result["realizations"],
+                        json!([{"engine_id":"ios","voice_id":"reed"}])
+                    );
+                }
+            }
+            (speech.samples, tail)
+        };
+        worker.record(&layered_record(doc.clone(), "emacsvox_timeline"));
+        let expected = render(&mut worker);
+        assert!(expected.1.iter().any(|s| s.abs() > 0.001));
+        doc["generation"] = json!(10);
+        worker.record(&layered_record(doc, "emacsvox_letter"));
+        assert_eq!(render(&mut worker), expected);
+
+        let mut exact = json!({"protocol_version":1,"request_id":20,"type":"preview",
+                               "text":"x","selector":selector});
+        assert!(matches!(
+            send(&mut worker, exact.clone()),
+            Output::Preview { .. }
+        ));
+        let neutral = render(&mut worker);
+        assert!(neutral.1.is_empty());
+        assert_ne!(expected.0, neutral.0);
+        exact["effects"] = effects.clone();
+        assert!(matches!(send(&mut worker, exact), Output::Preview { .. }));
+        assert_eq!(render(&mut worker), expected);
+
+        let chain = json!({"protocol_version":1,"request_id":21,"type":"preview_voice",
+            "text":"x","preferences":[{"kind":"exact","engine_id":"ios","voice_id":"missing"},selector],
+            "effects":effects,"fallback_policy":{"preferred_engines":[],"fallback_engines":[],
+            "allow_same_language_on_requested_engine":false,"global_default":null},"disabled_engine_ids":[]});
+        assert!(matches!(send(&mut worker, chain), Output::Preview { .. }));
+        assert_eq!(render(&mut worker), expected);
+    }
+
+    #[test]
     fn palette_letter_validates_before_interrupting_and_uses_character_settings() {
         let (mut w, mut doc) = layered_worker();
         w.record("tts_set_speech_rate 50");

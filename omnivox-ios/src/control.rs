@@ -142,7 +142,8 @@ impl Worker {
             Ok(r) => r,
             Err(e) => return error(None, e.code(), "Invalid control request"),
         };
-        let id = Some(request.request_id);
+        let request_id = request.request_id;
+        let id = Some(request_id);
         if request.protocol_version != CONTROL_PROTOCOL_VERSION {
             return error(
                 id,
@@ -286,6 +287,9 @@ impl Worker {
                     crate::presentation::preview::Draft::Native(draft),
                 )
             }
+            ControlRequest::PreviewVoice(request) => {
+                return self.legacy_preview(request_id, request, None);
+            }
             ControlRequest::Preview {
                 text,
                 selector,
@@ -294,86 +298,23 @@ impl Worker {
                 rate_offset,
                 effects,
             } => {
-                if text.trim().is_empty()
-                    || text.len() > MAX_PREVIEW_TEXT_BYTES
-                    || rate_offset.is_some_and(|v| !(-20..=20).contains(&v) || acss.rate.is_some())
-                {
-                    return error(
-                        id,
-                        ControlErrorCode::InvalidConfiguration,
-                        "Invalid preview text or rate",
-                    );
-                }
-                let voice = match &selector {
-                    VoiceSelector::Exact(physical) if physical.engine_id == ENGINE => {
-                        self.engine.voice(&physical.voice_id)
-                    }
-                    VoiceSelector::EngineDefault { engine_id } if engine_id == ENGINE => self
-                        .engine
-                        .default_voice_id
-                        .as_ref()
-                        .and_then(|v| self.engine.voice(v)),
-                    VoiceSelector::Properties {
-                        engine_id,
-                        language: preferred,
-                        gender,
-                    } if engine_id.as_deref().is_none_or(|v| v == ENGINE) => self
-                        .engine
-                        .voices
-                        .iter()
-                        .find(|v| {
-                            let wanted = preferred.as_ref().or(language.as_ref());
-                            wanted.is_none_or(|l| {
-                                v.language.as_ref().is_some_and(|c| {
-                                    c.eq_ignore_ascii_case(l)
-                                        || c.split('-')
-                                            .next()
-                                            .zip(l.split('-').next())
-                                            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
-                                })
-                            }) && gender.is_none_or(|g| v.gender == Some(g))
-                        })
-                        .cloned(),
-                    _ => None,
+                let draft = VoicePreviewRequest {
+                    text,
+                    preferences: vec![selector.clone()],
+                    language,
+                    acss,
+                    rate_offset,
+                    effects,
+                    fallback_policy: VoicePreviewPolicy {
+                        preferred_engines: vec![],
+                        allow_same_language_on_requested_engine: false,
+                        global_default: None,
+                        fallback_engines: vec![],
+                    },
+                    disabled_engine_ids: vec![],
+                    expected_base_rate: None,
                 };
-                let style = acss.degrade_for(&self.engine.capabilities.acss);
-                let effects = effects.degrade_for(&[]);
-                let terminal = |status: PreviewStatus| {
-                    envelope(
-                        id,
-                        ControlResponse::PreviewCompleted {
-                            realized: if status == PreviewStatus::Completed {
-                                voice.as_ref().map(|v| v.id.clone())
-                            } else {
-                                None
-                            },
-                            requested: selector.clone(),
-                            degraded_acss: style.omitted.clone(),
-                            degraded_effects: effects.omitted.clone(),
-                            message: (status == PreviewStatus::Failed)
-                                .then(|| "Selected voice could not play the preview".into()),
-                            status,
-                        },
-                    )
-                };
-                let Some(selected) = voice.as_ref() else {
-                    return Output::Reply {
-                        line: terminal(PreviewStatus::Failed),
-                    };
-                };
-                let mut settings = synthesis_settings(&self.state, &selected.id.voice_id);
-                if let Some(offset) = rate_offset {
-                    settings.rate = apply_rate_offset(settings.rate, offset);
-                }
-                settings.apply_normalized_acss(&style.style);
-                return Output::Batch {
-                    items: vec![self.speech(text, &settings)],
-                    receipts: Some(Receipts {
-                        completed: terminal(PreviewStatus::Completed),
-                        failed: terminal(PreviewStatus::Failed),
-                        cancelled: terminal(PreviewStatus::Cancelled),
-                    }),
-                };
+                return self.legacy_preview(request_id, draft, Some(selector));
             }
             _ => {
                 return error(

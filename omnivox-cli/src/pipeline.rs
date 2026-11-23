@@ -2598,40 +2598,7 @@ pub struct PreviewSynthesisResult {
     pub evidence: PreviewAudioEvidence,
 }
 
-#[derive(Default)]
-pub struct PreviewAudioEvidence {
-    pub realizations: Vec<PhysicalVoiceId>,
-    pub truncated: bool,
-    pub degraded_acss: Vec<AcssDimension>,
-    pub degraded_effects: Vec<PostSynthesisDimension>,
-}
-
-impl PreviewAudioEvidence {
-    fn record(
-        &mut self,
-        voice: &PhysicalVoiceId,
-        acss: &[AcssDimension],
-        effects: &[PostSynthesisDimension],
-    ) {
-        if !self.realizations.contains(voice) {
-            if self.realizations.len() < 32 {
-                self.realizations.push(voice.clone());
-            } else {
-                self.truncated = true;
-            }
-        }
-        for dimension in acss {
-            if !self.degraded_acss.contains(dimension) {
-                self.degraded_acss.push(*dimension);
-            }
-        }
-        for dimension in effects {
-            if !self.degraded_effects.contains(dimension) {
-                self.degraded_effects.push(*dimension);
-            }
-        }
-    }
-}
+pub use omnivox_tts::playback_observations::PreviewAudioEvidence;
 
 /// Resolve, synthesize, and queue one preview without changing persistent TTS
 /// or logical-voice state. The caller supplies a private routing snapshot.

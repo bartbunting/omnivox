@@ -828,7 +828,19 @@ mod worker_tests {
             },
         };
         let wire = format!("omnivox_control {{{}}}", encode_request(&request).unwrap());
-        assert_eq!(feed(&mut w, &wire)["items"][0]["voice"], "two");
+        assert_eq!(feed(&mut w, &wire)["op"], "preview");
+        let mut plan = w.timelines.ready.take().unwrap();
+        let chunks = plan
+            .prepare(
+                &omnivox_audio::AudioFileLoader::new(),
+                None,
+                &omnivox_audio::CancellationToken::new(),
+            )
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&chunks).unwrap()[0]["voice"],
+            "two"
+        );
         assert_eq!(feed(&mut w, "tts_say sample")["item"]["voice"], "one");
         w.set_voices(vec![], "two");
         let out = feed(&mut w, &wire);

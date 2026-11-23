@@ -2,9 +2,45 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::contracts::{AcssDimension, PhysicalVoiceId, PostSynthesisDimension};
 use crate::voice_choices::AudioChoiceIdentity;
 use crate::voice_preview_v2::MAX_ACCEPTED_AUDIO_CHOICES;
 use crate::voice_preview_v3::NativeAudioChoiceIdentity;
+
+#[derive(Default)]
+pub struct PreviewAudioEvidence {
+    pub realizations: Vec<PhysicalVoiceId>,
+    pub truncated: bool,
+    pub degraded_acss: Vec<AcssDimension>,
+    pub degraded_effects: Vec<PostSynthesisDimension>,
+}
+
+impl PreviewAudioEvidence {
+    pub fn record(
+        &mut self,
+        voice: &PhysicalVoiceId,
+        acss: &[AcssDimension],
+        effects: &[PostSynthesisDimension],
+    ) {
+        if !self.realizations.contains(voice) {
+            if self.realizations.len() < 32 {
+                self.realizations.push(voice.clone());
+            } else {
+                self.truncated = true;
+            }
+        }
+        for dimension in acss {
+            if !self.degraded_acss.contains(dimension) {
+                self.degraded_acss.push(*dimension);
+            }
+        }
+        for dimension in effects {
+            if !self.degraded_effects.contains(dimension) {
+                self.degraded_effects.push(*dimension);
+            }
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct VoiceObservation {

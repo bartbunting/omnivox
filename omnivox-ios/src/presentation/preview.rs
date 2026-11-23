@@ -2,10 +2,16 @@
 use super::*;
 use omnivox_tts::{
     contracts::FallbackPolicy,
-    control::{ControlErrorCode, PreviewStatus},
-    playback_observations::{VoiceObservation, VoiceObservations},
+    contracts::VoiceSelector,
+    control::{
+        ChoiceFallbackPolicy, ControlErrorCode, ControlResponse, PreviewStatus, VoicePreviewRequest,
+    },
+    playback_observations::{PreviewAudioEvidence, VoiceObservation, VoiceObservations},
     resolver::resolve_voice_for_text,
-    voice_preview_v2::{VoicePreviewRequestV2, VoicePreviewResponseV2},
+    voice_choices::{SharedAcss, SharedEffects, SharedVoiceStyle, VoiceChoice},
+    voice_preview_v2::{
+        PrivatePreviewVoice, VoicePreviewRequestV2, VoicePreviewResponseV2, VoicePreviewSelection,
+    },
     voice_preview_v3::{NativeAudioChoiceIdentity, VoicePreviewRequestV3, VoicePreviewResponseV3},
 };
 
@@ -20,12 +26,19 @@ pub(super) enum DraftVoice {
 }
 
 pub(crate) struct Preview {
-    native: bool,
+    reply: PreviewReply,
     id: u64,
     base_rate: f32,
     disabled: Vec<String>,
     observed: Option<VoiceObservation>,
     playback: VoiceObservations,
+}
+
+enum PreviewReply {
+    Individual(VoiceSelector),
+    Complete,
+    Common,
+    Native,
 }
 
 impl Preview {
@@ -51,30 +64,72 @@ impl Preview {
     }
 
     pub(crate) fn finish(self, status: PreviewStatus, message: Option<String>) -> String {
-        let record = if self.native {
-            let observed = self.playback.native_snapshot();
-            VoicePreviewResponseV3 {
-                status,
-                accepted_audio: observed.accepted.into_iter().map(Into::into).collect(),
-                accepted_audio_truncated: observed.truncated,
-                last_started: observed.last_started,
-                message,
-                base_rate: self.base_rate,
-                effective_disabled_engine_ids: self.disabled,
+        let record = match self.reply {
+            PreviewReply::Native => {
+                let observed = self.playback.native_snapshot();
+                VoicePreviewResponseV3 {
+                    status,
+                    accepted_audio: observed.accepted.into_iter().map(Into::into).collect(),
+                    accepted_audio_truncated: observed.truncated,
+                    last_started: observed.last_started,
+                    message,
+                    base_rate: self.base_rate,
+                    effective_disabled_engine_ids: self.disabled,
+                }
+                .bounded_event(self.id)
             }
-            .bounded_event(self.id)
-        } else {
-            let observed = self.playback.snapshot();
-            VoicePreviewResponseV2 {
-                status,
-                accepted_audio: observed.accepted.into_iter().map(Into::into).collect(),
-                accepted_audio_truncated: observed.truncated,
-                last_started: observed.last_started,
-                message,
-                base_rate: self.base_rate,
-                effective_disabled_engine_ids: self.disabled,
+            PreviewReply::Common => {
+                let observed = self.playback.snapshot();
+                VoicePreviewResponseV2 {
+                    status,
+                    accepted_audio: observed.accepted.into_iter().map(Into::into).collect(),
+                    accepted_audio_truncated: observed.truncated,
+                    last_started: observed.last_started,
+                    message,
+                    base_rate: self.base_rate,
+                    effective_disabled_engine_ids: self.disabled,
+                }
+                .bounded_event(self.id)
             }
-            .bounded_event(self.id)
+            other => {
+                let snapshot = self.playback.snapshot();
+                let mut evidence = PreviewAudioEvidence::default();
+                for (choice, _) in &snapshot.accepted {
+                    evidence.record(
+                        &choice.realized,
+                        &choice.degraded_acss,
+                        &choice.degraded_effects,
+                    );
+                }
+                let realized = snapshot
+                    .last_started
+                    .map(|c| c.realized)
+                    .or_else(|| evidence.realizations.last().cloned());
+                return crate::control::envelope(
+                    Some(self.id),
+                    match other {
+                        PreviewReply::Individual(requested) => ControlResponse::PreviewCompleted {
+                            status,
+                            requested,
+                            realized,
+                            message,
+                            degraded_acss: evidence.degraded_acss,
+                            degraded_effects: evidence.degraded_effects,
+                        },
+                        _ => ControlResponse::PreviewVoiceCompleted {
+                            status,
+                            realized,
+                            message,
+                            realizations: evidence.realizations,
+                            realizations_truncated: evidence.truncated || snapshot.truncated,
+                            degraded_acss: evidence.degraded_acss,
+                            degraded_effects: evidence.degraded_effects,
+                            base_rate: self.base_rate,
+                            effective_disabled_engine_ids: self.disabled,
+                        },
+                    },
+                );
+            }
         };
         record.unwrap_or_else(|error| {
             crate::control::envelope(
@@ -183,8 +238,103 @@ impl Worker {
     }
 
     pub(crate) fn preview(&mut self, id: u64, request: Draft) -> Output {
+        let reply = match request {
+            Draft::Native(_) => PreviewReply::Native,
+            Draft::Common(_) => PreviewReply::Common,
+        };
+        self.preview_with_reply(id, request, reply)
+    }
+
+    pub(crate) fn legacy_preview(
+        &mut self,
+        id: u64,
+        request: VoicePreviewRequest,
+        exact: Option<VoiceSelector>,
+    ) -> Output {
+        let acss = request.acss.clamped();
+        let effects = request.effects.clamped();
+        let policy = request.fallback_policy;
+        let choices = request
+            .preferences
+            .into_iter()
+            .enumerate()
+            .map(|(index, selector)| VoiceChoice {
+                id: format!("choice-{index}"),
+                selector,
+                adjustments: Default::default(),
+            })
+            .collect();
+        let selection = if exact.is_some() {
+            VoicePreviewSelection::Choice {
+                choice_id: "choice-0".into(),
+            }
+        } else {
+            VoicePreviewSelection::Automatic {}
+        };
+        let draft = VoicePreviewRequestV2 {
+            text: request.text,
+            context: Default::default(),
+            placement: Default::default(),
+            selection,
+            voice: PrivatePreviewVoice {
+                language: request.language,
+                choices,
+                shared: SharedVoiceStyle {
+                    rate_offset: request.rate_offset,
+                    acss: SharedAcss {
+                        rate: acss.rate,
+                        average_pitch: acss.average_pitch,
+                        pitch_range: acss.pitch_range,
+                        stress: acss.stress,
+                        richness: acss.richness,
+                        volume: acss.volume,
+                    },
+                    effects: SharedEffects {
+                        gain: effects.gain,
+                        low_pass: effects.low_pass,
+                        high_pass: effects.high_pass,
+                        pan: effects.pan,
+                        reverb: effects.reverb,
+                        echo: effects.echo,
+                        chorus: effects.chorus,
+                    },
+                },
+            },
+            fallback_policy: ChoiceFallbackPolicy {
+                preferred_engines: policy.preferred_engines,
+                allow_same_language_on_requested_engine: policy
+                    .allow_same_language_on_requested_engine,
+                global_default: policy.global_default,
+                fallback_engines: policy.fallback_engines,
+            },
+            disabled_engine_ids: request.disabled_engine_ids,
+            expected_base_rate: request.expected_base_rate,
+        };
+        self.preview_with_reply(
+            id,
+            Draft::Common(draft),
+            exact.map_or(PreviewReply::Complete, PreviewReply::Individual),
+        )
+    }
+
+    fn preview_with_reply(&mut self, id: u64, request: Draft, reply: PreviewReply) -> Output {
         let rate = self.state.speech_rate;
         let invalid = |why: &str| {
+            if let PreviewReply::Individual(selector) = &reply {
+                return Output::Reply {
+                    line: crate::control::envelope(
+                        Some(id),
+                        ControlResponse::PreviewCompleted {
+                            status: PreviewStatus::Failed,
+                            requested: selector.clone(),
+                            realized: None,
+                            degraded_acss: vec![],
+                            degraded_effects: vec![],
+                            message: Some(why.into()),
+                        },
+                    ),
+                };
+            }
             crate::control::error(Some(id), ControlErrorCode::InvalidConfiguration, why)
         };
         let selected = match &request {
@@ -228,7 +378,7 @@ impl Worker {
             return invalid(&why);
         }
         let mut preview = Preview {
-            native,
+            reply,
             id,
             base_rate: rate,
             disabled,
@@ -280,7 +430,7 @@ impl Worker {
         };
         resolved.receipt.registry_generation = generation;
         if let Err(why) = preview.observe(&resolved.receipt) {
-            return invalid(&why);
+            return crate::control::error(Some(id), ControlErrorCode::InvalidConfiguration, &why);
         }
         let document = PresentationTimelineV4 {
             protocol_version: 4,
