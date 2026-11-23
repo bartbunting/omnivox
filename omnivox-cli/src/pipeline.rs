@@ -27,7 +27,7 @@ use omnivox_tts::contracts::{
 use omnivox_tts::engine_registry::EngineRegistry;
 #[cfg(test)]
 use omnivox_tts::timeline_playback::{TimelineAudioResource, TimelineChunkActionKind};
-use omnivox_tts::timeline_protocol::{PresentationEffectDirective, PresentationTimelineEnvelope};
+use omnivox_tts::timeline_protocol::PresentationTimelineEnvelope;
 use omnivox_tts::{
     AnchorAffinity, AnchorResolution, RequestedAnchor, ResolvedAnchor, SynthesisCancellationToken,
     SynthesisMarker, SynthesisRequest, SynthesisResult, SynthesisStreamCompletion,
@@ -66,8 +66,8 @@ pub(crate) use omnivox_tts::timeline_playback::{build_sound_pipeline, build_tone
 #[cfg(test)]
 use omnivox_tts::timeline_protocol::{
     PresentationAction, PresentationAffinity, PresentationAudioMode, PresentationEffectBus,
-    PresentationSpeechSpan, PresentationTimelineAction, PresentationTimelinePosition,
-    MAX_TIMELINE_ACTIONS_PER_SPEECH_WINDOW,
+    PresentationEffectDirective, PresentationSpeechSpan, PresentationTimelineAction,
+    PresentationTimelinePosition, MAX_TIMELINE_ACTIONS_PER_SPEECH_WINDOW,
 };
 #[cfg(test)]
 use omnivox_tts::MAX_SYNTHESIS_ANCHORS;
@@ -90,8 +90,8 @@ use crate::text::{
 #[path = "pipeline_effects.rs"]
 mod effects;
 use crate::routing::choice::PreparedVoiceAttempt;
-pub(crate) use effects::DispatchEffects;
-use effects::EffectOwner;
+pub(crate) use omnivox_tts::dispatch_effects::DispatchEffects;
+use omnivox_tts::dispatch_effects::EffectOwner;
 
 // ---------------------------------------------------------------------------
 // Buffer conversion
@@ -549,7 +549,7 @@ fn queue_synthesis_result_inner(
     let (effects, degraded_effects) = attempt.map_or((effects, degraded_effects), |attempt| {
         (&attempt.effects.style, attempt.effects.omitted.as_slice())
     });
-    let owner = attempt.map_or(EffectOwner::Legacy, EffectOwner::for_attempt);
+    let owner = attempt.map_or(EffectOwner::Legacy, effects::owner_for_attempt);
     if let Err(error) = select_effect_owner(owner, ctx) {
         if attempt.is_some() {
             ctx.mark_failed();
@@ -1855,7 +1855,7 @@ impl SynthesisStreamSink for ProgressiveChunkSink<'_, '_> {
         let owner = self
             .attempt
             .as_ref()
-            .map_or(EffectOwner::Legacy, EffectOwner::for_attempt);
+            .map_or(EffectOwner::Legacy, effects::owner_for_attempt);
         // Existing non-layered test/legacy callers can lack a stateful processor.
         if self.attempt.is_some() || self.ctx.effect_processor.is_some() {
             select_effect_owner(owner, self.ctx)?;
@@ -2958,35 +2958,17 @@ fn process_prepared_timeline(
 ) -> BatchStatus {
     let total_chunks = spans.iter().map(|span| span.chunks.len()).sum::<usize>();
     let mut chunk_index = 0_usize;
-    let mut active_effects: Option<PostSynthesisStyle> = None;
+    let mut active_effects = mixed.then(PostSynthesisStyle::default);
 
     let catalogues = logical_voice_routing.parameter_catalogues.clone();
     let knowledge = catalogues
         .iter()
         .map(|c| omnivox_tts::engine_voice_choices::ParameterKnowledge::Ready(c.as_ref()))
         .collect::<Vec<_>>();
-    let mut in_legacy_run = !mixed;
     for span in spans {
         let native = matches!(span.style, PreparedTimelineStyle::EngineLayered { .. });
         let layered = !matches!(span.style, PreparedTimelineStyle::Legacy { .. });
-        if layered {
-            active_effects = None;
-            in_legacy_run = false;
-        } else if !in_legacy_run {
-            active_effects = Some(PostSynthesisStyle::default());
-            in_legacy_run = true;
-        }
-        if let PreparedTimelineStyle::Legacy { effects, .. } = &span.style {
-            match effects {
-                PresentationEffectDirective::Retain => {}
-                PresentationEffectDirective::Replace { style, .. } => {
-                    active_effects = Some(style.clone())
-                }
-                PresentationEffectDirective::End => {
-                    active_effects = Some(PostSynthesisStyle::default())
-                }
-            }
-        }
+        span.style.update_legacy_effects(&mut active_effects);
         let mut route = match span.logical_voice_id.as_deref() {
             Some(logical_voice_id) => {
                 let initial = if native {

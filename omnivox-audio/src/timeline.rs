@@ -118,6 +118,21 @@ impl TimelineAudioRenderer {
         !self.overlay_carry.is_empty()
     }
 
+    /// Mix an already-rendered effect tail from the start of the next output window.
+    pub fn overlay_at_boundary(&mut self, tail: AudioBuffer) -> Result<(), AudioError> {
+        if tail.frame_count() > MAX_TIMELINE_RENDER_FRAMES {
+            return Err(AudioError::TimelineError(
+                "effect tail exceeds the render window limit".into(),
+            ));
+        }
+        if self.overlay_carry.is_empty() {
+            self.overlay_carry = tail.samples;
+            Ok(())
+        } else {
+            mix_samples_extending(&mut self.overlay_carry, 0, &tail.samples, 1.0)
+        }
+    }
+
     /// Render one scheduled timeline over PRIMARY.
     ///
     /// Every returned primary buffer has exactly the scheduled primary length.

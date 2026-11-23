@@ -155,7 +155,7 @@ impl Presentation {
                     break;
                 }
                 let replacement = match (&*voice, doc) {
-                    (SpanVoice::Legacy { acss, .. }, _) => {
+                    (SpanVoice::Legacy { acss, effects, .. }, _) => {
                         let span = match doc {
                             Execution::Legacy(doc) => doc.spans.get(index)?,
                             Execution::Mixed(doc) => match doc.spans.get(index)? {
@@ -169,6 +169,7 @@ impl Presentation {
                             .map(|v| SpanVoice::Legacy {
                                 voice: Some(v),
                                 acss: acss.clone(),
+                                effects: effects.clone(),
                             })
                     }
                     (SpanVoice::Layered(v), Execution::Mixed(doc)) => {

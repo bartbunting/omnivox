@@ -273,6 +273,26 @@ pub enum PreparedTimelineStyle {
     },
 }
 
+impl PreparedTimelineStyle {
+    /// Carry an explicit effect scope through adjacent legacy spans. A
+    /// layered span owns its style and starts the next legacy run neutral.
+    pub fn update_legacy_effects(&self, active: &mut Option<PostSynthesisStyle>) {
+        match self {
+            Self::Legacy {
+                effects: PresentationEffectDirective::Retain,
+                ..
+            } => {}
+            Self::Legacy {
+                effects: PresentationEffectDirective::Replace { style, .. },
+                ..
+            } => {
+                *active = Some(style.clone());
+            }
+            _ => *active = Some(PostSynthesisStyle::default()),
+        }
+    }
+}
+
 pub fn apply_tone_shapes(
     resources: &mut HashMap<String, TimelineAudioResource>,
     shapes: &HashMap<String, ToneShape>,

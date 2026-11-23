@@ -5,15 +5,14 @@ use super::{
     mix::canonical_voice, synthesis_settings, CommandId, LogicalVoiceBinding, Output, Receipts,
     Worker, ENGINE,
 };
-use omnivox_audio::{
-    AudioBuffer, AudioFileLoader, CancellationToken, PostSynthesisProcessor, TimelineAudioRenderer,
-};
+use omnivox_audio::{AudioBuffer, AudioFileLoader, CancellationToken, TimelineAudioRenderer};
 use omnivox_core::{
     text::CapitalizationTone,
     timeline::{ResolvedTimelineAction, ScheduledTimeline},
     tone::ToneShape,
     TtsState,
 };
+use omnivox_tts::dispatch_effects::{DispatchEffects, EffectOwner};
 use omnivox_tts::{
     contracts::{
         AcssCapabilities, AcssDimension, NormalizedAcss, PhysicalVoiceId, PostSynthesisStyle,
@@ -40,8 +39,7 @@ use omnivox_tts::{
         PreparedTimelineStyle, TimelineChunkAction, MAX_PRESENTATION_DECODED_PCM_SAMPLES,
     },
     timeline_protocol::{
-        PresentationDeliveryPolicy, PresentationEffectDirective, PresentationSpeechSpan,
-        PresentationTimelineEnvelope,
+        PresentationDeliveryPolicy, PresentationSpeechSpan, PresentationTimelineEnvelope,
     },
     timeline_v4::{
         validate_palette_letter, LayeredSpeechSpan, MixedSpeechSpan, PresentationTimelineV4,
@@ -141,6 +139,7 @@ enum SpanVoice {
     Legacy {
         voice: Option<String>,
         acss: NormalizedAcss,
+        effects: PostSynthesisStyle,
     },
     Layered(Box<LayeredVoice>),
 }
@@ -163,7 +162,8 @@ impl Worker {
         let (id, style) = self.registered_voice(span.logical_voice_id.as_deref());
         SpanVoice::Legacy {
             voice: self.voice_id(id),
-            acss: style.cloned().unwrap_or_default(),
+            acss: style.map(|d| d.acss.clone()).unwrap_or_default(),
+            effects: style.map(|d| d.effects.clone()).unwrap_or_default(),
         }
     }
 
@@ -462,7 +462,7 @@ impl Worker {
                 next: 0,
                 sequence: 0,
                 renderer: Default::default(),
-                effects: PostSynthesisProcessor::new(),
+                effects: DispatchEffects::new(),
                 events: Vec::new(),
                 tail: None,
             },
@@ -496,7 +496,6 @@ struct Chunk {
     caps: Vec<CapitalizationTone>,
     actions: Vec<TimelineChunkAction>,
     style: PostSynthesisStyle,
-    reset_effects: bool,
 }
 
 impl Chunk {
@@ -548,7 +547,7 @@ pub(super) struct Presentation {
     next: usize,
     sequence: u64,
     renderer: TimelineAudioRenderer,
-    effects: PostSynthesisProcessor,
+    effects: DispatchEffects,
     pub events: Vec<PlayedEvent>,
     pub tail: Option<AudioBuffer>,
 }
@@ -598,15 +597,17 @@ impl Presentation {
             ),
         }
         .ok()?;
-        let mut style = PostSynthesisStyle::default();
+        let mut active_effects =
+            matches!(document, Execution::Mixed(_)).then(PostSynthesisStyle::default);
         for (index, (span, frozen)) in spans.into_iter().zip(self.voices.drain(..)).enumerate() {
-            let previous = self.chunks.last();
-            let (voice, mut settings, degraded, choice, mut reset) = match (span.style, frozen) {
+            span.style.update_legacy_effects(&mut active_effects);
+            let (voice, mut settings, degraded, choice, style) = match (span.style, frozen) {
                 (
-                    PreparedTimelineStyle::Legacy { acss, effects },
+                    PreparedTimelineStyle::Legacy { acss, .. },
                     SpanVoice::Legacy {
                         voice,
                         acss: registered,
+                        effects,
                     },
                 ) => {
                     let applied = if acss == NormalizedAcss::default() {
@@ -618,17 +619,13 @@ impl Presentation {
                     let mut settings =
                         synthesis_settings(&self.state, voice.as_deref().unwrap_or_default());
                     settings.apply_normalized_acss(&applied.style);
-                    let boundary = previous.is_some_and(|p| p.choice.is_some());
-                    if boundary {
-                        style = Default::default();
-                    }
-                    let reset = boundary || !matches!(effects, PresentationEffectDirective::Retain);
-                    match effects {
-                        PresentationEffectDirective::Replace { style: v, .. } => style = v,
-                        PresentationEffectDirective::End => style = Default::default(),
-                        PresentationEffectDirective::Retain => {}
-                    }
-                    (voice, settings, applied.omitted, None, reset)
+                    (
+                        voice,
+                        settings,
+                        applied.omitted,
+                        None,
+                        active_effects.clone().unwrap_or(effects),
+                    )
                 }
                 (
                     PreparedTimelineStyle::Layered { .. }
@@ -643,19 +640,12 @@ impl Presentation {
                         ..Default::default()
                     };
                     settings.apply_normalized_acss(&frozen.acss);
-                    let reset = !previous.is_some_and(|p| {
-                        p.choice.as_ref().is_some_and(|r| {
-                            r.logical_voice_id == receipt.logical_voice_id
-                                && r.choice == receipt.choice
-                        }) && p.style == frozen.effects
-                    });
-                    style = frozen.effects;
                     (
                         Some(id),
                         settings,
                         receipt.choice.degraded_acss.clone(),
                         Some(Arc::new(receipt)),
-                        reset,
+                        frozen.effects,
                     )
                 }
                 _ => return None,
@@ -693,7 +683,6 @@ impl Presentation {
                     actions,
                     caps: words.capitalization_tones,
                     style: style.clone(),
-                    reset_effects: std::mem::take(&mut reset),
                 });
             }
         }
@@ -747,8 +736,17 @@ impl Presentation {
             &cancelled,
         )
         .ok()?;
-        if chunk.reset_effects {
-            self.effects = PostSynthesisProcessor::new();
+        let owner = chunk
+            .choice
+            .as_ref()
+            .map_or(EffectOwner::Legacy, |r| EffectOwner::Layered {
+                registry_generation: r.registry_generation,
+                logical_voice_id: r.logical_voice_id.clone(),
+                choice_id: r.choice.choice_id.clone(),
+                realized: r.choice.realized.clone(),
+            });
+        if let Some(tail) = self.effects.select(owner) {
+            self.renderer.overlay_at_boundary(tail).ok()?;
         }
         let styled =
             self.effects
@@ -1044,7 +1042,6 @@ mod tests {
         assert_eq!(plan.chunks[1].style.low_pass, Some(0.75));
         assert_eq!(plan.chunks[2].style.low_pass, Some(0.33));
         assert_eq!(plan.chunks[3].style, PostSynthesisStyle::default());
-        assert!(plan.chunks[3].reset_effects);
         assert!(plan.events.is_empty());
         let mut sequence = 0;
         for i in 0..4 {
@@ -1090,6 +1087,97 @@ mod tests {
                     .any(|e| matches!(e, MarkerEvent::VoiceChoiceApplied(_))));
             }
         }
+    }
+
+    #[test]
+    fn a_voice_change_preserves_the_departing_echo_on_its_own_channels() {
+        use omnivox_tts::control::{encode_request, ControlRequestEnvelope};
+        let (mut worker, mut doc) = layered_worker();
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../docs/protocol-fixtures/voice-choice-tuning.json"
+        ))
+        .unwrap();
+        let mut registration = fixture["messages"]["registration"].clone();
+        let selector = json!({"kind":"exact", "engine_id":"ios", "voice_id":"reed"});
+        let effects = serde_json::to_value(PostSynthesisStyle {
+            pan: Some(0.05),
+            reverb: Some(0.7),
+            echo: Some(0.8),
+            ..Default::default()
+        })
+        .unwrap();
+        let named = &mut registration["definitions"][0]["definition"];
+        named["choices"] = json!([{"id":"wet", "selector":selector, "adjustments":{}}]);
+        named["shared"]["effects"] = effects.clone();
+        let legacy = &mut registration["definitions"][1]["definition"];
+        legacy["preferences"] = json!([selector]);
+        legacy["effects"] = effects;
+        registration["registry_generation"] = json!(42);
+        let request: ControlRequestEnvelope = serde_json::from_value(registration).unwrap();
+        worker.control(&encode_request(&request).unwrap());
+        let token = CancellationToken::new();
+        let prepare = |worker: &mut Worker, line: &str| {
+            assert!(matches!(worker.record(line), Some(Output::Timeline { .. })));
+            let mut plan = worker.timelines.ready.take().unwrap();
+            plan.bind_voices(None, |engine, voice| engine == "ios" && voice == "reed")
+                .unwrap();
+            plan.prepare(&AudioFileLoader::new(), None, &token).unwrap();
+            plan
+        };
+        let input = [0.1; 512];
+        let mut older = envelope(1, 1);
+        older.spans[0].text = "one".into();
+        older.spans[0].logical_voice_id = Some("voice-annotate".into());
+        let mut single = prepare(
+            &mut worker,
+            &format!(
+                "emacsvox_timeline {}",
+                encode_presentation_timeline(&older).unwrap()
+            ),
+        );
+        let wet = single.render(&input, 44100, 1, &[], &token).unwrap();
+        let tail = single
+            .tail
+            .take()
+            .expect("the registered legacy voice has an echo");
+        assert!(tail.samples.iter().any(|v| v.abs() > 0.001));
+
+        // A layered owner uses the same effect settings. Leaving it starts a
+        // neutral legacy run, even when that role has its own registered echo.
+        doc["generation"] = json!(2);
+        doc["registry_generation"] = json!(42);
+        doc["spans"].as_array_mut().unwrap().truncate(2);
+        doc["spans"][0]["span"]["context"] = json!({});
+        doc["spans"][0]["span"]["placement"] = json!({"pan":null});
+        doc["spans"][1]["span"]["effects"] = json!({"mode":"retain"});
+        let mut pair = prepare(&mut worker, &layered_record(doc, "emacsvox_timeline"));
+        let first = pair.render(&input, 44100, 1, &[], &token).unwrap();
+        assert_eq!(first.samples, wet.samples);
+        let second = pair.render(&input, 44100, 1, &[], &token).unwrap();
+        older.generation = 3;
+        older.spans[0].effects = omnivox_tts::timeline_protocol::PresentationEffectDirective::End;
+        let mut dry = prepare(
+            &mut worker,
+            &format!(
+                "emacsvox_timeline {}",
+                encode_presentation_timeline(&older).unwrap()
+            ),
+        );
+        let neutral = dry.render(&input, 44100, 1, &[], &token).unwrap();
+        assert!(dry.tail.is_none());
+        assert_eq!(second.samples.len(), neutral.samples.len());
+        for ((sample, dry), remaining) in second
+            .samples
+            .iter()
+            .zip(neutral.samples)
+            .zip(&tail.samples)
+        {
+            assert_eq!(*sample, (dry + remaining).clamp(-1.0, 1.0));
+        }
+        assert_eq!(
+            pair.tail.unwrap().samples,
+            tail.samples[second.samples.len()..]
+        );
     }
 
     #[test]

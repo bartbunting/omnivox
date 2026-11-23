@@ -207,20 +207,15 @@ impl Worker {
         }
     }
 
-    fn registered_voice(&self, id: Option<&str>) -> (&str, Option<&NormalizedAcss>) {
-        if let Some(id) = id {
+    fn registered_voice(&self, id: Option<&str>) -> (&str, Option<&LogicalVoiceDefinition>) {
+        if let Some(id) = id.filter(|id| !self.logical.is_engine_layered(id)) {
             if let Some(LogicalVoiceBinding::Resolved { resolution }) = self
                 .logical
                 .bindings()
                 .iter()
                 .find(|b| b.logical_voice_id() == id)
             {
-                let style = self
-                    .logical
-                    .definitions()
-                    .iter()
-                    .find(|d| d.id == id)
-                    .map(|d| &d.acss);
+                let style = self.logical.definitions().iter().find(|d| d.id == id);
                 return (&resolution.realized.voice_id, style);
             }
         }
@@ -234,7 +229,7 @@ impl Worker {
     ) -> TtsSettings {
         let (voice, registered) = self.registered_voice(id);
         let mut settings = synthesis_settings(&self.state, voice);
-        if let Some(style) = override_style.or(registered) {
+        if let Some(style) = override_style.or(registered.map(|d| &d.acss)) {
             settings.apply_normalized_acss(style);
         }
         settings
