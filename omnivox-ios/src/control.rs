@@ -105,21 +105,36 @@ impl Worker {
         {
             return;
         }
-        self.engine.availability = if voices.is_empty() {
+        let engine = Arc::make_mut(&mut self.engine);
+        engine.availability = if voices.is_empty() {
             Availability::Unavailable {
                 reason: "No installed speech voices".into(),
             }
         } else {
             Availability::Available
         };
-        self.engine.voices = voices;
-        self.engine.default_voice_id = default;
+        engine.voices = voices;
+        engine.default_voice_id = default;
         self.inventory_generation += 1;
         let policy = self
             .policy
             .effective_fallback_policy(self.logical.fallback_policy());
-        self.logical
-            .resolve_and_store_with_policy(std::slice::from_ref(&self.engine), &policy);
+        Arc::make_mut(&mut self.logical)
+            .resolve_and_store_with_policy(std::slice::from_ref(engine), &policy);
+        self.measure_route_snapshot();
+    }
+
+    fn measure_route_snapshot(&mut self) {
+        // Charge held generations to the queue. Measure on inventory or registry
+        // changes so that keystroke admissions only take shared references.
+        self.route_snapshot_bytes = serde_json::to_vec(&(
+            self.engine.as_ref(),
+            self.logical.registered_definitions(),
+            self.logical.definitions(),
+            self.logical.bindings(),
+            self.logical.fallback_policy(),
+        ))
+        .map_or(usize::MAX, |bytes| bytes.len().saturating_mul(2));
     }
 
     pub(super) fn control(&mut self, arg: &str) -> Output {
@@ -233,14 +248,15 @@ impl Worker {
                         .iter()
                         .any(|id| id == ENGINE),
                 };
-                process_control_request_with_parameters(
+                let generation = self.logical.generation();
+                let response = process_control_request_with_parameters(
                     arg,
                     env!("CARGO_PKG_VERSION"),
                     self.inventory_generation,
                     ENGINE,
-                    std::slice::from_ref(&self.engine),
+                    std::slice::from_ref(self.engine.as_ref()),
                     &[runtime],
-                    &mut self.logical,
+                    Arc::make_mut(&mut self.logical),
                     &mut self.policy,
                     None,
                     &[
@@ -249,7 +265,11 @@ impl Worker {
                         },
                     ],
                 )
-                .response
+                .response;
+                if self.logical.generation() != generation {
+                    self.measure_route_snapshot();
+                }
+                response
             }
             ControlRequest::ExplainVoiceParametersV1(request_data) => {
                 return self.explain(request.request_id, request_data)

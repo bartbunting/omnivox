@@ -35,6 +35,10 @@ void ov_ios_preview_free(OvPreview *);
 char *ov_ios_take_notice(OvWorker *);
 int32_t ov_ios_parts_remaining(OvWorker *);
 void ov_ios_presentation_free(OvPresentation *);
+/* Synchronously acquire each requested physical voice while the plan and its
+   detached preview are exclusively owned. The platform retains successful handles. */
+typedef bool (*OvVoiceLookup)(void *, const uint8_t *, size_t, const uint8_t *, size_t);
+bool ov_ios_bind_voices(OvPresentation *, OvPreview *, void *, OvVoiceLookup);
 char *ov_ios_prepare_presentation(OvPresentation *, const OvLoader *bundle, const OvLoader *personal, const OvToken *);
 OvPcm *ov_ios_render_presentation(OvPresentation *, const float *, size_t sample_count, uint32_t rate,
     uint16_t channels, const OvAnchorFrame *, size_t anchor_count, const OvToken *);

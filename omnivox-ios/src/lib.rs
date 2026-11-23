@@ -7,6 +7,7 @@ mod mix;
 mod presentation;
 mod timeline;
 use omnivox_core::text;
+use std::sync::Arc;
 
 use omnivox_core::command::{parse_finite_float, parse_silence_duration};
 use omnivox_core::queue::PendingBatch;
@@ -161,9 +162,10 @@ pub struct Worker {
     timelines: presentation::Inbox,
     pending: PendingBatch,
     state: TtsState,
-    engine: EngineDescriptor,
+    engine: Arc<EngineDescriptor>,
+    route_snapshot_bytes: usize,
     inventory_generation: u64,
-    logical: LogicalVoiceRegistry,
+    logical: Arc<LogicalVoiceRegistry>,
     policy: RoutingPolicyRegistry,
 }
 
@@ -178,9 +180,10 @@ impl Worker {
                     ..Default::default()
                 },
             )),
-            engine: control::engine(),
+            engine: Arc::new(control::engine()),
+            route_snapshot_bytes: 0,
             inventory_generation: 0,
-            logical: LogicalVoiceRegistry::default(),
+            logical: Default::default(),
             policy: RoutingPolicyRegistry::new(ENGINE),
         }
     }

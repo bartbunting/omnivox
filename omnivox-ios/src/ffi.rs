@@ -410,6 +410,26 @@ extern "C" fn ov_ios_take_notice(worker: &mut Worker) -> *mut c_char {
 unsafe extern "C" fn ov_ios_presentation_free(ptr: *mut Presentation) {
     drop(Box::from_raw(ptr));
 }
+type VoiceLookup = extern "C" fn(*mut std::ffi::c_void, *const u8, usize, *const u8, usize) -> bool;
+
+#[no_mangle]
+extern "C" fn ov_ios_bind_voices(
+    plan: &mut Presentation,
+    preview: Option<&mut Preview>,
+    context: *mut std::ffi::c_void,
+    lookup: VoiceLookup,
+) -> bool {
+    plan.bind_voices(preview, |engine, voice| {
+        lookup(
+            context,
+            engine.as_ptr(),
+            engine.len(),
+            voice.as_ptr(),
+            voice.len(),
+        )
+    })
+    .is_some()
+}
 #[no_mangle]
 extern "C" fn ov_ios_prepare_presentation(
     plan: &mut Presentation,

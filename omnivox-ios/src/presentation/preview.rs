@@ -14,7 +14,7 @@ pub(crate) enum Draft {
     Native(VoicePreviewRequestV3),
 }
 
-enum DraftVoice {
+pub(super) enum DraftVoice {
     Common(LayeredVoiceDefinition),
     Native(EngineLayeredVoiceDefinition),
 }
@@ -29,6 +29,15 @@ pub(crate) struct Preview {
 }
 
 impl Preview {
+    pub(super) fn observe(&mut self, receipt: &VoiceChoiceApplied) -> Result<(), String> {
+        let identity = NativeAudioChoiceIdentity::from_parts(
+            receipt.choice.clone(),
+            receipt.native_application.clone().flatten().map(|v| *v),
+        );
+        self.observed = Some(self.playback.prepare(identity)?);
+        Ok(())
+    }
+
     pub(crate) fn accepted(&mut self) {
         if let Some(source) = &self.observed {
             self.playback.accept(source);
@@ -85,7 +94,7 @@ impl Preview {
     }
 }
 
-fn resolve_draft(
+pub(super) fn resolve_draft(
     engine: &crate::EngineDescriptor,
     definition: &LayeredVoiceDefinition,
     selected: Option<usize>,
@@ -233,8 +242,9 @@ impl Worker {
             DraftVoice::Common(def) => std::borrow::Cow::Borrowed(def),
             DraftVoice::Native(def) => std::borrow::Cow::Owned(def.common_projection()),
         };
+        let fallback: FallbackPolicy = fallback.into();
         let resolution =
-            match resolve_draft(&self.engine, &definition, selected, fallback.into(), &text) {
+            match resolve_draft(&self.engine, &definition, selected, fallback.clone(), &text) {
                 Ok(resolution) => resolution,
                 Err(message) => return preview.failed(message),
             };
@@ -257,7 +267,7 @@ impl Worker {
         } else {
             VOICE_CHOICE_EVENT_PROTOCOL_VERSION
         };
-        let Some(mut resolved) = self.compose_voice(
+        let Some(mut resolved) = self.voice_environment().compose_voice(
             def,
             &resolution,
             &span,
@@ -269,18 +279,8 @@ impl Worker {
                 .failed("The selected voice cannot apply the requested preview settings");
         };
         resolved.receipt.registry_generation = generation;
-        let identity = NativeAudioChoiceIdentity::from_parts(
-            resolved.receipt.choice.clone(),
-            resolved
-                .receipt
-                .native_application
-                .clone()
-                .flatten()
-                .map(|v| *v),
-        );
-        match preview.playback.prepare(identity) {
-            Ok(source) => preview.observed = Some(source),
-            Err(why) => return invalid(&why),
+        if let Err(why) = preview.observe(&resolved.receipt) {
+            return invalid(&why);
         }
         let document = PresentationTimelineV4 {
             protocol_version: 4,
@@ -309,6 +309,23 @@ impl Worker {
             .iter()
             .map(|s| s.len() + std::mem::size_of::<String>())
             .sum::<usize>();
+        let Some(routes) = &mut plan.routes else {
+            return preview.failed("Missing voice routes");
+        };
+        routes.fallback = fallback;
+        let definition = match voice {
+            DraftVoice::Common(d) => RegisteredVoiceDefinition::Layered(d),
+            DraftVoice::Native(d) => RegisteredVoiceDefinition::EngineLayered(d),
+        };
+        let draft_bytes =
+            serde_json::to_vec(&definition).map_or(usize::MAX, |v| v.len().saturating_mul(2));
+        routes.draft = Some((definition, selected));
+        let Some(metadata) = metadata
+            .checked_add(draft_bytes)
+            .filter(|n| bytes.saturating_add(*n) <= 32 * 1024 * 1024)
+        else {
+            return preview.failed("Preview settings exceed the queue limit");
+        };
         plan.preview = Some(Box::new(preview));
         self.timelines.ready = Some(Box::new(plan));
         Output::Preview {

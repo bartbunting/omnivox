@@ -1,5 +1,6 @@
 //! Admit Emacs presentations on the wire and render Apple speech on the desktop sample clock.
 pub(crate) mod preview;
+mod routes;
 use super::{
     mix::canonical_voice, synthesis_settings, CommandId, LogicalVoiceBinding, Output, Receipts,
     Worker, ENGINE,
@@ -56,6 +57,7 @@ use omnivox_tts::{
     voice_preview_v2::validate_audio_choice_identity,
     AnchorAffinity, AnchorResolution,
 };
+use routes::{FrozenRoutes, VoiceEnvironment};
 use serde::Serialize;
 use std::{
     collections::{HashMap, VecDeque},
@@ -194,17 +196,27 @@ impl Worker {
         else {
             return None;
         };
-        self.compose_voice(
-            definition,
-            resolution,
-            span,
-            rate,
-            marker_version,
-            UnavailablePolicy::CommonOnly,
-        )
-        .map(|voice| SpanVoice::Layered(Box::new(voice)))
+        self.voice_environment()
+            .compose_voice(
+                definition,
+                resolution,
+                span,
+                rate,
+                marker_version,
+                UnavailablePolicy::CommonOnly,
+            )
+            .map(|voice| SpanVoice::Layered(Box::new(voice)))
     }
 
+    fn voice_environment(&self) -> VoiceEnvironment<'_> {
+        VoiceEnvironment {
+            engine: &self.engine,
+            generation: self.logical.generation(),
+        }
+    }
+}
+
+impl VoiceEnvironment<'_> {
     fn compose_voice(
         &self,
         definition: VoiceDefinition<'_>,
@@ -225,7 +237,7 @@ impl Worker {
             }
             VoiceDefinition::Native(def) => {
                 let metadata = NativeCatalogueSnapshot::new(
-                    std::slice::from_ref(&self.engine),
+                    std::slice::from_ref(self.engine),
                     &[ParameterKnowledge::Unavailable { engine_id: ENGINE }],
                 )
                 .ok()?;
@@ -279,7 +291,7 @@ impl Worker {
             receipt: VoiceChoiceApplied {
                 utterance_id: 1,
                 span_id: span.id,
-                registry_generation: self.logical.generation(),
+                registry_generation: self.generation,
                 logical_voice_id: span.logical_voice_id.clone(),
                 choice,
                 native_application: (marker_version == NATIVE_VOICE_EVENT_PROTOCOL_VERSION)
@@ -362,6 +374,10 @@ impl Worker {
         }
         .ok()?
         .len();
+        bytes = bytes.checked_add(self.route_snapshot_bytes)?;
+        if bytes > 32 * 1024 * 1024 {
+            return None;
+        }
         let mut shapes = HashMap::new();
         let (document, marker_version) = match document {
             TimelineDocument::Legacy(doc) => {
@@ -439,6 +455,8 @@ impl Worker {
                 dispatch_id,
                 shapes,
                 document: Some(document),
+                routes: Some(FrozenRoutes::new(self)),
+                missing_voices: Default::default(),
                 state,
                 marker_version,
                 letter,
@@ -464,6 +482,8 @@ struct Anchor {
 }
 #[derive(Serialize)]
 struct VoiceChunk {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unavailable: bool,
     kind: &'static str,
     text: String,
     voice: Option<String>,
@@ -520,6 +540,8 @@ pub(super) struct Presentation {
     pub(super) preview: Option<Box<preview::Preview>>,
     dispatch_id: u64,
     document: Option<Execution>,
+    routes: Option<FrozenRoutes>,
+    missing_voices: std::collections::HashSet<usize>,
     shapes: HashMap<String, ToneShape>,
     marker_version: u32,
     letter: Option<(String, bool)>,
@@ -543,6 +565,7 @@ impl Presentation {
         token: &CancellationToken,
     ) -> Option<String> {
         let document = self.document.take()?;
+        self.routes = None;
         let cancelled = || token.is_cancelled();
         let mut resources = prepare_timeline_resources_with_loader(
             match &document {
@@ -580,7 +603,7 @@ impl Presentation {
         }
         .ok()?;
         let mut style = PostSynthesisStyle::default();
-        for (span, frozen) in spans.into_iter().zip(self.voices.drain(..)) {
+        for (index, (span, frozen)) in spans.into_iter().zip(self.voices.drain(..)).enumerate() {
             let previous = self.chunks.last();
             let (voice, mut settings, degraded, choice, mut reset) = match (span.style, frozen) {
                 (
@@ -659,6 +682,7 @@ impl Presentation {
                     .collect();
                 self.chunks.push(Chunk {
                     voice: VoiceChunk {
+                        unavailable: self.missing_voices.contains(&index),
                         kind: "speech",
                         text: words.text,
                         voice: voice.clone(),
@@ -704,6 +728,9 @@ impl Presentation {
         token: &CancellationToken,
     ) -> Option<AudioBuffer> {
         let chunk = self.chunks.get(self.next)?;
+        if chunk.voice.unavailable {
+            return None;
+        }
         if chunk.voice.anchors.len() != positions.len() || samples.is_empty() {
             return None;
         }
@@ -916,6 +943,85 @@ mod tests {
         )
         .unwrap();
         format!("{command} {payload}")
+    }
+
+    #[test]
+    fn voice_removal_is_bounded_and_uses_the_frozen_choice_for_audio_and_markers() {
+        use omnivox_tts::control::{encode_request, ControlRequestEnvelope};
+        use omnivox_tts::marker_protocol::decode_marker_event;
+        let (mut worker, mut doc) = layered_worker();
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../docs/protocol-fixtures/voice-choice-tuning.json"
+        ))
+        .unwrap();
+        let mut registration = fixture["messages"]["registration"].clone();
+        registration["registry_generation"] = json!(42);
+        let original = registration["definitions"][0]["definition"]["choices"][1].clone();
+        let names = ["one", "two", "three", "four", "five"];
+        let rows: Vec<_> = names
+            .iter()
+            .map(|name| {
+                json!({
+                    "id":name, "name":name, "language":"en-US", "quality":"compact"
+                })
+            })
+            .collect();
+        worker.set_voices(serde_json::from_value(json!(rows)).unwrap(), "one");
+        registration["definitions"][0]["definition"]["choices"] = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| {
+                let mut entry = original.clone();
+                entry["id"] = json!(name);
+                entry["selector"] = json!({"kind":"exact","engine_id":"ios","voice_id":name});
+                entry["adjustments"]["low_pass"] = json!({"op":"set","value":(i+1) as f32 / 10.0});
+                entry
+            })
+            .collect();
+        let request: ControlRequestEnvelope = serde_json::from_value(registration).unwrap();
+        worker.control(&encode_request(&request).unwrap());
+        doc["registry_generation"] = json!(42);
+        doc["spans"].as_array_mut().unwrap().truncate(1);
+        doc["spans"][0]["span"]["context"] = json!({});
+        doc["actions"] = json!([]);
+        let loader = AudioFileLoader::new();
+        let token = CancellationToken::new();
+        for (generation, available) in [(1, "four"), (2, "five")] {
+            doc["generation"] = json!(generation);
+            assert!(matches!(
+                worker.record(&layered_record(doc.clone(), "emacsvox_timeline")),
+                Some(Output::Timeline { .. })
+            ));
+            let mut plan = worker.timelines.ready.take().unwrap();
+            if generation == 2 {
+                worker.set_voices(vec![], "");
+            }
+            let mut probed = Vec::new();
+            plan.bind_voices(None, |engine, id| {
+                assert_eq!(engine, "ios");
+                probed.push(id.to_owned());
+                id == available
+            })
+            .unwrap();
+            assert_eq!(probed, names[..4]);
+            plan.prepare(&loader, None, &token).unwrap();
+            assert!(plan
+                .bind_voices(None, |_, _| panic!("late retry"))
+                .is_none());
+            if available == "four" {
+                assert_eq!(plan.chunks[0].style.low_pass, Some(0.4));
+                assert_eq!(plan.chunks[0].voice.voice.as_deref(), Some("four"));
+                plan.render(&[0.2; 128], 44100, 1, &[], &token).unwrap();
+                assert!(plan.events.iter().any(|event| matches!(
+                    decode_marker_event(event.line.split_once(' ').unwrap().1).unwrap().event,
+                    MarkerEvent::VoiceChoiceApplied(v) if v.choice.choice_id.as_deref() == Some("four")
+                )));
+            } else {
+                assert!(plan.chunks[0].voice.unavailable);
+                assert!(plan.render(&[0.2; 128], 44100, 1, &[], &token).is_none());
+                assert!(plan.events.is_empty());
+            }
+        }
     }
 
     #[test]
