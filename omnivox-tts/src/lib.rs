@@ -112,6 +112,31 @@ pub struct TtsSettings {
     pub volume: f32,
 }
 
+impl TtsSettings {
+    /// Set the common synthesis controls specified by an Emacsvox voice.
+    pub fn apply_normalized_acss(&mut self, style: &contracts::NormalizedAcss) {
+        if let Some(rate) = style.rate {
+            self.rate = rate;
+        }
+        if let Some(average_pitch) = style.average_pitch {
+            self.pitch = normalized_average_pitch(average_pitch);
+        }
+        if let Some(volume) = style.volume {
+            self.volume = volume;
+        }
+    }
+}
+
+/// Interpolate the ten ACSS pitch levels used by the Emacsvox adapter.
+fn normalized_average_pitch(value: f32) -> f32 {
+    const PITCH_LEVELS: [f32; 10] = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.7, 2.0];
+    let position = value.clamp(0.0, 1.0) * (PITCH_LEVELS.len() - 1) as f32;
+    let lower = position.floor() as usize;
+    let upper = (lower + 1).min(PITCH_LEVELS.len() - 1);
+    let fraction = position - lower as f32;
+    PITCH_LEVELS[lower] + (PITCH_LEVELS[upper] - PITCH_LEVELS[lower]) * fraction
+}
+
 impl Default for TtsSettings {
     fn default() -> Self {
         Self {

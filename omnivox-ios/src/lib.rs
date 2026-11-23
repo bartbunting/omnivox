@@ -17,6 +17,7 @@ use omnivox_core::{
 use omnivox_tts::contracts::*;
 use omnivox_tts::logical_voices::{LogicalVoiceBinding, LogicalVoiceRegistry};
 use omnivox_tts::routing_policy::RoutingPolicyRegistry;
+use omnivox_tts::TtsSettings;
 use serde::Serialize;
 
 const ENGINE: &str = "ios";
@@ -178,30 +179,26 @@ impl Worker {
         }
     }
 
-    fn speech(&self, text: String, voice: &str, rate: f32, pitch: f32, gain: f32) -> Item {
-        let voice = self
-            .engine
-            .voice(voice)
+    fn voice_id(&self, requested: &str) -> Option<String> {
+        self.engine
+            .voice(requested)
             .map(|v| v.id.voice_id)
-            .or_else(|| self.engine.default_voice_id.clone());
+            .or_else(|| self.engine.default_voice_id.clone())
+    }
+
+    fn speech(&self, text: String, settings: &TtsSettings) -> Item {
         Item::Speech {
             text,
-            voice,
-            rate: rate.clamp(0.0, 2.0),
-            pitch: pitch.clamp(0.5, 2.0),
-            gain: gain.clamp(0.0, 1.0),
+            voice: self.voice_id(&settings.voice),
+            rate: settings.rate.clamp(0.0, 2.0),
+            pitch: settings.pitch.clamp(0.5, 2.0),
+            gain: (settings.volume * self.state.voice_volume).clamp(0.0, 1.0),
             marks: Vec::new(),
             start_marker: None,
         }
     }
 
-    fn logical_settings(&self, id: Option<&str>) -> (String, f32, f32, f32) {
-        let mut voice = self.state.current_voice.clone();
-        let (mut rate, mut pitch, mut gain) = (
-            self.state.speech_rate,
-            self.state.pitch_multiplier,
-            self.state.voice_volume,
-        );
+    fn registered_voice(&self, id: Option<&str>) -> (&str, Option<&NormalizedAcss>) {
         if let Some(id) = id {
             if let Some(LogicalVoiceBinding::Resolved { resolution }) = self
                 .logical
@@ -209,13 +206,29 @@ impl Worker {
                 .iter()
                 .find(|b| b.logical_voice_id() == id)
             {
-                voice.clone_from(&resolution.realized.voice_id);
-                if let Some(def) = self.logical.definitions().iter().find(|d| d.id == id) {
-                    apply_style(&def.acss, &mut rate, &mut pitch, &mut gain);
-                }
+                let style = self
+                    .logical
+                    .definitions()
+                    .iter()
+                    .find(|d| d.id == id)
+                    .map(|d| &d.acss);
+                return (&resolution.realized.voice_id, style);
             }
         }
-        (voice, rate, pitch, gain)
+        (&self.state.current_voice, None)
+    }
+
+    fn logical_settings(
+        &self,
+        id: Option<&str>,
+        override_style: Option<&NormalizedAcss>,
+    ) -> TtsSettings {
+        let (voice, registered) = self.registered_voice(id);
+        let mut settings = synthesis_settings(&self.state, voice);
+        if let Some(style) = override_style.or(registered) {
+            settings.apply_normalized_acss(style);
+        }
+        settings
     }
 
     fn batch(&mut self, id: Option<u64>, marked: bool) -> Option<Output> {
@@ -227,7 +240,7 @@ impl Worker {
             return receipts.map(|r| Output::Reply { line: r.completed });
         }
         let state = &self.state;
-        let (mut voice, mut rate, mut pitch, mut gain) = self.logical_settings(None);
+        let mut settings = self.logical_settings(None, None);
         let mut actions = Vec::with_capacity(items.len());
         let mut utterance_id = 0;
         let mut logical_voice = None;
@@ -236,7 +249,7 @@ impl Worker {
                 QueueItem::Speech(words) => {
                     let prepared = text::prepare_speech_text(&words, state);
                     if !marked {
-                        self.speech(prepared.text, &voice, rate, pitch, gain)
+                        self.speech(prepared.text, &settings)
                     } else {
                         for chunk in
                             text::chunk_prepared_speech(prepared, state.max_chunk_words.get())
@@ -244,7 +257,7 @@ impl Worker {
                             if chunk.text.trim().is_empty() {
                                 continue;
                             }
-                            let mut item = self.speech(chunk.text, &voice, rate, pitch, gain);
+                            let mut item = self.speech(chunk.text, &settings);
                             utterance_id += 1;
                             if item
                                 .mark_start(id?, utterance_id, logical_voice.as_deref())
@@ -259,14 +272,14 @@ impl Worker {
                 }
                 QueueItem::Code(codes) => {
                     if let Some(id) = text::extract_logical_voice(&codes) {
-                        (voice, rate, pitch, gain) = self.logical_settings(Some(&id));
+                        settings = self.logical_settings(Some(&id), None);
                         logical_voice = Some(id);
                     }
                     if let Some(id) = text::extract_voice(&codes) {
-                        voice = id;
+                        settings.voice = id;
                     }
                     if let Some(value) = text::extract_pitch(&codes) {
-                        pitch = value;
+                        settings.pitch = value;
                     }
                     continue;
                 }
@@ -391,12 +404,12 @@ impl Worker {
             Letter | TtsSay | Version => {
                 let state = &self.state;
                 let mut words = arg;
-                let mut pitch = state.pitch_multiplier;
-                let rate = if cmd.id == Letter {
+                let mut settings = synthesis_settings(state, &state.current_voice);
+                if cmd.id == Letter {
                     let (spelling, uppercase) = text::prepare_isolated_letter(&words);
                     words = spelling;
                     if uppercase {
-                        pitch = state.capital_pitch.pitch_for(ENGINE, pitch);
+                        settings.pitch = state.capital_pitch.pitch_for(ENGINE, settings.pitch);
                     }
                     if let Some(ch) = words.chars().next().filter(|c| c.len_utf8() == words.len()) {
                         if let Some(name) = state
@@ -406,15 +419,13 @@ impl Worker {
                             words = name.to_string();
                         }
                     }
-                    state.character_rate()
-                } else {
-                    state.speech_rate
-                };
+                    settings.rate = state.character_rate();
+                }
                 if cmd.id == Version {
                     words = format!("Omnivox {}", env!("CARGO_PKG_VERSION"));
                 }
                 return Some(Output::Immediate {
-                    item: self.speech(words, &state.current_voice, rate, pitch, state.voice_volume),
+                    item: self.speech(words, &settings),
                 });
             }
             TtsSetVoice => self.state.current_voice = arg,
@@ -446,16 +457,12 @@ impl Worker {
     }
 }
 
-fn apply_style(style: &NormalizedAcss, rate: &mut f32, pitch: &mut f32, gain: &mut f32) {
-    let style = style.clone().clamped();
-    if let Some(v) = style.rate {
-        *rate = v;
-    }
-    if let Some(v) = style.average_pitch {
-        *pitch *= 2f32.powf(2.0 * v - 1.0);
-    }
-    if let Some(v) = style.volume {
-        *gain *= v;
+fn synthesis_settings(state: &TtsState, voice: &str) -> TtsSettings {
+    TtsSettings {
+        voice: voice.to_owned(),
+        rate: state.speech_rate,
+        pitch: state.pitch_multiplier,
+        volume: 1.0,
     }
 }
 
@@ -513,6 +520,61 @@ mod worker_tests {
         assert_eq!(letter["item"]["pitch"], 1.5);
         w.record("tts_reset");
         assert_eq!(feed(&mut w, "tts_say fresh")["item"]["rate"], 1.5);
+    }
+
+    #[test]
+    fn a_styled_line_freezes_its_role_and_uses_desktop_pitch_and_gain() {
+        use omnivox_audio::{AudioFileLoader, CancellationToken};
+        use omnivox_tts::timeline_protocol::encode_presentation_timeline;
+        let mut w = fixture();
+        w.record("tts_set_pitch_multiplier 0.75");
+        w.record("tts_set_voice_volume 0.5");
+        let request = ControlRequestEnvelope {
+            protocol_version: 1, request_id: 9,
+            request: ControlRequest::RegisterLogicalVoices {
+                registry_generation: 1,
+                definitions: vec![serde_json::from_value(json!({
+                    "id":"accent","preferences":[{"kind":"exact","engine_id":"ios","voice_id":"two"}],
+                    "acss":{"average_pitch":7.0/9.0,"volume":0.4}
+                })).unwrap()], fallback_policy: Default::default(),
+            },
+        };
+        w.record(&format!(
+            "omnivox_control {}",
+            encode_request(&request).unwrap()
+        ));
+        let doc =
+            serde_json::from_value(json!({"protocol_version":3,"generation":1,"dispatch_id":4,
+            "delivery_policy":"ordered","spans":[
+                {"id":1,"text":"keyword","logical_voice_id":"accent"},
+                {"id":2,"text":"link","logical_voice_id":"accent","acss":{"volume":0.25}},
+                {"id":3,"text":"plain"}]}))
+            .unwrap();
+        let wire = encode_presentation_timeline(&doc).unwrap();
+        assert!(matches!(
+            w.record(&format!("emacsvox_timeline {wire}")),
+            Some(Output::Timeline { .. })
+        ));
+        let mut plan = w.timelines.ready.take().unwrap();
+        w.record("tts_set_pitch_multiplier 1.75");
+        let token = CancellationToken::new();
+        let loader = AudioFileLoader::with_remote_icons(None).unwrap();
+        let chunks: Vec<Value> =
+            serde_json::from_str(&plan.prepare(&loader, None, &token).unwrap()).unwrap();
+        let values = [("two", 1.4, 0.4), ("two", 0.75, 0.25), ("one", 0.75, 1.0)];
+        assert_eq!(chunks.len(), values.len());
+        for (chunk, (id, pitch, gain)) in chunks.iter().zip(values) {
+            assert_eq!(chunk["voice"], id);
+            assert!((chunk["pitch"].as_f64().unwrap() - pitch).abs() < 0.00001);
+            assert!((chunk["gain"].as_f64().unwrap() - gain).abs() < 0.00001);
+            let dry = vec![gain as f32 * 0.5; 256];
+            let pcm = plan.render(&dry, 44100, 1, &[], &token).unwrap();
+            assert!((pcm.samples[128] - gain as f32 * 0.25).abs() < 0.00001);
+        }
+        let next = feed(&mut w, "tts_say plain");
+        assert_eq!(next["item"]["voice"], "one");
+        assert_eq!(next["item"]["pitch"], 1.75);
+        assert_eq!(next["item"]["gain"], 0.5);
     }
 
     #[test]

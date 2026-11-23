@@ -70,14 +70,7 @@ unsafe extern "C" fn ov_ios_local_speech(
     let Ok(words) = str::from_utf8(slice::from_raw_parts(bytes, length)) else {
         return ptr::null_mut();
     };
-    let state = &worker.state;
-    let item = worker.speech(
-        words.to_owned(),
-        &state.current_voice,
-        state.speech_rate,
-        state.pitch_multiplier,
-        state.voice_volume,
-    );
+    let item = worker.speech(words.to_owned(), &worker.logical_settings(None, None));
     owned_string(serde_json::to_string(&item).ok())
 }
 

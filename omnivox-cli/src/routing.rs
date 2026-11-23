@@ -1455,7 +1455,7 @@ fn synthesize_with_runtime_fallback_anchored_inner(
                     .degrade_for(&route.engine.descriptor().capabilities.acss)
             },
         );
-        apply_normalized_acss(&mut routed_settings, &acss.style);
+        routed_settings.apply_normalized_acss(&acss.style);
         let mut request =
             SynthesisRequest::new(chunk, routed_settings).with_normalized_acss(acss.style.clone());
         request.cancellation = cancellation.cloned();
@@ -1671,28 +1671,6 @@ fn route_from_resolution(
         acss,
         effects,
     })
-}
-
-pub(crate) fn apply_normalized_acss(settings: &mut TtsSettings, style: &NormalizedAcss) {
-    if let Some(rate) = style.rate {
-        settings.rate = rate;
-    }
-    if let Some(average_pitch) = style.average_pitch {
-        settings.pitch = normalized_average_pitch(average_pitch);
-    }
-    if let Some(volume) = style.volume {
-        settings.volume = volume;
-    }
-}
-
-/// Interpolate the ten ACSS pitch levels used by the Emacsvox adapter.
-fn normalized_average_pitch(value: f32) -> f32 {
-    const PITCH_LEVELS: [f32; 10] = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.7, 2.0];
-    let position = value.clamp(0.0, 1.0) * (PITCH_LEVELS.len() - 1) as f32;
-    let lower = position.floor() as usize;
-    let upper = (lower + 1).min(PITCH_LEVELS.len() - 1);
-    let fraction = position - lower as f32;
-    PITCH_LEVELS[lower] + (PITCH_LEVELS[upper] - PITCH_LEVELS[lower]) * fraction
 }
 
 fn record_runtime_failure(
@@ -2289,7 +2267,12 @@ mod tests {
         let expected = [0.5_f32, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.7, 2.0];
         for (index, pitch) in expected.into_iter().enumerate() {
             let normalized = index as f32 / 9.0;
-            assert!((normalized_average_pitch(normalized) - pitch).abs() < 0.000_001);
+            let mut settings = TtsSettings::default();
+            settings.apply_normalized_acss(&NormalizedAcss {
+                average_pitch: Some(normalized),
+                ..Default::default()
+            });
+            assert!((settings.pitch - pitch).abs() < 0.000_001);
         }
     }
 

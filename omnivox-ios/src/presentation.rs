@@ -1,5 +1,5 @@
 //! Admit Emacs presentations on the wire and render Apple speech on the desktop sample clock.
-use super::{apply_style, mix::canonical_voice, Output, Receipts, Worker, ENGINE};
+use super::{mix::canonical_voice, synthesis_settings, Output, Receipts, Worker, ENGINE};
 use omnivox_audio::{
     AudioBuffer, AudioFileLoader, CancellationToken, PostSynthesisProcessor, TimelineAudioRenderer,
 };
@@ -9,7 +9,9 @@ use omnivox_core::{
     TtsState,
 };
 use omnivox_tts::{
-    contracts::{AcssCapabilities, AcssDimension, PhysicalVoiceId, PostSynthesisStyle},
+    contracts::{
+        AcssCapabilities, AcssDimension, NormalizedAcss, PhysicalVoiceId, PostSynthesisStyle,
+    },
     marker_protocol::{format_marker_event, MarkerEvent, MarkerEventEnvelope},
     timeline_plan::validate_presentation_timeline_action_windows,
     timeline_playback::{
@@ -99,7 +101,7 @@ impl Inbox {
     }
 }
 
-type VoiceSettings = (Option<String>, f32, f32, f32);
+type VoiceSettings = (Option<String>, NormalizedAcss);
 impl Worker {
     pub(super) fn timeline_record(&mut self, arg: &str, part: bool) -> Option<Output> {
         let prepared = if part {
@@ -136,20 +138,8 @@ impl Worker {
             .spans
             .iter()
             .map(|span| {
-                let (id, rate, pitch, gain) =
-                    self.logical_settings(span.logical_voice_id.as_deref());
-                let selected = self
-                    .engine
-                    .voice(&id)
-                    .map(|v| v.id.voice_id)
-                    .or_else(|| self.engine.default_voice_id.clone());
-                // The desktop output pipeline applies host volume after trimming.
-                let voice_gain = if self.state.voice_volume > 0.0 {
-                    gain / self.state.voice_volume
-                } else {
-                    1.0
-                };
-                (selected, rate, pitch, voice_gain)
+                let (id, style) = self.registered_voice(span.logical_voice_id.as_deref());
+                (self.voice_id(id), style.cloned().unwrap_or_default())
             })
             .collect();
         let key = (document.effective_delivery_policy() == PresentationDeliveryPolicy::Replaceable)
@@ -263,14 +253,19 @@ impl Presentation {
         .ok()?;
         let spans = prepare_timeline_spans(&document, &self.state, &resources, &cancelled).ok()?;
         let mut style = PostSynthesisStyle::default();
-        for (span, (voice, mut rate, mut pitch, mut gain)) in
-            spans.into_iter().zip(self.voices.drain(..))
-        {
+        for (span, (voice, registered)) in spans.into_iter().zip(self.voices.drain(..)) {
             let PreparedTimelineStyle::Legacy { acss, effects } = span.style else {
                 return None;
             };
-            let applied = acss.degrade_for(&self.capabilities);
-            apply_style(&applied.style, &mut rate, &mut pitch, &mut gain);
+            let requested = if acss == NormalizedAcss::default() {
+                registered
+            } else {
+                acss
+            };
+            let applied = requested.degrade_for(&self.capabilities);
+            let mut settings =
+                synthesis_settings(&self.state, voice.as_deref().unwrap_or_default());
+            settings.apply_normalized_acss(&applied.style);
             let mut reset = !matches!(effects, PresentationEffectDirective::Retain);
             match effects {
                 PresentationEffectDirective::Replace { style: v, .. } => style = v,
@@ -295,9 +290,9 @@ impl Presentation {
                         kind: "speech",
                         text: words.text,
                         voice: voice.clone(),
-                        rate: rate.clamp(0.0, 2.0),
-                        pitch: pitch.clamp(0.5, 2.0),
-                        gain: gain.clamp(0.0, 1.0),
+                        rate: settings.rate.clamp(0.0, 2.0),
+                        pitch: settings.pitch.clamp(0.5, 2.0),
+                        gain: settings.volume.clamp(0.0, 1.0),
                         anchors,
                     },
                     logical_voice: span.logical_voice_id.clone(),

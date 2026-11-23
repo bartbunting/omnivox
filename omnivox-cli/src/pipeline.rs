@@ -3289,7 +3289,7 @@ fn synthesize_direct_timeline_chunk(
         pitch: state.pitch_multiplier,
         volume: 1.0,
     };
-    crate::routing::apply_normalized_acss(&mut settings, &acss.style);
+    settings.apply_normalized_acss(&acss.style);
     let request = match with_timeline_anchors(
         SynthesisRequest::new(&chunk.text, settings).with_normalized_acss(acss.style.clone()),
         &chunk.capitalization_tones,

@@ -251,17 +251,13 @@ impl Worker {
                         line: terminal(PreviewStatus::Failed),
                     };
                 };
-                let (mut rate, mut pitch, mut gain) = (
-                    self.state.speech_rate,
-                    self.state.pitch_multiplier,
-                    self.state.voice_volume,
-                );
+                let mut settings = synthesis_settings(&self.state, &selected.id.voice_id);
                 if let Some(offset) = rate_offset {
-                    rate = apply_rate_offset(rate, offset);
+                    settings.rate = apply_rate_offset(settings.rate, offset);
                 }
-                apply_style(&style.style, &mut rate, &mut pitch, &mut gain);
+                settings.apply_normalized_acss(&style.style);
                 return Output::Batch {
-                    items: vec![self.speech(text, &selected.id.voice_id, rate, pitch, gain)],
+                    items: vec![self.speech(text, &settings)],
                     receipts: Some(Receipts {
                         completed: terminal(PreviewStatus::Completed),
                         failed: terminal(PreviewStatus::Failed),

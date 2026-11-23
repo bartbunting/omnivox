@@ -1,6 +1,6 @@
 //! Project the audible part of a local timing sample from the desktop playback plan.
 
-use super::{apply_style, Item, Placement, Worker};
+use super::{Item, Placement, Worker};
 use omnivox_audio::AudioFileLoader;
 use omnivox_core::timeline::{AudioActionMode, EffectBus};
 use omnivox_tts::timeline_plan::validate_presentation_timeline_action_windows;
@@ -46,11 +46,12 @@ impl Worker {
             if matches!(effects, PresentationEffectDirective::Replace { .. }) {
                 return None;
             }
-            let (voice, mut rate, mut pitch, mut gain) =
-                self.logical_settings(span.logical_voice_id.as_deref());
-            apply_style(&acss, &mut rate, &mut pitch, &mut gain);
+            let settings = self.logical_settings(
+                span.logical_voice_id.as_deref(),
+                (acss != Default::default()).then_some(&acss),
+            );
             for (words, actions) in span.chunks.into_iter().zip(span.actions) {
-                let mut item = self.speech(words.text, &voice, rate, pitch, gain);
+                let mut item = self.speech(words.text, &settings);
                 let Item::Speech { marks, .. } = &mut item else {
                     return None;
                 };

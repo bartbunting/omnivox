@@ -232,7 +232,7 @@ impl AttemptStyle<'_> {
             }
         };
         settings.voice = route.realized.voice_id.clone();
-        apply_normalized_acss(&mut settings, &acss.style);
+        settings.apply_normalized_acss(&acss.style);
         if let Self::Legacy {
             capital_pitch: Some(capitals),
             ..
