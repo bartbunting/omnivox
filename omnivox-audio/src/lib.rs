@@ -6,23 +6,27 @@
 
 pub mod buffer;
 pub mod cancellation;
-#[cfg(any(windows, test))]
+#[cfg(all(not(target_os = "ios"), any(windows, test)))]
 mod device;
+#[cfg(not(target_os = "ios"))]
 mod device_catalogue;
 pub mod effects;
 pub mod loader;
+#[cfg(not(target_os = "ios"))]
 pub mod output;
 pub mod pipeline;
 pub mod post_synthesis;
 pub mod progressive_pcm;
 #[cfg(target_os = "linux")]
 mod pulse;
+#[cfg(not(target_os = "ios"))]
 mod rodio_output;
 pub mod timeline;
 pub mod tone;
 
 pub use buffer::AudioBuffer;
 pub use cancellation::CancellationToken;
+#[cfg(not(target_os = "ios"))]
 pub use device_catalogue::{output_device_host_scope, output_devices};
 pub use effects::{
     ChannelRouter, ProgressiveSilenceTrimmer, SilenceTrimReport, SilenceTrimmer, VolumeAdjust,
@@ -31,6 +35,7 @@ pub use loader::{
     AudioFileLoader, MAX_AUDIO_CACHE_ENTRIES, MAX_AUDIO_CACHE_SAMPLES, MAX_AUDIO_DURATION_SECS,
     MAX_AUDIO_FILE_BYTES,
 };
+#[cfg(not(target_os = "ios"))]
 pub use output::{
     AudioBackend, AudioControl, AudioOutput, AudioStreams, PlaybackCue, PlaybackStatus,
     PlaybackTicket, ProgressivePlaybackProducer, StreamType,

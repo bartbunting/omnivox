@@ -11,7 +11,11 @@ thiserror.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 rubato = "0.16"
-rodio = { version = "0.23", default-features = false, features = ["playback", "lewton", "hound"] }
+rodio = { version = "0.23", default-features = false, features = ["lewton", "hound"] }
+
+# AVAudioEngine owns iOS output. The decoder, renderer and PCM types are shared.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

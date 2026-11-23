@@ -2,8 +2,7 @@ use std::path::PathBuf;
 
 fn main() {
     // Compile the Objective-C bridge for macOS buffer capture.
-    #[cfg(target_os = "macos")]
-    {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         cc::Build::new()
             .file("src/macos_bridge.m")
             .flag("-fobjc-arc")

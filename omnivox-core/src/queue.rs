@@ -95,6 +95,104 @@ impl CommandQueue {
     }
 }
 
+pub const MAX_PENDING_ITEMS: usize = 4_096;
+pub const MAX_PENDING_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
+
+pub fn queue_item_payload_bytes(item: &QueueItem) -> usize {
+    match item {
+        QueueItem::Speech(text) | QueueItem::Code(text) => text.len(),
+        QueueItem::AudioIcon { path } => path.as_os_str().to_string_lossy().len(),
+        QueueItem::Tone { .. } | QueueItem::ShapedTone { .. } | QueueItem::Silence { .. } => 0,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PendingOverflow {
+    ItemCount { attempted: usize },
+    PayloadBytes { attempted: usize },
+}
+
+impl std::fmt::Display for PendingOverflow {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ItemCount { attempted } => write!(
+                formatter,
+                "legacy transaction has {attempted} items; limit is {MAX_PENDING_ITEMS}"
+            ),
+            Self::PayloadBytes { attempted } => write!(
+                formatter,
+                "legacy transaction has {attempted} payload bytes; limit is {MAX_PENDING_PAYLOAD_BYTES}"
+            ),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct PendingBatch {
+    items: Vec<QueueItem>,
+    payload_bytes: usize,
+    overflow: Option<PendingOverflow>,
+}
+
+impl PendingBatch {
+    /// Queue one item or atomically poison the pending transaction. Once a
+    /// transaction exceeds a limit, later items are ignored until dispatch,
+    /// stop, or reset; a partial transaction is never synthesized.
+    pub fn push(&mut self, item: QueueItem) -> Option<PendingOverflow> {
+        if self.overflow.is_some() {
+            return None;
+        }
+        let attempted_items = self.items.len().saturating_add(1);
+        let attempted_bytes = self
+            .payload_bytes
+            .saturating_add(queue_item_payload_bytes(&item));
+        let overflow = if attempted_items > MAX_PENDING_ITEMS {
+            Some(PendingOverflow::ItemCount {
+                attempted: attempted_items,
+            })
+        } else if attempted_bytes > MAX_PENDING_PAYLOAD_BYTES {
+            Some(PendingOverflow::PayloadBytes {
+                attempted: attempted_bytes,
+            })
+        } else {
+            None
+        };
+        if let Some(overflow) = overflow {
+            self.items.clear();
+            self.payload_bytes = 0;
+            self.overflow = Some(overflow);
+            return Some(overflow);
+        }
+        self.items.push(item);
+        self.payload_bytes = attempted_bytes;
+        None
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty() && self.overflow.is_none()
+    }
+
+    pub fn take(&mut self) -> Result<Vec<QueueItem>, PendingOverflow> {
+        if let Some(overflow) = self.overflow.take() {
+            self.items.clear();
+            self.payload_bytes = 0;
+            return Err(overflow);
+        }
+        self.payload_bytes = 0;
+        Ok(std::mem::take(&mut self.items))
+    }
+
+    pub fn clear(&mut self) {
+        self.items.clear();
+        self.payload_bytes = 0;
+        self.overflow = None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

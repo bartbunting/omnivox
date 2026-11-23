@@ -1,0 +1,273 @@
+use super::*;
+use omnivox_tts::control::*;
+use omnivox_tts::VoiceQuality;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+pub(super) struct PlatformVoice {
+    id: String,
+    name: String,
+    language: String,
+    quality: VoiceQuality,
+    gender: Option<VoiceGender>,
+}
+
+pub(super) fn engine() -> EngineDescriptor {
+    EngineDescriptor {
+        id: ENGINE.into(),
+        display_name: "iPhone speech".into(),
+        version: None,
+        availability: Availability::Unavailable {
+            reason: "No installed speech voices".into(),
+        },
+        health: EngineHealth::Healthy,
+        voices: Vec::new(),
+        default_voice_id: None,
+        espeak_variants: Vec::new(),
+        capabilities: EngineCapabilities {
+            acss: AcssCapabilities {
+                rate: true,
+                average_pitch: true,
+                volume: true,
+                ..Default::default()
+            },
+            audio_output: AudioOutputMode::ExternalPlayback,
+            cancellation: CancellationSupport::PlaybackOnly,
+            concurrency: ConcurrencyModel::Serialized,
+            markers: Default::default(),
+            language_switching: true,
+            text_repertoire: TextRepertoire::Unicode,
+            post_synthesis_dimensions: Vec::new(),
+            native_extensions: Vec::new(),
+        },
+    }
+}
+
+fn envelope(id: Option<u64>, response: ControlResponse) -> String {
+    let record = |response| ControlResponseEnvelope {
+        protocol_version: CONTROL_PROTOCOL_VERSION,
+        request_id: id,
+        response,
+    };
+    format_control_event(&record(response)).unwrap_or_else(|_| {
+        format_control_event(&record(ControlResponse::Error {
+            code: ControlErrorCode::PayloadTooLarge,
+            message: "Response exceeds the control record limit".into(),
+        }))
+        .expect("bounded error record")
+    })
+}
+
+fn error(id: Option<u64>, code: ControlErrorCode, reason: &str) -> Output {
+    Output::Reply {
+        line: envelope(
+            id,
+            ControlResponse::Error {
+                code,
+                message: reason.into(),
+            },
+        ),
+    }
+}
+
+impl Worker {
+    pub(super) fn set_voices(&mut self, rows: Vec<PlatformVoice>, preferred: &str) {
+        let mut voices: Vec<_> = rows
+            .into_iter()
+            .filter(|r| !r.id.is_empty())
+            .map(|r| VoiceDescriptor {
+                id: PhysicalVoiceId::new(ENGINE, r.id),
+                display_name: r.name,
+                language: Some(r.language),
+                quality: r.quality,
+                gender: r.gender,
+                availability: Availability::Available,
+            })
+            .collect();
+        voices.sort_by(|a, b| a.id.cmp(&b.id));
+        voices.dedup_by(|a, b| a.id == b.id);
+        let default = voices
+            .iter()
+            .find(|v| v.id.voice_id == preferred)
+            .or(voices.first())
+            .map(|v| v.id.voice_id.clone());
+        if self.inventory_generation > 0
+            && voices == self.engine.voices
+            && default == self.engine.default_voice_id
+        {
+            return;
+        }
+        self.engine.availability = if voices.is_empty() {
+            Availability::Unavailable {
+                reason: "No installed speech voices".into(),
+            }
+        } else {
+            Availability::Available
+        };
+        self.engine.voices = voices;
+        self.engine.default_voice_id = default;
+        self.inventory_generation += 1;
+        let policy = self
+            .policy
+            .effective_fallback_policy(self.logical.fallback_policy());
+        self.logical
+            .resolve_and_store_with_policy(std::slice::from_ref(&self.engine), &policy);
+    }
+
+    pub(super) fn control(&mut self, arg: &str) -> Output {
+        let request = match decode_request(arg) {
+            Ok(r) => r,
+            Err(e) => return error(None, e.code(), "Invalid control request"),
+        };
+        let id = Some(request.request_id);
+        if request.protocol_version != CONTROL_PROTOCOL_VERSION {
+            return error(
+                id,
+                ControlErrorCode::UnsupportedVersion,
+                "Supported control version is 1",
+            );
+        }
+        let response = match request.request {
+            ControlRequest::Capabilities => ControlResponse::Capabilities {
+                server_version: env!("CARGO_PKG_VERSION").into(),
+                supported_protocol_versions: vec![1],
+                features: [
+                    "control_v1",
+                    "engine_inventory",
+                    "exact_voice_preview",
+                    "logical_voice_registration",
+                    "logical_voice_routing",
+                    "presentation_tone_v1",
+                    "stable_voice_ids",
+                    "tracked_playback_completion",
+                ]
+                .map(String::from)
+                .into(),
+                deprecated_commands: vec![],
+            },
+            ControlRequest::Inventory | ControlRequest::RegisterLogicalVoices { .. } => {
+                let runtime = EngineRuntimeStatus {
+                    engine_id: ENGINE.into(),
+                    circuit: EngineCircuitStatus::Closed,
+                    last_failure: None,
+                    cooldown_remaining_ms: None,
+                    disabled_by_policy: false,
+                };
+                process_control_request(
+                    arg,
+                    env!("CARGO_PKG_VERSION"),
+                    self.inventory_generation,
+                    ENGINE,
+                    std::slice::from_ref(&self.engine),
+                    &[runtime],
+                    &mut self.logical,
+                    &mut self.policy,
+                )
+                .response
+            }
+            ControlRequest::Preview {
+                text,
+                selector,
+                language,
+                acss,
+                rate_offset,
+                effects,
+            } => {
+                if text.trim().is_empty()
+                    || text.len() > MAX_PREVIEW_TEXT_BYTES
+                    || rate_offset.is_some_and(|v| !(-20..=20).contains(&v) || acss.rate.is_some())
+                {
+                    return error(
+                        id,
+                        ControlErrorCode::InvalidConfiguration,
+                        "Invalid preview text or rate",
+                    );
+                }
+                let voice = match &selector {
+                    VoiceSelector::Exact(physical) if physical.engine_id == ENGINE => {
+                        self.engine.voice(&physical.voice_id)
+                    }
+                    VoiceSelector::EngineDefault { engine_id } if engine_id == ENGINE => self
+                        .engine
+                        .default_voice_id
+                        .as_ref()
+                        .and_then(|v| self.engine.voice(v)),
+                    VoiceSelector::Properties {
+                        engine_id,
+                        language: preferred,
+                        gender,
+                    } if engine_id.as_deref().is_none_or(|v| v == ENGINE) => self
+                        .engine
+                        .voices
+                        .iter()
+                        .find(|v| {
+                            let wanted = preferred.as_ref().or(language.as_ref());
+                            wanted.is_none_or(|l| {
+                                v.language.as_ref().is_some_and(|c| {
+                                    c.eq_ignore_ascii_case(l)
+                                        || c.split('-')
+                                            .next()
+                                            .zip(l.split('-').next())
+                                            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+                                })
+                            }) && gender.is_none_or(|g| v.gender == Some(g))
+                        })
+                        .cloned(),
+                    _ => None,
+                };
+                let style = acss.degrade_for(&self.engine.capabilities.acss);
+                let effects = effects.degrade_for(&[]);
+                let terminal = |status: PreviewStatus| {
+                    envelope(
+                        id,
+                        ControlResponse::PreviewCompleted {
+                            realized: if status == PreviewStatus::Completed {
+                                voice.as_ref().map(|v| v.id.clone())
+                            } else {
+                                None
+                            },
+                            requested: selector.clone(),
+                            degraded_acss: style.omitted.clone(),
+                            degraded_effects: effects.omitted.clone(),
+                            message: (status == PreviewStatus::Failed)
+                                .then(|| "Selected voice could not play the preview".into()),
+                            status,
+                        },
+                    )
+                };
+                let Some(selected) = voice.as_ref() else {
+                    return Output::Reply {
+                        line: terminal(PreviewStatus::Failed),
+                    };
+                };
+                let (mut rate, mut pitch, mut gain) = (
+                    self.state.speech_rate,
+                    self.state.pitch_multiplier,
+                    self.state.voice_volume,
+                );
+                if let Some(offset) = rate_offset {
+                    rate = apply_rate_offset(rate, offset);
+                }
+                apply_style(&style.style, &mut rate, &mut pitch, &mut gain);
+                return Output::Batch {
+                    items: vec![self.speech(text, &selected.id.voice_id, rate, pitch, gain)],
+                    receipts: Some(Receipts {
+                        completed: terminal(PreviewStatus::Completed),
+                        failed: terminal(PreviewStatus::Failed),
+                        cancelled: terminal(PreviewStatus::Cancelled),
+                    }),
+                };
+            }
+            _ => {
+                return error(
+                    id,
+                    ControlErrorCode::UnsupportedOperation,
+                    "Operation unavailable on this worker",
+                )
+            }
+        };
+        Output::Reply {
+            line: envelope(id, response),
+        }
+    }
+}

@@ -835,6 +835,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "omnivox-ios"
+version = "1.18.0"
+dependencies = [
+ "omnivox-audio",
+ "omnivox-core",
+ "omnivox-tts",
+ "once_cell",
+ "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "omnivox-linux-helpers"
 version = "1.18.0"
 dependencies = [

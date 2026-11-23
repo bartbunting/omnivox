@@ -1,6 +1,8 @@
 //! Cooperative cancellation shared by synthesis and playback.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(not(target_os = "ios"))]
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 /// Cloneable cooperative-cancellation signal for one logical request.
@@ -38,6 +40,7 @@ impl CancellationToken {
 
 /// A source belongs to one queue generation and one output connection.
 /// Closing either must also interrupt a source waiting for more PCM.
+#[cfg(not(target_os = "ios"))]
 #[derive(Clone)]
 pub(crate) struct OutputLifetime {
     pub(crate) generation: Arc<AtomicU64>,
@@ -45,6 +48,7 @@ pub(crate) struct OutputLifetime {
     pub(crate) closed: CancellationToken,
 }
 
+#[cfg(not(target_os = "ios"))]
 impl OutputLifetime {
     pub(crate) fn is_cancelled(&self) -> bool {
         self.closed.is_cancelled() || self.generation.load(Ordering::Acquire) != self.expected

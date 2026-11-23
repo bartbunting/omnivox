@@ -1,0 +1,4 @@
+module OmnivoxMobile {
+  header "OmnivoxMobile.h"
+  export *
+}

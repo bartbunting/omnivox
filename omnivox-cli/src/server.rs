@@ -7,6 +7,9 @@ use omnivox_audio::{
     TimelineAudioRenderer, ToneGenerator,
 };
 use omnivox_core::command::{parse_finite_float, parse_silence_duration};
+use omnivox_core::queue::{queue_item_payload_bytes, PendingBatch};
+#[cfg(test)]
+use omnivox_core::queue::{PendingOverflow, MAX_PENDING_ITEMS, MAX_PENDING_PAYLOAD_BYTES};
 use omnivox_core::{
     parse_command, parse_tone_arguments,
     state::{CapitalizationPresentation, ChannelMode, PunctuationLevel},
@@ -36,7 +39,6 @@ use omnivox_tts::voice_preview_v2::{
 use omnivox_tts::{SynthesisCancellationToken, TtsEngine};
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
-use std::mem;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -71,8 +73,6 @@ const PRESENTATION_COALESCE_MAX_WINDOW: Duration = Duration::from_millis(80);
 const TIMELINE_MULTIPART_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_PROTOCOL_LINE_BYTES: usize = 512 * 1024;
 const INPUT_QUEUE_CAPACITY: usize = 32;
-const MAX_PENDING_ITEMS: usize = 4_096;
-const MAX_PENDING_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
 const TRACKED_PLAYBACK_QUEUE_CAPACITY: usize = 32;
 const SYNTHESIS_QUEUE_LIMITS: WorkQueueLimits = WorkQueueLimits {
     max_items: 32,
@@ -426,14 +426,6 @@ fn queue_items_payload_bytes(items: &[QueueItem]) -> usize {
         .fold(std::mem::size_of_val(items), usize::saturating_add)
 }
 
-fn queue_item_payload_bytes(item: &QueueItem) -> usize {
-    match item {
-        QueueItem::Speech(text) | QueueItem::Code(text) => text.len(),
-        QueueItem::AudioIcon { path } => path.as_os_str().to_string_lossy().len(),
-        QueueItem::Tone { .. } | QueueItem::ShapedTone { .. } | QueueItem::Silence { .. } => 0,
-    }
-}
-
 fn timeline_payload_bytes(timeline: &TimelineDocument) -> usize {
     let legacy_span_bytes = |span: &omnivox_tts::timeline_protocol::PresentationSpeechSpan| {
         span.text
@@ -527,93 +519,6 @@ impl DispatchTracking {
         match self {
             Self::Completion(identifier) | Self::Markers(identifier) => identifier,
         }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PendingOverflow {
-    ItemCount { attempted: usize },
-    PayloadBytes { attempted: usize },
-}
-
-impl std::fmt::Display for PendingOverflow {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::ItemCount { attempted } => write!(
-                formatter,
-                "legacy transaction has {attempted} items; limit is {MAX_PENDING_ITEMS}"
-            ),
-            Self::PayloadBytes { attempted } => write!(
-                formatter,
-                "legacy transaction has {attempted} payload bytes; limit is {MAX_PENDING_PAYLOAD_BYTES}"
-            ),
-        }
-    }
-}
-
-#[derive(Default)]
-struct PendingBatch {
-    items: Vec<QueueItem>,
-    payload_bytes: usize,
-    overflow: Option<PendingOverflow>,
-}
-
-impl PendingBatch {
-    /// Queue one item or atomically poison the pending transaction. Once a
-    /// transaction exceeds a limit, later items are ignored until dispatch,
-    /// stop, or reset; a partial transaction is never synthesized.
-    fn push(&mut self, item: QueueItem) -> Option<PendingOverflow> {
-        if self.overflow.is_some() {
-            return None;
-        }
-        let attempted_items = self.items.len().saturating_add(1);
-        let attempted_bytes = self
-            .payload_bytes
-            .saturating_add(queue_item_payload_bytes(&item));
-        let overflow = if attempted_items > MAX_PENDING_ITEMS {
-            Some(PendingOverflow::ItemCount {
-                attempted: attempted_items,
-            })
-        } else if attempted_bytes > MAX_PENDING_PAYLOAD_BYTES {
-            Some(PendingOverflow::PayloadBytes {
-                attempted: attempted_bytes,
-            })
-        } else {
-            None
-        };
-        if let Some(overflow) = overflow {
-            self.items.clear();
-            self.payload_bytes = 0;
-            self.overflow = Some(overflow);
-            return Some(overflow);
-        }
-        self.items.push(item);
-        self.payload_bytes = attempted_bytes;
-        None
-    }
-
-    fn len(&self) -> usize {
-        self.items.len()
-    }
-
-    fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.overflow.is_none()
-    }
-
-    fn take(&mut self) -> Result<Vec<QueueItem>, PendingOverflow> {
-        if let Some(overflow) = self.overflow.take() {
-            self.items.clear();
-            self.payload_bytes = 0;
-            return Err(overflow);
-        }
-        self.payload_bytes = 0;
-        Ok(mem::take(&mut self.items))
-    }
-
-    fn clear(&mut self) {
-        self.items.clear();
-        self.payload_bytes = 0;
-        self.overflow = None;
     }
 }
 

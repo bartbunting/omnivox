@@ -1,0 +1,18 @@
+[package]
+name = "omnivox-ios"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+omnivox-core = { path = "../omnivox-core" }
+omnivox-audio = { path = "../omnivox-audio" }
+omnivox-tts = { path = "../omnivox-tts", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+once_cell.workspace = true
+regex.workspace = true

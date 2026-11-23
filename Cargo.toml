@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "omnivox-core",
+    "omnivox-ios",
     "omnivox-tts",
     "omnivox-audio",
     "omnivox-cli",
