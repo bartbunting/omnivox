@@ -47,6 +47,14 @@ pub(crate) static LOGICAL_VOICE_RE: Lazy<regex::Regex> = Lazy::new(|| {
         .expect("invalid logical voice regex")
 });
 
+/// Preserve the uppercase cue while sending lowercase spelling to the voice.
+pub fn prepare_isolated_letter(text: &str) -> (String, bool) {
+    (
+        text.chars().flat_map(char::to_lowercase).collect(),
+        text.chars().next().is_some_and(char::is_uppercase),
+    )
+}
+
 // ---------------------------------------------------------------------------
 // Chunking
 // ---------------------------------------------------------------------------

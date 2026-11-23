@@ -301,7 +301,13 @@ impl Worker {
             Letter | TtsSay | Version => {
                 let state = &self.state;
                 let mut words = arg;
+                let mut pitch = state.pitch_multiplier;
                 let rate = if cmd.id == Letter {
+                    let (spelling, uppercase) = text::prepare_isolated_letter(&words);
+                    words = spelling;
+                    if uppercase {
+                        pitch = state.capital_pitch.pitch_for(ENGINE, pitch);
+                    }
                     if let Some(ch) = words.chars().next().filter(|c| c.len_utf8() == words.len()) {
                         if let Some(name) = state
                             .punctuation_tables
@@ -318,13 +324,7 @@ impl Worker {
                     words = format!("Omnivox {}", env!("CARGO_PKG_VERSION"));
                 }
                 return Some(Output::Immediate {
-                    item: self.speech(
-                        words,
-                        &state.current_voice,
-                        rate,
-                        state.pitch_multiplier,
-                        state.voice_volume,
-                    ),
+                    item: self.speech(words, &state.current_voice, rate, pitch, state.voice_volume),
                 });
             }
             TtsSetVoice => self.state.current_voice = arg,
@@ -420,9 +420,40 @@ mod worker_tests {
         let letter = feed(&mut w, "l A");
         assert_eq!(letter["item"]["voice"], "one");
         assert!((letter["item"]["rate"].as_f64().unwrap() - 1.05).abs() < 0.00001);
-        assert_eq!(letter["item"]["pitch"], 0.75);
+        assert_eq!(letter["item"]["pitch"], 1.5);
         w.record("tts_reset");
         assert_eq!(feed(&mut w, "tts_say fresh")["item"]["rate"], 1.5);
+    }
+
+    #[test]
+    fn isolated_capitals_use_the_engine_cue_and_leave_reading_pitch_alone() {
+        use omnivox_core::settings::CapitalPitch;
+        let mut w = fixture();
+        w.record("tts_set_pitch_multiplier 0.75");
+        for (key, spoken, pitch) in [
+            ("J", "j", 1.5),
+            ("j", "j", 0.75),
+            ("İ", "i\u{307}", 1.5),
+            ("7", "7", 0.75),
+        ] {
+            let item = &feed(&mut w, &format!("l {{{key}}}"))["item"];
+            assert_eq!(item["text"], spoken);
+            assert_eq!(item["pitch"], pitch);
+        }
+        let capitals = std::sync::Arc::make_mut(&mut w.state.capital_pitch);
+        capitals
+            .engines
+            .insert(ENGINE.into(), CapitalPitch::Value(1.25));
+        assert_eq!(feed(&mut w, "l J")["item"]["pitch"], 1.25);
+        std::sync::Arc::make_mut(&mut w.state.capital_pitch)
+            .engines
+            .insert(ENGINE.into(), CapitalPitch::Off);
+        assert_eq!(feed(&mut w, "l J")["item"]["pitch"], 0.75);
+        assert_eq!(feed(&mut w, "tts_say J")["item"]["text"], "J");
+        w.record("q Jazz");
+        let batch = feed(&mut w, "d");
+        assert_eq!(batch["items"][0]["text"], "Jazz");
+        assert_eq!(batch["items"][0]["pitch"], 0.75);
     }
 
     #[test]

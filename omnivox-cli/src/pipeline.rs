@@ -73,7 +73,8 @@ use crate::routing::{
 };
 use crate::text::{
     chunk_prepared_speech, extract_logical_voice, extract_pitch, extract_voice,
-    prepare_speech_text, rate_scaled_padding, CapitalizationTone, PreparedSpeechChunk,
+    prepare_isolated_letter, prepare_speech_text, rate_scaled_padding, CapitalizationTone,
+    PreparedSpeechChunk,
 };
 
 #[path = "pipeline_effects.rs"]
@@ -2410,13 +2411,6 @@ fn initial_legacy_route(
             None
         }
     }
-}
-
-fn prepare_isolated_letter(text: &str) -> (String, bool) {
-    (
-        text.chars().flat_map(char::to_lowercase).collect(),
-        text.chars().next().is_some_and(char::is_uppercase),
-    )
 }
 
 /// Speak one character through the same runtime fallback path as queued speech.
