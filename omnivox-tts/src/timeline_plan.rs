@@ -42,6 +42,29 @@ pub fn validate_presentation_timeline_action_windows(
     Ok(())
 }
 
+/// Non-mutating admission preflight for all prepared windows, including text
+/// escaping and capitalization actions on spans without explicit actions.
+pub fn validate_presentation_timeline_v4_action_windows(
+    timeline: &crate::timeline_v4::PresentationTimelineV4,
+    state: &TtsState,
+) -> Result<(), String> {
+    let actions = index_timeline_actions(&timeline.actions);
+    for span in &timeline.spans {
+        let layout = prepare_timeline_text_layout(
+            span.id(),
+            span.text(),
+            actions.get(&span.id()).map_or(&[], Vec::as_slice),
+            state,
+        );
+        validate_timeline_span_layout(span.id(), &layout)?;
+        for chunk in &layout.chunks {
+            crate::marker_protocol::preflight_v3_utterance_text(timeline.dispatch_id, &chunk.text)
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 pub fn index_timeline_actions(
     actions: &[PresentationTimelineAction],
 ) -> HashMap<u64, Vec<&PresentationTimelineAction>> {

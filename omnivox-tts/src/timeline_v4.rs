@@ -107,6 +107,49 @@ impl TimelineDocument {
     }
 }
 
+/// Validate an isolated palette character before it can interrupt current playback.
+pub fn validate_palette_letter(timeline: &TimelineDocument) -> Result<(), String> {
+    let valid = match timeline {
+        TimelineDocument::Layered(t) => {
+            t.spans.len() == 1
+                && t.actions.is_empty()
+                && matches!(t.spans[0], MixedSpeechSpan::Layered(_))
+        }
+        TimelineDocument::Rich(t) => {
+            t.spans.len() == 1
+                && t.actions.is_empty()
+                && matches!(
+                    t.spans[0],
+                    crate::timeline_v5::NativeSpeechSpan::Layered(_)
+                        | crate::timeline_v5::NativeSpeechSpan::EngineLayered(_)
+                )
+        }
+        TimelineDocument::Native(t) => {
+            t.spans.len() == 1
+                && t.actions.is_empty()
+                && matches!(
+                    t.spans[0],
+                    crate::timeline_v5::NativeSpeechSpan::Layered(_)
+                        | crate::timeline_v5::NativeSpeechSpan::EngineLayered(_)
+                )
+        }
+        _ => false,
+    };
+    let mut chars = timeline.span_text(0).unwrap_or("").chars();
+    if valid
+        && timeline.effective_delivery_policy() == PresentationDeliveryPolicy::Ordered
+        && timeline.replacement_key().is_none()
+        && chars
+            .next()
+            .is_some_and(|c| !c.is_control() && !c.is_whitespace())
+        && chars.next().is_none()
+    {
+        Ok(())
+    } else {
+        Err("palette letter requires one visible Unicode scalar in one layered span, ordered delivery and no actions".into())
+    }
+}
+
 /// Select the versioned decoder within existing transport bounds. Old decoder
 /// entry points remain available with their original accepted versions.
 pub fn decode_timeline_document(

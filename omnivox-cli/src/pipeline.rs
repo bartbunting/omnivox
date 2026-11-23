@@ -44,24 +44,25 @@ use tracing::{debug, info, warn};
 
 #[cfg(test)]
 use omnivox_core::text::prepare_speech_text_with_offsets;
-pub(crate) use omnivox_tts::timeline_plan::validate_presentation_timeline_action_windows;
-use omnivox_tts::timeline_plan::{
-    index_timeline_actions, prepare_timeline_text_layout, validate_timeline_span_layout,
+#[cfg(test)]
+use omnivox_tts::timeline_plan::{index_timeline_actions, prepare_timeline_text_layout};
+pub(crate) use omnivox_tts::timeline_plan::{
+    validate_presentation_timeline_action_windows, validate_presentation_timeline_v4_action_windows,
 };
 #[cfg(test)]
 use omnivox_tts::timeline_playback::{
     apply_action_pan, canonical_samples_for_duration_ms,
-    prepare_timeline_resources_with_sample_limit, MAX_PRESENTATION_DECODED_PCM_SAMPLES,
+    prepare_timeline_resources_with_sample_limit, prepare_timeline_span,
+    MAX_PRESENTATION_DECODED_PCM_SAMPLES,
+};
+use omnivox_tts::timeline_playback::{
+    apply_tone_shapes, build_speech_output_pipeline, check_audio_preparation_cancelled,
+    post_synthesis_parameters, prepare_mixed_timeline_spans, prepare_shaped_tone_audio,
+    prepare_speech_timeline_actions, prepare_timeline_resources, prepare_timeline_spans,
+    prepare_tone_audio, speech_trimmer, PreparedTimelineSpan, PreparedTimelineStyle,
+    TimelineAudioResource, TimelineChunkAction, TimelinePreparationError,
 };
 pub(crate) use omnivox_tts::timeline_playback::{build_sound_pipeline, build_tone_pipeline};
-use omnivox_tts::timeline_playback::{
-    build_speech_output_pipeline, check_audio_preparation_cancelled,
-    check_timeline_preparation_cancelled, post_synthesis_parameters, prepare_shaped_tone_audio,
-    prepare_speech_timeline_actions, prepare_timeline_resources, prepare_timeline_span,
-    prepare_timeline_span_data, prepare_timeline_spans, prepare_tone_audio, speech_trimmer,
-    PreparedTimelineSpan, PreparedTimelineStyle, TimelineAudioResource, TimelineChunkAction,
-    TimelinePreparationError,
-};
 #[cfg(test)]
 use omnivox_tts::timeline_protocol::{
     PresentationAction, PresentationAffinity, PresentationAudioMode, PresentationEffectBus,
@@ -2946,63 +2947,13 @@ fn process_mixed_timeline(
         let mut resources =
             prepare_timeline_resources(&timeline.actions, &state, loader, &cancelled)?;
         apply_tone_shapes(&mut resources, shapes)?;
-        let actions = index_timeline_actions(&timeline.actions);
-        let mut spans = Vec::with_capacity(timeline.spans.len());
-        for span in &timeline.spans {
-            check_timeline_preparation_cancelled(&cancelled)?;
-            let span_actions = actions.get(&span.id()).map_or(&[][..], Vec::as_slice);
-            let mut prepared = match span {
-                MixedSpeechSpan::Legacy(span) => {
-                    prepare_timeline_span(span, span_actions, &state, &resources, &cancelled)?
-                }
-                MixedSpeechSpan::EngineLayered(span) => prepare_timeline_span_data(
-                    span.id,
-                    &span.text,
-                    Some(span.logical_voice_id.clone()),
-                    PreparedTimelineStyle::EngineLayered {
-                        context: span.context.clone(),
-                        placement: span.placement.clone(),
-                    },
-                    span_actions,
-                    &state,
-                    &resources,
-                    &cancelled,
-                )?,
-                MixedSpeechSpan::Layered(span) => prepare_timeline_span_data(
-                    span.id,
-                    &span.text,
-                    Some(span.logical_voice_id.clone()),
-                    PreparedTimelineStyle::Layered {
-                        context: span.context.clone(),
-                        placement: span.placement.clone(),
-                    },
-                    span_actions,
-                    &state,
-                    &resources,
-                    &cancelled,
-                )?,
-            };
-            if let Some((text, _)) = &letter {
-                // Isolated characters bypass punctuation, word splitting and
-                // prose capitalization; the character cue and rate are above.
-                prepared.chunks = vec![PreparedSpeechChunk {
-                    text: text.clone(),
-                    capitalization_tones: Vec::new(),
-                    source_start: 0,
-                    source_end: text.len() as u32,
-                }];
-                prepared.actions = vec![Vec::new()];
-            }
-            for chunk in &prepared.chunks {
-                omnivox_tts::marker_protocol::preflight_v3_utterance_text(
-                    timeline.dispatch_id,
-                    &chunk.text,
-                )
-                .map_err(|error| TimelinePreparationError::Invalid(error.to_string()))?;
-            }
-            spans.push(prepared);
-        }
-        Ok(spans)
+        prepare_mixed_timeline_spans(
+            &timeline,
+            &state,
+            &resources,
+            letter.as_ref().map(|(text, _)| text.as_str()),
+            &cancelled,
+        )
     };
     match prepare() {
         Ok(spans) => process_prepared_timeline(
@@ -3025,32 +2976,6 @@ fn process_mixed_timeline(
             BatchStatus::Failed
         }
     }
-}
-
-/// Non-mutating admission preflight for all prepared windows, including text
-/// escaping and capitalization actions on spans without explicit actions.
-pub(crate) fn validate_presentation_timeline_v4_action_windows(
-    timeline: &omnivox_tts::timeline_v4::PresentationTimelineV4,
-    state: &TtsState,
-) -> Result<(), String> {
-    let actions = index_timeline_actions(&timeline.actions);
-    for span in &timeline.spans {
-        let layout = prepare_timeline_text_layout(
-            span.id(),
-            span.text(),
-            actions.get(&span.id()).map_or(&[], Vec::as_slice),
-            state,
-        );
-        validate_timeline_span_layout(span.id(), &layout)?;
-        for chunk in &layout.chunks {
-            omnivox_tts::marker_protocol::preflight_v3_utterance_text(
-                timeline.dispatch_id,
-                &chunk.text,
-            )
-            .map_err(|error| error.to_string())?;
-        }
-    }
-    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3400,23 +3325,6 @@ fn synthesize_direct_timeline_chunk(
             true
         }
     }
-}
-
-fn apply_tone_shapes(
-    resources: &mut HashMap<String, TimelineAudioResource>,
-    shapes: &HashMap<String, ToneShape>,
-) -> Result<(), TimelinePreparationError> {
-    for (id, shape) in shapes {
-        match resources.get_mut(id) {
-            Some(TimelineAudioResource::Tone { shape: target, .. }) => *target = *shape,
-            _ => {
-                return Err(TimelinePreparationError::Invalid(format!(
-                    "shape {id} has no tone resource"
-                )))
-            }
-        }
-    }
-    Ok(())
 }
 
 fn acss_has_values(style: &NormalizedAcss) -> bool {

@@ -273,6 +273,23 @@ pub enum PreparedTimelineStyle {
     },
 }
 
+pub fn apply_tone_shapes(
+    resources: &mut HashMap<String, TimelineAudioResource>,
+    shapes: &HashMap<String, ToneShape>,
+) -> Result<(), TimelinePreparationError> {
+    for (id, shape) in shapes {
+        match resources.get_mut(id) {
+            Some(TimelineAudioResource::Tone { shape: target, .. }) => *target = *shape,
+            _ => {
+                return Err(TimelinePreparationError::Invalid(format!(
+                    "shape {id} has no tone resource"
+                )))
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn prepare_timeline_resources(
     actions: &[PresentationTimelineAction],
     state: &TtsState,
@@ -408,6 +425,71 @@ pub fn prepare_timeline_spans(
             resources,
             cancelled,
         )?);
+    }
+    Ok(spans)
+}
+
+/// Prepare each validated legacy or layered span on the same speech and action windows.
+pub fn prepare_mixed_timeline_spans(
+    timeline: &crate::timeline_v4::PresentationTimelineV4,
+    state: &TtsState,
+    resources: &HashMap<String, TimelineAudioResource>,
+    letter: Option<&str>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<PreparedTimelineSpan>, TimelinePreparationError> {
+    use crate::timeline_v4::MixedSpeechSpan;
+    let actions = index_timeline_actions(&timeline.actions);
+    let mut spans = Vec::with_capacity(timeline.spans.len());
+    for span in &timeline.spans {
+        check_timeline_preparation_cancelled(cancelled)?;
+        let span_actions = actions.get(&span.id()).map_or(&[][..], Vec::as_slice);
+        let mut prepared = match span {
+            MixedSpeechSpan::Legacy(span) => {
+                prepare_timeline_span(span, span_actions, state, resources, cancelled)?
+            }
+            MixedSpeechSpan::EngineLayered(span) => prepare_timeline_span_data(
+                span.id,
+                &span.text,
+                Some(span.logical_voice_id.clone()),
+                PreparedTimelineStyle::EngineLayered {
+                    context: span.context.clone(),
+                    placement: span.placement.clone(),
+                },
+                span_actions,
+                state,
+                resources,
+                cancelled,
+            )?,
+            MixedSpeechSpan::Layered(span) => prepare_timeline_span_data(
+                span.id,
+                &span.text,
+                Some(span.logical_voice_id.clone()),
+                PreparedTimelineStyle::Layered {
+                    context: span.context.clone(),
+                    placement: span.placement.clone(),
+                },
+                span_actions,
+                state,
+                resources,
+                cancelled,
+            )?,
+        };
+        if let Some(text) = letter {
+            // Isolated characters bypass punctuation, word splitting and
+            // prose capitalization. The caller applies the character rate and pitch.
+            prepared.chunks = vec![PreparedSpeechChunk {
+                text: text.to_owned(),
+                capitalization_tones: Vec::new(),
+                source_start: 0,
+                source_end: text.len() as u32,
+            }];
+            prepared.actions = vec![Vec::new()];
+        }
+        for chunk in &prepared.chunks {
+            crate::marker_protocol::preflight_v3_utterance_text(timeline.dispatch_id, &chunk.text)
+                .map_err(|error| TimelinePreparationError::Invalid(error.to_string()))?;
+        }
+        spans.push(prepared);
     }
     Ok(spans)
 }
