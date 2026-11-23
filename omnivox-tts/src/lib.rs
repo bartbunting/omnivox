@@ -26,6 +26,7 @@ pub mod native_parameters;
 pub mod native_synthesis;
 #[cfg(feature = "piper")]
 pub mod piper;
+pub mod playback_observations;
 pub mod presentation;
 pub mod rate_calibration;
 pub mod resolver;
