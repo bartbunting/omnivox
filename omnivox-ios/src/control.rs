@@ -142,6 +142,7 @@ impl Worker {
                 features: [
                     "control_v1",
                     "engine_inventory",
+                    "engine_parameter_catalogue_v1",
                     "exact_voice_preview",
                     "logical_voice_registration",
                     "logical_voice_routing",
@@ -156,17 +157,73 @@ impl Worker {
                 .into(),
                 deprecated_commands: vec![],
             },
+            ControlRequest::GetEngineParametersV1(query) => {
+                use omnivox_tts::engine_parameters::{
+                    unavailable, validate_query, CatalogueUnavailable,
+                };
+                if request.request_id == 0 {
+                    return error(
+                        id,
+                        ControlErrorCode::InvalidConfiguration,
+                        "Parameter queries need a positive request ID",
+                    );
+                }
+                if let Err(why) = validate_query(&query) {
+                    return error(id, ControlErrorCode::InvalidConfiguration, &why.to_string());
+                }
+                let result = if query.engine_id != ENGINE
+                    || self.engine.voices.is_empty()
+                    || self
+                        .policy
+                        .policy()
+                        .disabled_engine_ids
+                        .contains(&query.engine_id)
+                {
+                    unavailable(
+                        CatalogueUnavailable::EngineUnavailable,
+                        "Engine is absent or disabled",
+                    )
+                } else if query.voice_id.as_ref().is_some_and(|wanted| {
+                    !self.engine.voices.iter().any(|v| &v.id.voice_id == wanted)
+                }) {
+                    unavailable(
+                        CatalogueUnavailable::VoiceUnavailable,
+                        "Voice is absent from the current inventory",
+                    )
+                } else if query.expected_catalogue_revision.is_some() {
+                    return error(
+                        id,
+                        ControlErrorCode::StaleGeneration,
+                        "There is no current iOS native parameter catalogue",
+                    );
+                } else {
+                    unavailable(
+                        CatalogueUnavailable::NotDescribed,
+                        "Use the common rate, pitch and volume controls for this voice",
+                    )
+                };
+                ControlResponse::EngineParametersV1 {
+                    engine_id: query.engine_id,
+                    result,
+                }
+            }
             ControlRequest::Inventory
             | ControlRequest::RegisterLogicalVoices { .. }
-            | ControlRequest::RegisterLogicalVoicesV2(_) => {
+            | ControlRequest::RegisterLogicalVoicesV2(_)
+            | ControlRequest::RegisterLogicalVoicesV3(_) => {
                 let runtime = EngineRuntimeStatus {
                     engine_id: ENGINE.into(),
                     circuit: EngineCircuitStatus::Closed,
                     last_failure: None,
                     cooldown_remaining_ms: None,
-                    disabled_by_policy: false,
+                    disabled_by_policy: self
+                        .policy
+                        .policy()
+                        .disabled_engine_ids
+                        .iter()
+                        .any(|id| id == ENGINE),
                 };
-                process_control_request(
+                process_control_request_with_parameters(
                     arg,
                     env!("CARGO_PKG_VERSION"),
                     self.inventory_generation,
@@ -175,6 +232,12 @@ impl Worker {
                     &[runtime],
                     &mut self.logical,
                     &mut self.policy,
+                    None,
+                    &[
+                        omnivox_tts::engine_voice_choices::ParameterKnowledge::Unavailable {
+                            engine_id: ENGINE,
+                        },
+                    ],
                 )
                 .response
             }

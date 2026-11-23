@@ -641,6 +641,57 @@ mod worker_tests {
     }
 
     #[test]
+    fn parameter_discovery_describes_the_current_worker_without_playing_audio() {
+        use omnivox_tts::control::ControlErrorCode;
+        use omnivox_tts::engine_parameters::{
+            CatalogueQuery, CatalogueResult, CatalogueUnavailable,
+        };
+        let mut worker = fixture();
+        let mut query = CatalogueQuery {
+            engine_id: ENGINE.into(),
+            voice_id: None,
+            cursor: None,
+            expected_catalogue_revision: None,
+        };
+        let mut ask = |query: &CatalogueQuery| {
+            let envelope = ControlRequestEnvelope {
+                protocol_version: 1,
+                request_id: 32,
+                request: ControlRequest::GetEngineParametersV1(query.clone()),
+            };
+            let output = worker.control(&encode_request(&envelope).unwrap());
+            let Output::Reply { line } = output else {
+                panic!("discovery scheduled playback")
+            };
+            let reply =
+                decode_response(line.strip_prefix("__OMNIVOX_CONTROL__ ").unwrap()).unwrap();
+            assert_eq!(reply.request_id, Some(32));
+            reply.response
+        };
+        let expected = |result: ControlResponse, reason: CatalogueUnavailable| {
+            assert!(
+                matches!(result, ControlResponse::EngineParametersV1 { result: CatalogueResult::Unavailable { reason: actual, .. }, .. } if actual == reason)
+            );
+        };
+        expected(ask(&query), CatalogueUnavailable::NotDescribed);
+        query.voice_id = Some("one".into());
+        expected(ask(&query), CatalogueUnavailable::NotDescribed);
+        query.expected_catalogue_revision = Some("0".repeat(64));
+        assert!(matches!(
+            ask(&query),
+            ControlResponse::Error {
+                code: ControlErrorCode::StaleGeneration,
+                ..
+            }
+        ));
+        query.expected_catalogue_revision = None;
+        query.voice_id = Some("removed".into());
+        expected(ask(&query), CatalogueUnavailable::VoiceUnavailable);
+        query.engine_id = "another".into();
+        expected(ask(&query), CatalogueUnavailable::EngineUnavailable);
+    }
+
+    #[test]
     fn removing_a_voice_changes_inventory_and_an_exact_preview_cannot_fall_back() {
         let mut w = fixture();
         let selector = VoiceSelector::Exact(PhysicalVoiceId::new(ENGINE, "two"));
