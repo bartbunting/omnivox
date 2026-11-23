@@ -17,11 +17,17 @@ use omnivox_tts::{
     contracts::{
         AcssCapabilities, AcssDimension, NormalizedAcss, PhysicalVoiceId, PostSynthesisStyle,
     },
+    engine_voice_choices::{
+        EngineLayeredVoiceDefinition, NativeCatalogueSnapshot, NativeChoiceExecution,
+        ParameterKnowledge,
+    },
     marker_protocol::{
         format_marker_event, MarkerEvent, MarkerEventEnvelope, VoiceChoiceApplied,
         NATIVE_VOICE_EVENT_PROTOCOL_VERSION, TIMELINE_EVENT_PROTOCOL_VERSION,
         VOICE_CHOICE_EVENT_PROTOCOL_VERSION,
     },
+    native_synthesis::{degraded_application, NativeApplication, UnavailablePolicy},
+    resolver::VoiceResolution,
     timeline_plan::{
         validate_presentation_timeline_action_windows,
         validate_presentation_timeline_v4_action_windows,
@@ -44,7 +50,9 @@ use omnivox_tts::{
         MultipartTimelineAssembler, PreparedStructuredPresentation, PresentationGenerations,
         StructuredTimelineRejectionKind,
     },
-    voice_choices::{AudioChoiceIdentity, RegisteredVoiceDefinition},
+    voice_choices::{
+        AudioChoiceIdentity, ComposedVoiceStyle, LayeredVoiceDefinition, RegisteredVoiceDefinition,
+    },
     voice_preview_v2::validate_audio_choice_identity,
     AnchorAffinity, AnchorResolution,
 };
@@ -142,6 +150,12 @@ struct LayeredVoice {
     receipt: VoiceChoiceApplied,
 }
 
+#[derive(Clone, Copy)]
+enum VoiceDefinition<'a> {
+    Common(&'a LayeredVoiceDefinition),
+    Native(&'a EngineLayeredVoiceDefinition),
+}
+
 impl Worker {
     fn legacy_span_voice(&self, span: &PresentationSpeechSpan) -> SpanVoice {
         let (id, style) = self.registered_voice(span.logical_voice_id.as_deref());
@@ -162,10 +176,13 @@ impl Worker {
                 .registered_definitions()
                 .iter()
                 .find_map(|def| match def {
-                    RegisteredVoiceDefinition::Layered(voice)
-                        if voice.id == span.logical_voice_id =>
+                    RegisteredVoiceDefinition::Layered(v) if v.id == span.logical_voice_id => {
+                        Some(VoiceDefinition::Common(v))
+                    }
+                    RegisteredVoiceDefinition::EngineLayered(v)
+                        if v.id == span.logical_voice_id =>
                     {
-                        Some(voice)
+                        Some(VoiceDefinition::Native(v))
                     }
                     _ => None,
                 })?;
@@ -177,33 +194,73 @@ impl Worker {
         else {
             return None;
         };
-        LayeredVoice::resolve(
+        self.compose_voice(
             definition,
             resolution,
             span,
             rate,
-            self.logical.generation(),
             marker_version,
-            &self.engine.capabilities,
+            UnavailablePolicy::CommonOnly,
         )
         .map(|voice| SpanVoice::Layered(Box::new(voice)))
     }
-}
 
-impl LayeredVoice {
-    fn resolve(
-        definition: &omnivox_tts::voice_choices::LayeredVoiceDefinition,
-        resolution: &omnivox_tts::resolver::VoiceResolution,
+    fn compose_voice(
+        &self,
+        definition: VoiceDefinition<'_>,
+        resolution: &VoiceResolution,
         span: &LayeredSpeechSpan,
         rate: f32,
-        registry_generation: u64,
         marker_version: u32,
-        caps: &omnivox_tts::contracts::EngineCapabilities,
-    ) -> Option<Self> {
-        let index = definition.selected_choice(resolution).ok()?;
-        let composed = definition
-            .compose(index, &span.context, rate, span.placement.pan)
-            .ok()?;
+        policy: UnavailablePolicy,
+    ) -> Option<LayeredVoice> {
+        let (composed, native) = match definition {
+            VoiceDefinition::Common(def) => {
+                let index = def.selected_choice(resolution).ok()?;
+                (
+                    def.compose(index, &span.context, rate, span.placement.pan)
+                        .ok()?,
+                    None,
+                )
+            }
+            VoiceDefinition::Native(def) => {
+                let metadata = NativeCatalogueSnapshot::new(
+                    std::slice::from_ref(&self.engine),
+                    &[ParameterKnowledge::Unavailable { engine_id: ENGINE }],
+                )
+                .ok()?;
+                let prepared = def
+                    .prepare(
+                        resolution,
+                        &span.context,
+                        rate,
+                        span.placement.pan,
+                        &metadata,
+                        policy,
+                    )
+                    .ok()?;
+                let applied = match prepared.native {
+                    NativeChoiceExecution::NotRequested => None,
+                    NativeChoiceExecution::CommonOnly { reason } => {
+                        Some(degraded_application(&reason).ok()?)
+                    }
+                    NativeChoiceExecution::Parameters(_) => return None,
+                };
+                (prepared.common, applied)
+            }
+        };
+        self.finish_composition(composed, resolution, span, marker_version, native)
+    }
+
+    fn finish_composition(
+        &self,
+        composed: ComposedVoiceStyle,
+        resolution: &VoiceResolution,
+        span: &LayeredSpeechSpan,
+        marker_version: u32,
+        native: Option<NativeApplication>,
+    ) -> Option<LayeredVoice> {
+        let caps = &self.engine.capabilities;
         let acss = composed.acss.degrade_for(&caps.acss);
         let effects = composed
             .effects
@@ -222,11 +279,11 @@ impl LayeredVoice {
             receipt: VoiceChoiceApplied {
                 utterance_id: 1,
                 span_id: span.id,
-                registry_generation,
+                registry_generation: self.logical.generation(),
                 logical_voice_id: span.logical_voice_id.clone(),
                 choice,
                 native_application: (marker_version == NATIVE_VOICE_EVENT_PROTOCOL_VERSION)
-                    .then_some(None),
+                    .then_some(native.map(Box::new)),
             },
         })
     }
@@ -360,13 +417,16 @@ impl Worker {
                 for span in &doc.spans {
                     let voice = match span {
                         MixedSpeechSpan::Legacy(span) => self.legacy_span_voice(span),
-                        MixedSpeechSpan::Layered(span) => match preview_voice.take() {
-                            Some(voice) => voice,
-                            None => {
-                                self.layered_span_voice(span, state.speech_rate, marker_version)?
+                        MixedSpeechSpan::Layered(span) | MixedSpeechSpan::EngineLayered(span) => {
+                            match preview_voice.take() {
+                                Some(voice) => voice,
+                                None => self.layered_span_voice(
+                                    span,
+                                    state.speech_rate,
+                                    marker_version,
+                                )?,
                             }
-                        },
-                        MixedSpeechSpan::EngineLayered(_) => return None,
+                        }
                     };
                     retain(voice)?;
                 }
@@ -551,7 +611,11 @@ impl Presentation {
                     }
                     (voice, settings, applied.omitted, None, reset)
                 }
-                (PreparedTimelineStyle::Layered { .. }, SpanVoice::Layered(frozen)) => {
+                (
+                    PreparedTimelineStyle::Layered { .. }
+                    | PreparedTimelineStyle::EngineLayered { .. },
+                    SpanVoice::Layered(frozen),
+                ) => {
                     let receipt = frozen.receipt;
                     let id = receipt.choice.realized.voice_id.clone();
                     let mut settings = omnivox_tts::TtsSettings {

@@ -1,7 +1,9 @@
 //! Native execution and tentative evidence for one routed synthesis attempt.
 use super::*;
 use omnivox_tts::engine_voice_choices::NativeChoiceExecution;
-use omnivox_tts::native_synthesis::{validate_application, ApplicationStatus, NativeApplication};
+use omnivox_tts::native_synthesis::{
+    degraded_application, validate_application, NativeApplication,
+};
 use std::cell::RefCell;
 
 pub(super) fn definition_payload_bytes(definition: &EngineLayeredVoiceDefinition) -> usize {
@@ -28,20 +30,6 @@ pub(super) fn definition_payload_bytes(definition: &EngineLayeredVoiceDefinition
     )
 }
 
-fn degraded(reason: &str) -> Result<NativeApplication, TtsError> {
-    let application = NativeApplication {
-        status: ApplicationStatus::CommonOnly,
-        plan_id: None,
-        identity: None,
-        masked_parameters: vec![],
-        reason: Some(reason.into()),
-    };
-    application
-        .validate()
-        .map_err(|e| TtsError::InvalidParameter(e.to_string()))?;
-    Ok(application)
-}
-
 pub(super) fn synthesize_buffered(
     engine: &dyn TtsEngine,
     request: &SynthesisRequest,
@@ -50,7 +38,7 @@ pub(super) fn synthesize_buffered(
     let (result, application) = match &prepared.native {
         NativeChoiceExecution::NotRequested => (engine.synthesize(request)?, None),
         NativeChoiceExecution::CommonOnly { reason } => {
-            let application = degraded(reason)?;
+            let application = degraded_application(reason)?;
             (engine.synthesize(request)?, Some(application))
         }
         NativeChoiceExecution::Parameters(parameters) => {
@@ -129,7 +117,7 @@ impl<'a> ReceiptState<'a> {
             NativeChoiceExecution::NotRequested => Ok(()),
             NativeChoiceExecution::CommonOnly { reason } => {
                 if application.is_none() {
-                    *application = Some(degraded(reason)?);
+                    *application = Some(degraded_application(reason)?);
                 }
                 Ok(())
             }

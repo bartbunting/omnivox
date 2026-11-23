@@ -241,8 +241,20 @@ impl Worker {
                 )
                 .response
             }
+            ControlRequest::ExplainVoiceParametersV1(request_data) => {
+                return self.explain(request.request_id, request_data)
+            }
             ControlRequest::PreviewVoiceV2(draft) => {
-                return self.preview(request.request_id, draft)
+                return self.preview(
+                    request.request_id,
+                    crate::presentation::preview::Draft::Common(draft),
+                )
+            }
+            ControlRequest::PreviewVoiceV3(draft) => {
+                return self.preview(
+                    request.request_id,
+                    crate::presentation::preview::Draft::Native(draft),
+                )
             }
             ControlRequest::Preview {
                 text,

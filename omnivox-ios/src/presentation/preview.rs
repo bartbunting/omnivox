@@ -4,12 +4,23 @@ use omnivox_tts::{
     contracts::FallbackPolicy,
     control::{ControlErrorCode, PreviewStatus},
     playback_observations::{VoiceObservation, VoiceObservations},
-    resolver::{resolve_voice_for_text, ResolutionReason},
+    resolver::resolve_voice_for_text,
     voice_preview_v2::{VoicePreviewRequestV2, VoicePreviewResponseV2},
-    voice_preview_v3::NativeAudioChoiceIdentity,
+    voice_preview_v3::{NativeAudioChoiceIdentity, VoicePreviewRequestV3, VoicePreviewResponseV3},
 };
 
+pub(crate) enum Draft {
+    Common(VoicePreviewRequestV2),
+    Native(VoicePreviewRequestV3),
+}
+
+enum DraftVoice {
+    Common(LayeredVoiceDefinition),
+    Native(EngineLayeredVoiceDefinition),
+}
+
 pub(crate) struct Preview {
+    native: bool,
     id: u64,
     base_rate: f32,
     disabled: Vec<String>,
@@ -31,18 +42,32 @@ impl Preview {
     }
 
     pub(crate) fn finish(self, status: PreviewStatus, message: Option<String>) -> String {
-        let observed = self.playback.snapshot();
-        VoicePreviewResponseV2 {
-            status,
-            accepted_audio: observed.accepted.into_iter().map(Into::into).collect(),
-            accepted_audio_truncated: observed.truncated,
-            last_started: observed.last_started,
-            message,
-            base_rate: self.base_rate,
-            effective_disabled_engine_ids: self.disabled,
-        }
-        .bounded_event(self.id)
-        .unwrap_or_else(|error| {
+        let record = if self.native {
+            let observed = self.playback.native_snapshot();
+            VoicePreviewResponseV3 {
+                status,
+                accepted_audio: observed.accepted.into_iter().map(Into::into).collect(),
+                accepted_audio_truncated: observed.truncated,
+                last_started: observed.last_started,
+                message,
+                base_rate: self.base_rate,
+                effective_disabled_engine_ids: self.disabled,
+            }
+            .bounded_event(self.id)
+        } else {
+            let observed = self.playback.snapshot();
+            VoicePreviewResponseV2 {
+                status,
+                accepted_audio: observed.accepted.into_iter().map(Into::into).collect(),
+                accepted_audio_truncated: observed.truncated,
+                last_started: observed.last_started,
+                message,
+                base_rate: self.base_rate,
+                effective_disabled_engine_ids: self.disabled,
+            }
+            .bounded_event(self.id)
+        };
+        record.unwrap_or_else(|error| {
             crate::control::envelope(
                 Some(self.id),
                 omnivox_tts::control::ControlResponse::Error {
@@ -60,26 +85,141 @@ impl Preview {
     }
 }
 
+fn resolve_draft(
+    engine: &crate::EngineDescriptor,
+    definition: &LayeredVoiceDefinition,
+    selected: Option<usize>,
+    policy: FallbackPolicy,
+    text: &str,
+) -> Result<VoiceResolution, &'static str> {
+    let mut projected = definition.legacy_projection();
+    let policy = if let Some(index) = selected {
+        projected.preferences = vec![definition.choices[index].selector.clone()];
+        FallbackPolicy::default()
+    } else {
+        policy
+    };
+    let resolution =
+        resolve_voice_for_text(std::slice::from_ref(engine), &projected, &policy, text)
+            .map_err(|_| "No available voice matched this preview")?;
+    omnivox_tts::voice_preview_v2::qualify_preview_resolution(resolution, selected)
+}
+
 impl Worker {
-    pub(crate) fn preview(&mut self, id: u64, request: VoicePreviewRequestV2) -> Output {
+    pub(crate) fn explain(
+        &self,
+        id: u64,
+        request: omnivox_tts::voice_explanation::ExplanationRequest,
+    ) -> Output {
+        use omnivox_tts::control::ControlResponse;
+        use omnivox_tts::helper_protocol::parameters::ExplanationUnavailable;
+        use omnivox_tts::voice_explanation::{ExplanationResponse, ExplanationResult};
+        let rate = self.state.speech_rate;
+        let invalid = |reason: &str| {
+            crate::control::error(Some(id), ControlErrorCode::InvalidConfiguration, reason)
+        };
+        if id == 0 {
+            return invalid("Explanations need a positive request ID");
+        }
+        if let Err(reason) = request.source.validate(rate) {
+            return invalid(&reason);
+        }
+        let (reason, message) = if let Some(input) = request.source.preview_inputs() {
+            let Ok(Some(index)) = input.validate(rate) else {
+                return invalid("Select a voice choice to explain");
+            };
+            let definition = input.voice.definition().common_projection();
+            let disabled = input
+                .disabled_engine_ids
+                .iter()
+                .chain(&self.policy.policy().disabled_engine_ids)
+                .any(|engine| engine == ENGINE);
+            if disabled
+                || resolve_draft(
+                    &self.engine,
+                    &definition,
+                    Some(index),
+                    input.fallback_policy.into(),
+                    "",
+                )
+                .is_err()
+            {
+                (
+                    ExplanationUnavailable::VoiceUnavailable,
+                    "The selected voice is unavailable",
+                )
+            } else {
+                (
+                    ExplanationUnavailable::NativeUnavailable,
+                    "This iOS voice exposes common speech controls",
+                )
+            }
+        } else {
+            (
+                ExplanationUnavailable::PlanExpired,
+                "There is no applied native plan on this connection",
+            )
+        };
+        Output::Reply {
+            line: crate::control::envelope(
+                Some(id),
+                ControlResponse::VoiceParametersExplainedV1(ExplanationResponse {
+                    result: ExplanationResult::Unavailable {
+                        reason,
+                        message: message.into(),
+                    },
+                }),
+            ),
+        }
+    }
+
+    pub(crate) fn preview(&mut self, id: u64, request: Draft) -> Output {
         let rate = self.state.speech_rate;
         let invalid = |why: &str| {
             crate::control::error(Some(id), ControlErrorCode::InvalidConfiguration, why)
         };
-        let selected = match request.validate(rate) {
+        let selected = match &request {
+            Draft::Common(d) => d.validate(rate),
+            Draft::Native(d) => d.validate(rate),
+        };
+        let selected = match selected {
             Ok(index) => index,
             Err(why) => return invalid(&why),
         };
-        let mut disabled = request.disabled_engine_ids;
+        let (voice, text, context, placement, fallback, mut disabled) = match request {
+            Draft::Common(r) => (
+                DraftVoice::Common(r.voice.definition()),
+                r.text,
+                r.context,
+                r.placement,
+                r.fallback_policy,
+                r.disabled_engine_ids,
+            ),
+            Draft::Native(r) => (
+                DraftVoice::Native(r.voice.definition()),
+                r.text,
+                r.context,
+                r.placement,
+                r.fallback_policy,
+                r.disabled_engine_ids,
+            ),
+        };
+        let native = matches!(voice, DraftVoice::Native(_));
         for engine in &self.policy.policy().disabled_engine_ids {
             if !disabled.contains(engine) {
                 disabled.push(engine.clone());
             }
         }
-        if let Err(why) = VoicePreviewResponseV2::validate_metadata_budget(rate, &disabled) {
+        let budget = if native {
+            VoicePreviewResponseV3::validate_metadata_budget(rate, &disabled)
+        } else {
+            VoicePreviewResponseV2::validate_metadata_budget(rate, &disabled)
+        };
+        if let Err(why) = budget {
             return invalid(&why);
         }
         let mut preview = Preview {
+            native,
             id,
             base_rate: rate,
             disabled,
@@ -89,54 +229,55 @@ impl Worker {
         if preview.disabled.iter().any(|engine| engine == ENGINE) {
             return preview.failed("The iPhone speech engine is disabled for this preview");
         }
-        let definition = request.voice.definition();
-        let mut projected = definition.legacy_projection();
-        let policy = if let Some(index) = selected {
-            projected.preferences = vec![definition.choices[index].selector.clone()];
-            FallbackPolicy::default()
-        } else {
-            request.fallback_policy.into()
+        let definition = match &voice {
+            DraftVoice::Common(def) => std::borrow::Cow::Borrowed(def),
+            DraftVoice::Native(def) => std::borrow::Cow::Owned(def.common_projection()),
         };
-        let Ok(mut resolution) = resolve_voice_for_text(
-            std::slice::from_ref(&self.engine),
-            &projected,
-            &policy,
-            &request.text,
-        ) else {
-            return preview.failed("No available voice matched this preview");
-        };
-        if let Some(index) = selected {
-            if resolution.reason != ResolutionReason::Preferred {
-                return preview.failed("The selected preview choice is unavailable");
-            }
-            if index > 0 {
-                resolution.reason = ResolutionReason::ExplicitAlternative {
-                    preference_index: index,
-                };
-            }
-        }
+        let resolution =
+            match resolve_draft(&self.engine, &definition, selected, fallback.into(), &text) {
+                Ok(resolution) => resolution,
+                Err(message) => return preview.failed(message),
+            };
         let span = LayeredSpeechSpan {
             id: 1,
-            text: request.text,
+            text,
             logical_voice_id: definition.id.clone(),
-            context: request.context,
-            placement: request.placement,
+            context,
+            placement,
         };
         // This generation belongs only to the draft. The live registry and its
         // admission watermark never see preview IDs.
         let generation = 1;
-        let Some(voice) = LayeredVoice::resolve(
-            &definition,
+        let def = match &voice {
+            DraftVoice::Common(def) => VoiceDefinition::Common(def),
+            DraftVoice::Native(def) => VoiceDefinition::Native(def),
+        };
+        let marker_version = if native {
+            NATIVE_VOICE_EVENT_PROTOCOL_VERSION
+        } else {
+            VOICE_CHOICE_EVENT_PROTOCOL_VERSION
+        };
+        let Some(mut resolved) = self.compose_voice(
+            def,
             &resolution,
             &span,
             rate,
-            generation,
-            VOICE_CHOICE_EVENT_PROTOCOL_VERSION,
-            &self.engine.capabilities,
+            marker_version,
+            UnavailablePolicy::Require,
         ) else {
-            return preview.failed("Could not prepare the selected preview voice");
+            return preview
+                .failed("The selected voice cannot apply the requested preview settings");
         };
-        let identity = NativeAudioChoiceIdentity::from_parts(voice.receipt.choice.clone(), None);
+        resolved.receipt.registry_generation = generation;
+        let identity = NativeAudioChoiceIdentity::from_parts(
+            resolved.receipt.choice.clone(),
+            resolved
+                .receipt
+                .native_application
+                .clone()
+                .flatten()
+                .map(|v| *v),
+        );
         match preview.playback.prepare(identity) {
             Ok(source) => preview.observed = Some(source),
             Err(why) => return invalid(&why),
@@ -148,13 +289,17 @@ impl Worker {
             registry_generation: generation,
             delivery_policy: PresentationDeliveryPolicy::Ordered,
             replacement_key: None,
-            spans: vec![MixedSpeechSpan::Layered(span)],
+            spans: vec![if native {
+                MixedSpeechSpan::EngineLayered(span)
+            } else {
+                MixedSpeechSpan::Layered(span)
+            }],
             actions: Vec::new(),
         };
         let Some((mut plan, bytes)) = self.admit_timeline(
             document.into(),
             false,
-            Some(SpanVoice::Layered(Box::new(voice))),
+            Some(SpanVoice::Layered(Box::new(resolved))),
         ) else {
             return preview.failed("Could not admit the preview");
         };
@@ -169,5 +314,147 @@ impl Worker {
         Output::Preview {
             bytes: bytes + metadata,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use omnivox_tts::control::{
+        decode_response, encode_request, ControlRequestEnvelope, ControlResponse,
+    };
+    use serde_json::{json, Value};
+
+    fn control(worker: &mut Worker, request: Value) -> Output {
+        let request: ControlRequestEnvelope = serde_json::from_value(request).unwrap();
+        worker.control(&encode_request(&request).unwrap())
+    }
+
+    fn response(output: Output) -> ControlResponse {
+        let Output::Reply { line } = output else {
+            panic!("Expected an immediate control reply")
+        };
+        decode_response(line.strip_prefix("__OMNIVOX_CONTROL__ ").unwrap())
+            .unwrap()
+            .response
+    }
+
+    #[test]
+    fn native_controls_use_common_audio_only_for_ordinary_speech() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../docs/protocol-fixtures/engine-voice-parameters.json"
+        ))
+        .unwrap();
+        let messages = &fixture["messages"];
+        let mut worker = Worker::new();
+        worker.set_voices(
+            serde_json::from_value(
+                json!([{"id":"reed","name":"Reed","language":"en-US","quality":"compact"}]),
+            )
+            .unwrap(),
+            "reed",
+        );
+        let mut registration = messages["registration"].clone();
+        let role = &mut registration["definitions"][0]["definition"];
+        let choice = &mut role["choices"][0];
+        choice["selector"] = json!({"kind":"exact","engine_id":"ios","voice_id":"reed"});
+        choice["native"]["engine_id"] = json!("ios");
+        choice["native"]["schema_id"] = json!("ios.test.v1");
+        let choices = role["choices"].clone();
+        let reply = response(control(&mut worker, registration));
+        let ControlResponse::LogicalVoicesRegisteredV3 { native_status, .. } = reply else {
+            panic!("Registration failed: {reply:?}")
+        };
+        assert_eq!(
+            serde_json::to_value(&native_status[0]).unwrap()["status"],
+            "unavailable"
+        );
+        let mut timeline = messages["timeline"].clone();
+        timeline["spans"].as_array_mut().unwrap().truncate(1);
+        let wire = omnivox_tts::timeline_v5::encode_timeline_v5(
+            &serde_json::from_value(timeline).unwrap(),
+            false,
+        )
+        .unwrap();
+        assert!(matches!(
+            worker.record(&format!("emacsvox_timeline {wire}")),
+            Some(Output::Timeline { .. })
+        ));
+        let mut plan = worker.timelines.ready.take().unwrap();
+        let token = CancellationToken::new();
+        plan.prepare(&AudioFileLoader::new(), None, &token).unwrap();
+        let count = plan.chunks[0].voice.anchors.len();
+        let positions: Vec<_> = (0..count)
+            .map(|_| AnchorFrame {
+                frame: 0,
+                precision: 0,
+            })
+            .collect();
+        plan.render(&[0.1; 400], 44100, 1, &positions, &token)
+            .unwrap();
+        let received = plan
+            .events
+            .iter()
+            .find_map(|e| {
+                let event =
+                    omnivox_tts::marker_protocol::decode_marker_event(e.line.split_once(' ')?.1)
+                        .ok()?;
+                if let MarkerEvent::VoiceChoiceApplied(choice) = event.event {
+                    Some(choice)
+                } else {
+                    None
+                }
+            })
+            .unwrap();
+        assert_eq!(received.choice.realized.voice_id, "reed");
+        assert_eq!(
+            received.native_application.unwrap().unwrap().status,
+            omnivox_tts::native_synthesis::ApplicationStatus::CommonOnly
+        );
+
+        let mut preview = messages["preview"].clone();
+        preview["voice"]["choices"] = choices.clone();
+        preview
+            .as_object_mut()
+            .unwrap()
+            .remove("expected_base_rate");
+        let ControlResponse::PreviewVoiceCompletedV3(failed) =
+            response(control(&mut worker, preview.clone()))
+        else {
+            panic!("Expected native preview failure")
+        };
+        assert_eq!(failed.status, PreviewStatus::Failed);
+        assert!(failed.accepted_audio.is_empty() && failed.last_started.is_none());
+        let mut explanation = messages["explain_request"].clone();
+        explanation["source"]["voice"]["choices"] = choices;
+        explanation["source"]["expected_base_rate"] = Value::Null;
+        let result = serde_json::to_value(response(control(&mut worker, explanation))).unwrap();
+        assert_eq!(result["result"]["reason"], "native_unavailable");
+        let result = serde_json::to_value(response(control(
+            &mut worker,
+            messages["applied_query"].clone(),
+        )))
+        .unwrap();
+        assert_eq!(result["result"]["reason"], "plan_expired");
+
+        preview["voice"]["choices"][0]["native"] = Value::Null;
+        assert!(matches!(
+            control(&mut worker, preview),
+            Output::Preview { .. }
+        ));
+        let mut preview = worker.timelines.ready.take().unwrap().preview.unwrap();
+        preview.accepted();
+        preview.started();
+        let line = preview.finish(PreviewStatus::Completed, None);
+        let ControlResponse::PreviewVoiceCompletedV3(completed) =
+            decode_response(line.split_once(' ').unwrap().1)
+                .unwrap()
+                .response
+        else {
+            panic!("Expected native completion")
+        };
+        let started = completed.last_started.unwrap();
+        assert_eq!(started.realized.voice_id, "reed");
+        assert!(started.native_application.is_none());
     }
 }

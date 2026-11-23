@@ -413,7 +413,7 @@ impl LogicalVoiceRoutingSnapshot {
             .ok_or_else(|| {
                 format!("logical voice {logical_voice_id} no longer has a definition")
             })?;
-        let mut resolution = resolve_voice_with_permissions(
+        let resolution = resolve_voice_with_permissions(
             &self.inventory,
             definition,
             &self.fallback_policy,
@@ -421,16 +421,10 @@ impl LogicalVoiceRoutingSnapshot {
             &self.engine_permissions,
         )
         .map_err(|error| error.to_string())?;
-        if let Some(index) = self.preview_choice_index {
-            if resolution.reason != omnivox_tts::resolver::ResolutionReason::Preferred {
-                return Err("individual preview attempted a policy substitute".to_owned());
-            }
-            if index > 0 {
-                resolution.reason = omnivox_tts::resolver::ResolutionReason::ExplicitAlternative {
-                    preference_index: index,
-                };
-            }
-        }
+        let resolution = omnivox_tts::voice_preview_v2::qualify_preview_resolution(
+            resolution,
+            self.preview_choice_index,
+        )?;
         route_from_resolution(resolution, definition, &self.inventory, engine_registry)
     }
 }

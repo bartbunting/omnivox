@@ -14,6 +14,25 @@ use crate::voice_choices::{
     AudioChoiceIdentity, LayeredVoiceDefinition, SharedVoiceStyle, VoiceChoice, VoiceStylePatch,
 };
 
+/// Keep the selected occurrence in a full draft when a private resolver
+/// projected one selector. An individual audition cannot use a policy substitute.
+pub fn qualify_preview_resolution(
+    mut resolution: crate::resolver::VoiceResolution,
+    selected: Option<usize>,
+) -> Result<crate::resolver::VoiceResolution, &'static str> {
+    if let Some(index) = selected {
+        if resolution.reason != ResolutionReason::Preferred {
+            return Err("Individual preview attempted a policy substitute");
+        }
+        if index > 0 {
+            resolution.reason = ResolutionReason::ExplicitAlternative {
+                preference_index: index,
+            };
+        }
+    }
+    Ok(resolution)
+}
+
 pub const PRIVATE_PREVIEW_VOICE_ID: &str = "__omnivox_preview__";
 pub const MAX_ACCEPTED_AUDIO_CHOICES: usize = 32;
 pub const MAX_PREVIEW_MESSAGE_BYTES: usize = 1024;

@@ -21,13 +21,22 @@ pub fn common_only(parameters: &VoiceParameters) -> Result<NativeApplication, Tt
             "This engine cannot execute native voice parameters".into(),
         ));
     }
-    Ok(NativeApplication {
+    degraded_application("This engine does not support native voice parameters")
+}
+
+/// A confirmed common-controls-only synthesis attempt, before PCM acceptance.
+pub fn degraded_application(reason: &str) -> Result<NativeApplication, TtsError> {
+    let application = NativeApplication {
         status: ApplicationStatus::CommonOnly,
         plan_id: None,
         identity: None,
         masked_parameters: vec![],
-        reason: Some("This engine does not support native voice parameters".into()),
-    })
+        reason: Some(reason.into()),
+    };
+    application
+        .validate()
+        .map_err(|e| TtsError::InvalidParameter(e.to_string()))?;
+    Ok(application)
 }
 
 /// Check an acknowledgement before it crosses an execution or playback boundary.
