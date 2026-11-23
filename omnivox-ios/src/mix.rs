@@ -28,6 +28,36 @@ pub(crate) struct ToneMark {
     pub insert: bool,
 }
 
+pub(crate) fn canonical_voice(
+    samples: &[f32],
+    rate: u32,
+    channels: u16,
+    token: &CancellationToken,
+) -> Option<AudioBuffer> {
+    if !(1..=2).contains(&channels)
+        || !(8000..=192000).contains(&rate)
+        || !samples.len().is_multiple_of(channels as usize)
+        || samples.len() / channels as usize > 120 * rate as usize
+        || token.is_cancelled()
+    {
+        return None;
+    }
+    let mut converter = ProgressivePcmCanonicalizer::new(rate, channels).ok()?;
+    let mut dry = AudioBuffer::empty();
+    for part in samples.chunks(8192 * channels as usize) {
+        if token.is_cancelled() {
+            return None;
+        }
+        for window in converter.push_interleaved_f32(part).ok()? {
+            dry.samples.extend(window.samples);
+        }
+    }
+    for window in converter.finish().ok()? {
+        dry.samples.extend(window.samples);
+    }
+    Some(dry)
+}
+
 impl MixClock {
     pub(crate) fn marked(
         &mut self,
@@ -47,19 +77,7 @@ impl MixClock {
             return None;
         }
         let source_frames = samples.len() / channels as usize;
-        let mut converter = ProgressivePcmCanonicalizer::new(rate, channels).ok()?;
-        let mut dry = AudioBuffer::empty();
-        for part in samples.chunks(8192 * channels as usize) {
-            if token.is_cancelled() {
-                return None;
-            }
-            for window in converter.push_interleaved_f32(part).ok()? {
-                dry.samples.extend(window.samples);
-            }
-        }
-        for window in converter.finish().ok()? {
-            dry.samples.extend(window.samples);
-        }
+        let dry = canonical_voice(samples, rate, channels, token)?;
         for mark in marks {
             if mark.frame as usize > source_frames {
                 return None;

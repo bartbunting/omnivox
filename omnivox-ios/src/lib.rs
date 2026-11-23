@@ -4,6 +4,7 @@
 mod control;
 mod ffi;
 mod mix;
+mod presentation;
 mod timeline;
 use omnivox_core::text;
 
@@ -32,6 +33,8 @@ enum Item {
         gain: f32,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         marks: Vec<timeline::PositionedTone>,
+        #[serde(rename = "startMarker", skip_serializing_if = "Option::is_none")]
+        start_marker: Option<String>,
     },
     Tone {
         hz: f32,
@@ -46,6 +49,48 @@ enum Item {
         path: String,
         gain: f32,
     },
+}
+
+impl Item {
+    fn mark_start(
+        &mut self,
+        dispatch_id: u64,
+        utterance_id: u64,
+        logical: Option<&str>,
+    ) -> Option<()> {
+        use omnivox_tts::marker_protocol::{
+            format_marker_event, MarkerEvent, MarkerEventEnvelope, MARKER_PROTOCOL_VERSION,
+        };
+        let Self::Speech {
+            text,
+            voice,
+            start_marker,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        let line = format_marker_event(&MarkerEventEnvelope {
+            protocol_version: MARKER_PROTOCOL_VERSION,
+            dispatch_id,
+            sequence: utterance_id,
+            event: MarkerEvent::UtteranceStarted {
+                utterance_id,
+                text: text.clone(),
+                engine_id: ENGINE.into(),
+                actual_voice: voice.as_ref().map(|v| PhysicalVoiceId::new(ENGINE, v)),
+                logical_voice_id: logical.map(str::to_owned),
+                sample_rate: 44100,
+                frame_count: 0,
+            },
+        })
+        .ok()?;
+        if line.len() + 2 > RECORD_LIMIT {
+            return None;
+        }
+        *start_marker = Some(line);
+        Some(())
+    }
 }
 
 #[derive(Serialize)]
@@ -96,11 +141,17 @@ enum Output {
     Immediate {
         item: Item,
     },
+    Timeline {
+        key: Option<String>,
+        bytes: usize,
+        receipts: Receipts,
+    },
     Stop,
     Exit,
 }
 
 pub struct Worker {
+    timelines: presentation::Inbox,
     pending: PendingBatch,
     state: TtsState,
     engine: EngineDescriptor,
@@ -112,6 +163,7 @@ pub struct Worker {
 impl Worker {
     fn new() -> Self {
         Self {
+            timelines: Default::default(),
             pending: PendingBatch::default(),
             state: TtsState::from_speech_defaults(std::sync::Arc::new(
                 omnivox_core::settings::SpeechDefaults {
@@ -139,6 +191,7 @@ impl Worker {
             pitch: pitch.clamp(0.5, 2.0),
             gain: gain.clamp(0.0, 1.0),
             marks: Vec::new(),
+            start_marker: None,
         }
     }
 
@@ -165,7 +218,7 @@ impl Worker {
         (voice, rate, pitch, gain)
     }
 
-    fn batch(&mut self, id: Option<u64>) -> Option<Output> {
+    fn batch(&mut self, id: Option<u64>, marked: bool) -> Option<Output> {
         let receipts = id.map(Receipts::tracked);
         let Ok(items) = self.pending.take() else {
             return receipts.map(|r| Output::Reply { line: r.failed });
@@ -176,18 +229,38 @@ impl Worker {
         let state = &self.state;
         let (mut voice, mut rate, mut pitch, mut gain) = self.logical_settings(None);
         let mut actions = Vec::with_capacity(items.len());
+        let mut utterance_id = 0;
+        let mut logical_voice = None;
         for item in items {
             let action = match item {
-                QueueItem::Speech(words) => self.speech(
-                    text::prepare_speech_text(&words, state).text,
-                    &voice,
-                    rate,
-                    pitch,
-                    gain,
-                ),
+                QueueItem::Speech(words) => {
+                    let prepared = text::prepare_speech_text(&words, state);
+                    if !marked {
+                        self.speech(prepared.text, &voice, rate, pitch, gain)
+                    } else {
+                        for chunk in
+                            text::chunk_prepared_speech(prepared, state.max_chunk_words.get())
+                        {
+                            if chunk.text.trim().is_empty() {
+                                continue;
+                            }
+                            let mut item = self.speech(chunk.text, &voice, rate, pitch, gain);
+                            utterance_id += 1;
+                            if item
+                                .mark_start(id?, utterance_id, logical_voice.as_deref())
+                                .is_none()
+                            {
+                                return receipts.map(|r| Output::Reply { line: r.failed });
+                            }
+                            actions.push(item);
+                        }
+                        continue;
+                    }
+                }
                 QueueItem::Code(codes) => {
                     if let Some(id) = text::extract_logical_voice(&codes) {
                         (voice, rate, pitch, gain) = self.logical_settings(Some(&id));
+                        logical_voice = Some(id);
                     }
                     if let Some(id) = text::extract_voice(&codes) {
                         voice = id;
@@ -226,7 +299,19 @@ impl Worker {
         if line.len() > RECORD_LIMIT || line.contains('\n') {
             return None;
         }
-        let cmd = parse_command(line).ok()?;
+        self.timelines.expire();
+        let command = parse_command(line).ok();
+        if !matches!(
+            command.as_ref().map(|cmd| &cmd.id),
+            Some(CommandId::EmacsvoxTimelinePart)
+        ) {
+            let stopped = matches!(
+                command.as_ref().map(|cmd| &cmd.id),
+                Some(CommandId::Stop | CommandId::TtsReset | CommandId::TtsExit)
+            );
+            self.timelines.abort_parts(stopped);
+        }
+        let cmd = command?;
         let requires_argument = matches!(
             cmd.id,
             CommandId::Queue
@@ -258,6 +343,8 @@ impl Worker {
                     placement: TonePlacement::Independent,
                 });
             }
+            EmacsvoxTimeline => return self.timeline_record(&arg, false),
+            EmacsvoxTimelinePart => return self.timeline_record(&arg, true),
             EmacsvoxTone => {
                 let tone = omnivox_core::parse_presentation_tone_arguments(&arg).ok()?;
                 self.pending.push(QueueItem::Tone {
@@ -287,9 +374,12 @@ impl Worker {
                     },
                 })
             }
-            Dispatch => return self.batch(None),
-            EmacsvoxTrackedDispatch => {
-                return self.batch(Some(arg.parse::<u64>().ok().filter(|id| *id > 0)?))
+            Dispatch => return self.batch(None, false),
+            EmacsvoxTrackedDispatch | EmacsvoxMarkerDispatch => {
+                return self.batch(
+                    Some(arg.parse::<u64>().ok().filter(|id| *id > 0)?),
+                    cmd.id == EmacsvoxMarkerDispatch,
+                )
             }
             Stop | TtsReset => {
                 self.pending.clear();

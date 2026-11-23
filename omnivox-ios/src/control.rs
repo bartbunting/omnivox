@@ -31,13 +31,21 @@ pub(super) fn engine() -> EngineDescriptor {
                 volume: true,
                 ..Default::default()
             },
-            audio_output: AudioOutputMode::ExternalPlayback,
+            audio_output: AudioOutputMode::BufferedPcm,
             cancellation: CancellationSupport::PlaybackOnly,
             concurrency: ConcurrencyModel::Serialized,
             markers: Default::default(),
             language_switching: true,
             text_repertoire: TextRepertoire::Unicode,
-            post_synthesis_dimensions: Vec::new(),
+            post_synthesis_dimensions: vec![
+                PostSynthesisDimension::Gain,
+                PostSynthesisDimension::LowPass,
+                PostSynthesisDimension::HighPass,
+                PostSynthesisDimension::Pan,
+                PostSynthesisDimension::Chorus,
+                PostSynthesisDimension::Reverb,
+                PostSynthesisDimension::Echo,
+            ],
             native_extensions: Vec::new(),
         },
     }
@@ -138,6 +146,9 @@ impl Worker {
                     "logical_voice_registration",
                     "logical_voice_routing",
                     "presentation_tone_v1",
+                    "presentation_timeline_v3",
+                    "playback_marker_events_v1",
+                    "playback_marker_events_v2",
                     "stable_voice_ids",
                     "tracked_playback_completion",
                 ]

@@ -1,6 +1,6 @@
 //! Prepare bounded timeline resources and per-span playback actions before synthesis.
 use crate::{
-    contracts::{apply_rate_offset, NormalizedAcss},
+    contracts::{apply_rate_offset, NormalizedAcss, PostSynthesisStyle},
     timeline_plan::{
         index_timeline_actions, prepare_timeline_text_layout, validate_timeline_span_layout,
         PreparedTimelineSpanLayout,
@@ -12,14 +12,19 @@ use crate::{
     },
     AnchorAffinity,
 };
+use omnivox_audio::SilenceTrimmer;
 use omnivox_audio::{
     buffer::{CHANNELS, SAMPLE_RATE},
-    AudioBuffer, AudioFileLoader, AudioPipeline, ChannelRouter, ToneGenerator, VolumeAdjust,
+    AudioBuffer, AudioFileLoader, AudioPipeline, ChannelRouter, PostSynthesisParameters,
+    PostSynthesisProcessor, SharedPreparedAudioResource, ToneGenerator, VolumeAdjust,
     MAX_AUDIO_CACHE_SAMPLES, MAX_EFFECT_TAIL_FRAMES,
 };
 use omnivox_core::{
-    text::PreparedSpeechChunk,
-    timeline::{AudioActionMode, EffectBus},
+    text::{rate_scaled_padding, CapitalizationTone, PreparedSpeechChunk},
+    timeline::{
+        ActionAffinity, AudioActionMode, EffectBus, PresentationPosition, TimelineAction,
+        TimelineActionId, TimelineActionKind,
+    },
     tone::{ToneParameters, ToneShape},
     ChannelMode, TtsState,
 };
@@ -290,6 +295,19 @@ pub fn prepare_timeline_resources_with_sample_limit(
     sample_limit: usize,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<HashMap<String, TimelineAudioResource>, TimelinePreparationError> {
+    prepare_timeline_resources_with_loader(actions, state, sample_limit, cancelled, &|path| {
+        loader.load_shared(path)
+    })
+}
+
+/// Resolve each named resource through the platform's allowed icon roots.
+pub fn prepare_timeline_resources_with_loader(
+    actions: &[PresentationTimelineAction],
+    state: &TtsState,
+    sample_limit: usize,
+    cancelled: &dyn Fn() -> bool,
+    load: &dyn Fn(&std::path::Path) -> Result<Arc<AudioBuffer>, omnivox_audio::AudioError>,
+) -> Result<HashMap<String, TimelineAudioResource>, TimelinePreparationError> {
     let mut resources = HashMap::new();
     let mut budget = PresentationPcmBudget::new(sample_limit);
     for action in actions {
@@ -301,11 +319,9 @@ pub fn prepare_timeline_resources_with_sample_limit(
                 effect_bus,
                 ..
             } => {
-                let audio = loader
-                    .load_shared(std::path::Path::new(path))
-                    .map_err(|error| {
-                        TimelinePreparationError::Invalid(format!("action {}: {error}", action.id))
-                    })?;
+                let audio = load(std::path::Path::new(path)).map_err(|error| {
+                    TimelinePreparationError::Invalid(format!("action {}: {error}", action.id))
+                })?;
                 check_timeline_preparation_cancelled(cancelled)?;
                 budget.retain_shared(&action.id, &audio)?;
                 if state.sound_volume != 1.0
@@ -509,4 +525,145 @@ fn convert_effect_bus(bus: PresentationEffectBus) -> EffectBus {
         PresentationEffectBus::Dry => EffectBus::Dry,
         PresentationEffectBus::Speech => EffectBus::Speech,
     }
+}
+
+pub fn prepare_tone_audio(
+    frequency_hz: f32,
+    duration_ms: u32,
+    state: &TtsState,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<AudioBuffer, omnivox_audio::AudioError> {
+    let mut audio =
+        ToneGenerator::generate_interruptible(frequency_hz, duration_ms, 1.0, cancelled)?;
+    build_tone_pipeline(state).process(&mut audio)?;
+    check_audio_preparation_cancelled(cancelled)?;
+    Ok(audio)
+}
+
+pub fn post_synthesis_parameters(style: &PostSynthesisStyle) -> PostSynthesisParameters {
+    let style = style.clone().clamped();
+    let logarithmic =
+        |minimum: f32, maximum: f32, value: f32| minimum * (maximum / minimum).powf(value);
+    PostSynthesisParameters {
+        gain: style
+            .gain
+            .map(|value| 10.0_f32.powf(((value - 0.5) * 24.0) / 20.0))
+            .unwrap_or(1.0),
+        low_pass_hz: style
+            .low_pass
+            .map(|value| logarithmic(200.0, 20_000.0, value)),
+        high_pass_hz: style
+            .high_pass
+            .map(|value| logarithmic(20.0, 3_000.0, value)),
+        pan: style.pan.map(|value| value * 2.0 - 1.0).unwrap_or(0.0),
+        chorus: style.chorus.unwrap_or(0.0),
+        reverb: style.reverb.unwrap_or(0.0),
+        echo: style.echo.unwrap_or(0.0),
+    }
+}
+
+pub fn prepare_speech_timeline_actions(
+    tones: &[CapitalizationTone],
+    timeline_actions: &[TimelineChunkAction],
+    effects: &PostSynthesisStyle,
+    state: &TtsState,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(Vec<TimelineAction>, Vec<SharedPreparedAudioResource>), omnivox_audio::AudioError> {
+    check_audio_preparation_cancelled(cancelled)?;
+    let mut actions = Vec::with_capacity(tones.len() + timeline_actions.len());
+    let mut resources = Vec::with_capacity(tones.len() + timeline_actions.len());
+    for tone in tones {
+        let id = TimelineActionId::new(tone.id.clone())
+            .map_err(|error| omnivox_audio::AudioError::TimelineError(error.to_string()))?;
+        let audio = prepare_tone_audio(tone.frequency_hz, tone.duration_ms, state, cancelled)?;
+        let action = TimelineAction {
+            id: id.clone(),
+            position: PresentationPosition::TextOffset {
+                span_id: 0,
+                utf8_offset: tone.text_offset,
+                affinity: ActionAffinity::Before,
+            },
+            kind: TimelineActionKind::Audio {
+                mode: AudioActionMode::Overlay,
+                duration_frames: audio.frame_count() as u64,
+                volume: 1.0,
+                effect_bus: EffectBus::Dry,
+            },
+        };
+        actions.push(action);
+        resources.push(SharedPreparedAudioResource::new(id, Arc::new(audio)));
+    }
+    for action in timeline_actions {
+        check_audio_preparation_cancelled(cancelled)?;
+        let id = TimelineActionId::new(action.id.clone())
+            .map_err(|error| omnivox_audio::AudioError::TimelineError(error.to_string()))?;
+        let kind = match &action.kind {
+            TimelineChunkActionKind::Audio {
+                resource,
+                mode,
+                volume,
+                effect_bus,
+            } => {
+                let mut audio = resource.materialize(state, cancelled)?;
+                if audio.is_empty() {
+                    return Err(omnivox_audio::AudioError::TimelineError(format!(
+                        "action {} materialized to empty audio",
+                        action.id
+                    )));
+                }
+                if *effect_bus == EffectBus::Speech {
+                    let mut processor = PostSynthesisProcessor::new();
+                    let processed =
+                        processor.process_window(&audio, post_synthesis_parameters(effects), true);
+                    let mut processed_audio = processed.audio;
+                    if let Some(tail) = processed.tail {
+                        processed_audio.append(&tail);
+                    }
+                    audio = Arc::new(processed_audio);
+                }
+                let duration_frames = audio.frame_count() as u64;
+                resources.push(SharedPreparedAudioResource::new(id.clone(), audio));
+                TimelineActionKind::Audio {
+                    mode: *mode,
+                    duration_frames,
+                    volume: *volume,
+                    effect_bus: *effect_bus,
+                }
+            }
+            TimelineChunkActionKind::SemanticEvent => TimelineActionKind::SemanticEvent,
+        };
+        actions.push(TimelineAction {
+            id,
+            position: PresentationPosition::TextOffset {
+                span_id: 0,
+                utf8_offset: action.text_offset,
+                affinity: match action.affinity {
+                    AnchorAffinity::Before => ActionAffinity::Before,
+                    AnchorAffinity::After => ActionAffinity::After,
+                },
+            },
+            kind,
+        });
+    }
+    check_audio_preparation_cancelled(cancelled)?;
+    Ok((actions, resources))
+}
+
+pub fn speech_trimmer(state: &TtsState, is_last: bool) -> SilenceTrimmer {
+    let trailing = if is_last {
+        rate_scaled_padding(state.speech_rate)
+    } else {
+        0.0
+    };
+
+    SilenceTrimmer::with_asymmetric_padding(0.01, 0.0, trailing)
+}
+
+pub fn build_speech_output_pipeline(state: &TtsState) -> AudioPipeline {
+    let mut pipeline = AudioPipeline::new();
+    pipeline.push(Box::new(VolumeAdjust::new(state.voice_volume)));
+    pipeline.push(Box::new(ChannelRouter::new(
+        state.speech_routing.channel_mode,
+    )));
+    pipeline
 }

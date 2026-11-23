@@ -59,6 +59,29 @@ unsafe extern "C" fn ov_ios_record(
 }
 
 #[no_mangle]
+unsafe extern "C" fn ov_ios_local_speech(
+    worker: &Worker,
+    bytes: *const u8,
+    length: usize,
+) -> *mut c_char {
+    if bytes.is_null() || length == 0 || length > super::RECORD_LIMIT {
+        return ptr::null_mut();
+    }
+    let Ok(words) = str::from_utf8(slice::from_raw_parts(bytes, length)) else {
+        return ptr::null_mut();
+    };
+    let state = &worker.state;
+    let item = worker.speech(
+        words.to_owned(),
+        &state.current_voice,
+        state.speech_rate,
+        state.pitch_multiplier,
+        state.voice_volume,
+    );
+    owned_string(serde_json::to_string(&item).ok())
+}
+
+#[no_mangle]
 unsafe extern "C" fn ov_ios_timing_sample(
     worker: &Worker,
     bytes: *const u8,
@@ -298,4 +321,88 @@ extern "C" fn ov_ios_frames(pcm: &AudioBuffer) -> usize {
 #[no_mangle]
 unsafe extern "C" fn ov_ios_pcm_free(pcm: *mut AudioBuffer) {
     drop(Box::from_raw(pcm));
+}
+
+use super::presentation::{AnchorFrame, Presentation};
+
+fn owned_string(s: Option<String>) -> *mut c_char {
+    s.and_then(|s| CString::new(s).ok())
+        .map_or(ptr::null_mut(), CString::into_raw)
+}
+
+#[no_mangle]
+extern "C" fn ov_ios_take_presentation(worker: &mut Worker) -> *mut Presentation {
+    worker
+        .timelines
+        .ready
+        .take()
+        .map_or(ptr::null_mut(), Box::into_raw)
+}
+#[no_mangle]
+extern "C" fn ov_ios_parts_remaining(worker: &mut Worker) -> i32 {
+    worker.timelines.expire();
+    worker
+        .timelines
+        .remaining()
+        .map_or(-1, |d| d.as_millis() as i32 + 1)
+}
+#[no_mangle]
+extern "C" fn ov_ios_take_notice(worker: &mut Worker) -> *mut c_char {
+    owned_string(worker.timelines.notices.pop_front())
+}
+#[no_mangle]
+unsafe extern "C" fn ov_ios_presentation_free(ptr: *mut Presentation) {
+    drop(Box::from_raw(ptr));
+}
+#[no_mangle]
+extern "C" fn ov_ios_prepare_presentation(
+    plan: &mut Presentation,
+    bundle: &AudioFileLoader,
+    personal: Option<&AudioFileLoader>,
+    token: &CancellationToken,
+) -> *mut c_char {
+    owned_string(plan.prepare(bundle, personal, token))
+}
+#[no_mangle]
+unsafe extern "C" fn ov_ios_render_presentation(
+    plan: &mut Presentation,
+    pcm: *const f32,
+    count: usize,
+    rate: u32,
+    channels: u16,
+    anchors: *const AnchorFrame,
+    anchor_count: usize,
+    token: &CancellationToken,
+) -> *mut AudioBuffer {
+    if pcm.is_null()
+        || count == 0
+        || count > 16 * 1024 * 1024
+        || anchor_count > omnivox_audio::MAX_TIMELINE_ACTIONS_PER_WINDOW
+        || (anchor_count > 0 && anchors.is_null())
+    {
+        return ptr::null_mut();
+    }
+    let anchors = if anchor_count == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(anchors, anchor_count)
+    };
+    plan.render(
+        slice::from_raw_parts(pcm, count),
+        rate,
+        channels,
+        anchors,
+        token,
+    )
+    .map_or(ptr::null_mut(), |v| Box::into_raw(Box::new(v)))
+}
+#[no_mangle]
+extern "C" fn ov_ios_playback_events(plan: &mut Presentation) -> *mut c_char {
+    owned_string(serde_json::to_string(&std::mem::take(&mut plan.events)).ok())
+}
+#[no_mangle]
+extern "C" fn ov_ios_presentation_tail(plan: &mut Presentation) -> *mut AudioBuffer {
+    plan.tail
+        .take()
+        .map_or(ptr::null_mut(), |v| Box::into_raw(Box::new(v)))
 }

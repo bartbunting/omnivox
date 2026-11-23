@@ -2,12 +2,16 @@
 
 use omnivox_audio::{
     buffer::SAMPLE_RATE, AudioBuffer, AudioControl, AudioFileLoader, AudioPipeline, ChannelRouter,
-    PlaybackTicket, PostSynthesisParameters, PostSynthesisProcessor, ProgressivePlaybackProducer,
-    ProgressiveSilenceTrimmer, SharedPreparedAudioResource, SilenceTrimReport, SilenceTrimmer,
-    StreamType, TimelineAudioRenderer, ToneGenerator, VolumeAdjust,
+    PlaybackTicket, ProgressivePlaybackProducer, ProgressiveSilenceTrimmer,
+    SharedPreparedAudioResource, SilenceTrimReport, StreamType, TimelineAudioRenderer,
+    VolumeAdjust,
 };
+#[cfg(test)]
+use omnivox_audio::{PostSynthesisParameters, ToneGenerator};
+#[cfg(test)]
+use omnivox_core::timeline::EffectBus;
 use omnivox_core::timeline::{
-    ActionAffinity, AudioActionMode, EffectBus, PresentationPosition, ResolvedTimelineAction,
+    ActionAffinity, AudioActionMode, PresentationPosition, ResolvedTimelineAction,
     ScheduledTimeline, TimelineAction, TimelineActionId, TimelineActionKind,
 };
 #[cfg(test)]
@@ -21,6 +25,8 @@ use omnivox_tts::contracts::{
     PostSynthesisDimension, PostSynthesisStyle,
 };
 use omnivox_tts::engine_registry::EngineRegistry;
+#[cfg(test)]
+use omnivox_tts::timeline_playback::TimelineChunkActionKind;
 use omnivox_tts::timeline_protocol::{PresentationEffectDirective, PresentationTimelineEnvelope};
 use omnivox_tts::{
     AnchorAffinity, AnchorResolution, RequestedAnchor, ResolvedAnchor, SynthesisCancellationToken,
@@ -30,7 +36,9 @@ use omnivox_tts::{
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+#[cfg(test)]
+use std::sync::Arc;
+use std::sync::Mutex;
 use std::time::Instant;
 use tracing::{debug, info, warn};
 
@@ -47,10 +55,11 @@ use omnivox_tts::timeline_playback::{
 };
 pub(crate) use omnivox_tts::timeline_playback::{build_sound_pipeline, build_tone_pipeline};
 use omnivox_tts::timeline_playback::{
-    check_audio_preparation_cancelled, check_timeline_preparation_cancelled,
-    prepare_shaped_tone_audio, prepare_timeline_resources, prepare_timeline_span,
-    prepare_timeline_span_data, prepare_timeline_spans, PreparedTimelineSpan,
-    PreparedTimelineStyle, TimelineAudioResource, TimelineChunkAction, TimelineChunkActionKind,
+    build_speech_output_pipeline, check_audio_preparation_cancelled,
+    check_timeline_preparation_cancelled, post_synthesis_parameters, prepare_shaped_tone_audio,
+    prepare_speech_timeline_actions, prepare_timeline_resources, prepare_timeline_span,
+    prepare_timeline_span_data, prepare_timeline_spans, prepare_tone_audio, speech_trimmer,
+    PreparedTimelineSpan, PreparedTimelineStyle, TimelineAudioResource, TimelineChunkAction,
     TimelinePreparationError,
 };
 #[cfg(test)]
@@ -113,25 +122,6 @@ pub fn canonicalize_synthesis_result(result: SynthesisResult) -> CanonicalSynthe
 // Pipeline builders
 // ---------------------------------------------------------------------------
 
-fn speech_trimmer(state: &TtsState, is_last: bool) -> SilenceTrimmer {
-    let trailing = if is_last {
-        rate_scaled_padding(state.speech_rate)
-    } else {
-        0.0
-    };
-
-    SilenceTrimmer::with_asymmetric_padding(0.01, 0.0, trailing)
-}
-
-fn build_speech_output_pipeline(state: &TtsState) -> AudioPipeline {
-    let mut pipeline = AudioPipeline::new();
-    pipeline.push(Box::new(VolumeAdjust::new(state.voice_volume)));
-    pipeline.push(Box::new(ChannelRouter::new(
-        state.speech_routing.channel_mode,
-    )));
-    pipeline
-}
-
 pub fn build_speech_pipeline(state: &TtsState, is_last: bool) -> AudioPipeline {
     let mut pipeline = AudioPipeline::new();
     pipeline.push(Box::new(speech_trimmer(state, is_last)));
@@ -140,19 +130,6 @@ pub fn build_speech_pipeline(state: &TtsState, is_last: bool) -> AudioPipeline {
         state.speech_routing.channel_mode,
     )));
     pipeline
-}
-
-fn prepare_tone_audio(
-    frequency_hz: f32,
-    duration_ms: u32,
-    state: &TtsState,
-    cancelled: &dyn Fn() -> bool,
-) -> Result<AudioBuffer, omnivox_audio::AudioError> {
-    let mut audio =
-        ToneGenerator::generate_interruptible(frequency_hz, duration_ms, 1.0, cancelled)?;
-    build_tone_pipeline(state).process(&mut audio)?;
-    check_audio_preparation_cancelled(cancelled)?;
-    Ok(audio)
 }
 
 #[derive(Debug)]
@@ -788,28 +765,6 @@ fn queue_synthesis_result_inner(
     accepted || (attempt.is_some() && result.audio.is_empty() && !ctx.failed() && !ctx.is_stale())
 }
 
-fn post_synthesis_parameters(style: &PostSynthesisStyle) -> PostSynthesisParameters {
-    let style = style.clone().clamped();
-    let logarithmic =
-        |minimum: f32, maximum: f32, value: f32| minimum * (maximum / minimum).powf(value);
-    PostSynthesisParameters {
-        gain: style
-            .gain
-            .map(|value| 10.0_f32.powf(((value - 0.5) * 24.0) / 20.0))
-            .unwrap_or(1.0),
-        low_pass_hz: style
-            .low_pass
-            .map(|value| logarithmic(200.0, 20_000.0, value)),
-        high_pass_hz: style
-            .high_pass
-            .map(|value| logarithmic(20.0, 3_000.0, value)),
-        pan: style.pan.map(|value| value * 2.0 - 1.0).unwrap_or(0.0),
-        chorus: style.chorus.unwrap_or(0.0),
-        reverb: style.reverb.unwrap_or(0.0),
-        echo: style.echo.unwrap_or(0.0),
-    }
-}
-
 fn discard_effects(ctx: &SynthCtx) {
     if let Some(processor) = ctx.effect_processor {
         processor.lock().unwrap().discard();
@@ -971,93 +926,6 @@ fn prepare_speech_timeline(
     let timeline = ScheduledTimeline::build(result.audio.frame_count() as u64, actions)
         .map_err(|error| omnivox_audio::AudioError::TimelineError(error.to_string()))?;
     Ok((timeline, resources))
-}
-
-fn prepare_speech_timeline_actions(
-    tones: &[CapitalizationTone],
-    timeline_actions: &[TimelineChunkAction],
-    effects: &PostSynthesisStyle,
-    state: &TtsState,
-    cancelled: &dyn Fn() -> bool,
-) -> Result<(Vec<TimelineAction>, Vec<SharedPreparedAudioResource>), omnivox_audio::AudioError> {
-    check_audio_preparation_cancelled(cancelled)?;
-    let mut actions = Vec::with_capacity(tones.len() + timeline_actions.len());
-    let mut resources = Vec::with_capacity(tones.len() + timeline_actions.len());
-    for tone in tones {
-        let id = TimelineActionId::new(tone.id.clone())
-            .map_err(|error| omnivox_audio::AudioError::TimelineError(error.to_string()))?;
-        let audio = prepare_tone_audio(tone.frequency_hz, tone.duration_ms, state, cancelled)?;
-        let action = TimelineAction {
-            id: id.clone(),
-            position: PresentationPosition::TextOffset {
-                span_id: 0,
-                utf8_offset: tone.text_offset,
-                affinity: ActionAffinity::Before,
-            },
-            kind: TimelineActionKind::Audio {
-                mode: AudioActionMode::Overlay,
-                duration_frames: audio.frame_count() as u64,
-                volume: 1.0,
-                effect_bus: EffectBus::Dry,
-            },
-        };
-        actions.push(action);
-        resources.push(SharedPreparedAudioResource::new(id, Arc::new(audio)));
-    }
-    for action in timeline_actions {
-        check_audio_preparation_cancelled(cancelled)?;
-        let id = TimelineActionId::new(action.id.clone())
-            .map_err(|error| omnivox_audio::AudioError::TimelineError(error.to_string()))?;
-        let kind = match &action.kind {
-            TimelineChunkActionKind::Audio {
-                resource,
-                mode,
-                volume,
-                effect_bus,
-            } => {
-                let mut audio = resource.materialize(state, cancelled)?;
-                if audio.is_empty() {
-                    return Err(omnivox_audio::AudioError::TimelineError(format!(
-                        "action {} materialized to empty audio",
-                        action.id
-                    )));
-                }
-                if *effect_bus == EffectBus::Speech {
-                    let mut processor = PostSynthesisProcessor::new();
-                    let processed =
-                        processor.process_window(&audio, post_synthesis_parameters(effects), true);
-                    let mut processed_audio = processed.audio;
-                    if let Some(tail) = processed.tail {
-                        processed_audio.append(&tail);
-                    }
-                    audio = Arc::new(processed_audio);
-                }
-                let duration_frames = audio.frame_count() as u64;
-                resources.push(SharedPreparedAudioResource::new(id.clone(), audio));
-                TimelineActionKind::Audio {
-                    mode: *mode,
-                    duration_frames,
-                    volume: *volume,
-                    effect_bus: *effect_bus,
-                }
-            }
-            TimelineChunkActionKind::SemanticEvent => TimelineActionKind::SemanticEvent,
-        };
-        actions.push(TimelineAction {
-            id,
-            position: PresentationPosition::TextOffset {
-                span_id: 0,
-                utf8_offset: action.text_offset,
-                affinity: match action.affinity {
-                    AnchorAffinity::Before => ActionAffinity::Before,
-                    AnchorAffinity::After => ActionAffinity::After,
-                },
-            },
-            kind,
-        });
-    }
-    check_audio_preparation_cancelled(cancelled)?;
-    Ok((actions, resources))
 }
 
 fn render_primary_window(

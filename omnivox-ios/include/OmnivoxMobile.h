@@ -14,9 +14,23 @@ bool ov_ios_set_voices(OvWorker *, const char *rows_json, const char *preferred)
 char *ov_ios_record(OvWorker *, const uint8_t *bytes, size_t length);
 /* Local audition of a Base64 Omnivox envelope using the worker's current voice
    settings. The returned JSON array belongs to the caller. */
+char *ov_ios_local_speech(const OvWorker *, const uint8_t *bytes, size_t length);
 char *ov_ios_timing_sample(const OvWorker *, const uint8_t *bytes, size_t length);
 typedef struct { uint32_t offset; uint32_t frame; } OvWordBoundary;
 bool ov_ios_word_frame(uint32_t offset, bool after, const OvWordBoundary *, size_t count, uint32_t *frame);
+/* Transfer one admitted presentation to its playback job. Prepare and render on
+   a serial queue. All returned strings and PCM have caller ownership. */
+typedef struct OvPresentation OvPresentation;
+typedef struct { uint32_t frame; uint8_t precision; } OvAnchorFrame;
+OvPresentation *ov_ios_take_presentation(OvWorker *);
+char *ov_ios_take_notice(OvWorker *);
+int32_t ov_ios_parts_remaining(OvWorker *);
+void ov_ios_presentation_free(OvPresentation *);
+char *ov_ios_prepare_presentation(OvPresentation *, const OvLoader *bundle, const OvLoader *personal, const OvToken *);
+OvPcm *ov_ios_render_presentation(OvPresentation *, const float *, size_t sample_count, uint32_t rate,
+    uint16_t channels, const OvAnchorFrame *, size_t anchor_count, const OvToken *);
+char *ov_ios_playback_events(OvPresentation *);
+OvPcm *ov_ios_presentation_tail(OvPresentation *);
 void ov_ios_string_free(char *);
 OvLoader *ov_ios_loader_new(const char *resource_root);
 void ov_ios_loader_free(OvLoader *);
