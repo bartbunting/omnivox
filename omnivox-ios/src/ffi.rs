@@ -263,6 +263,37 @@ unsafe extern "C" fn ov_ios_token_free(token: *mut CancellationToken) {
     drop(Box::from_raw(token));
 }
 
+unsafe fn tone_recipe(json: *const c_char) -> Option<super::mix::ToneRecipe> {
+    if json.is_null() {
+        return None;
+    }
+    let bytes = CStr::from_ptr(json).to_bytes();
+    if bytes.len() > 2048 {
+        return None;
+    }
+    serde_json::from_slice(bytes).ok()
+}
+
+#[no_mangle]
+unsafe extern "C" fn ov_ios_shaped_tone(
+    json: *const c_char,
+    token: &CancellationToken,
+) -> *mut AudioBuffer {
+    tone_recipe(json)
+        .and_then(|recipe| recipe.render(token))
+        .map_or(ptr::null_mut(), |pcm| Box::into_raw(Box::new(pcm)))
+}
+
+#[no_mangle]
+unsafe extern "C" fn ov_ios_mix_shaped_tone(
+    clock: &mut MixClock,
+    insert: bool,
+    json: *const c_char,
+    token: &CancellationToken,
+) -> bool {
+    tone_recipe(json).is_some_and(|recipe| clock.shaped_tone(insert, &recipe, token).is_some())
+}
+
 #[no_mangle]
 extern "C" fn ov_ios_tone(
     hz: f32,

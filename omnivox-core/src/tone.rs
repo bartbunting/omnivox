@@ -92,7 +92,8 @@ fn present_envelope<'de, D: serde::Deserializer<'de>>(
 }
 
 /// One frozen sound definition, independent of clock placement and routing.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ToneParameters {
     pub frequency_hz: f32,
     pub duration_ms: u32,

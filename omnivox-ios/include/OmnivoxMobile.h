@@ -38,6 +38,7 @@ OvToken *ov_ios_token_new(void);
 void ov_ios_cancel(const OvToken *);
 void ov_ios_token_free(OvToken *);
 OvPcm *ov_ios_tone(float hz, uint32_t ms, float gain, const OvToken *);
+OvPcm *ov_ios_shaped_tone(const char *recipe_json, const OvToken *);
 OvPcm *ov_ios_sound(const OvLoader *, const char *resource_id, float gain, const OvToken *);
 const float *ov_ios_samples(const OvPcm *);
 size_t ov_ios_frames(const OvPcm *);
@@ -48,6 +49,7 @@ void ov_ios_pcm_free(OvPcm *);
 OvMix *ov_ios_mix_new(void);
 void ov_ios_mix_free(OvMix *);
 bool ov_ios_mix_tone(OvMix *, bool insert, float hz, uint32_t ms, float gain, const OvToken *);
+bool ov_ios_mix_shaped_tone(OvMix *, bool insert, const char *recipe_json, const OvToken *);
 OvPcm *ov_ios_mix_speech(OvMix *, const float *, size_t sample_count, uint32_t rate,
                          uint16_t channels, bool end_voice, const OvToken *);
 OvPcm *ov_ios_mix_finish(OvMix *, bool play_pending, OvPcm **tail, const OvToken *);

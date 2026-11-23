@@ -9,6 +9,32 @@ use omnivox_core::timeline::{
     ScheduledTimeline, TimelineAction, TimelineActionId, TimelineActionKind,
 };
 
+/// A rich standalone tone freezes its own gain and the dispatch lane's output settings.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ToneRecipe {
+    pub tone: omnivox_core::tone::ToneParameters,
+    pub gain: f32,
+    pub channels: omnivox_core::ChannelMode,
+}
+
+impl ToneRecipe {
+    pub fn render(&self, token: &CancellationToken) -> Option<AudioBuffer> {
+        if !(0.0..=1.0).contains(&self.gain) {
+            return None;
+        }
+        let state = omnivox_core::TtsState {
+            tone_volume: self.gain,
+            tone_routing: omnivox_core::state::AudioRouting::new(0, self.channels),
+            ..Default::default()
+        };
+        omnivox_tts::timeline_playback::prepare_shaped_tone_audio(&self.tone, &state, &|| {
+            token.is_cancelled()
+        })
+        .ok()
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct MixClock {
     renderer: TimelineAudioRenderer,
@@ -101,16 +127,41 @@ impl MixClock {
         gain: f32,
         token: &CancellationToken,
     ) -> Option<()> {
+        if !(hz > 0.0 && hz <= 24000.0 && (0.0..=1.0).contains(&gain)) {
+            return None;
+        }
+        self.queue_tone(insert, ms, token, || {
+            ToneGenerator::generate_interruptible(hz, ms, gain, &|| token.is_cancelled()).ok()
+        })
+    }
+
+    pub(crate) fn shaped_tone(
+        &mut self,
+        insert: bool,
+        recipe: &ToneRecipe,
+        token: &CancellationToken,
+    ) -> Option<()> {
+        self.queue_tone(insert, recipe.tone.duration_ms, token, || {
+            recipe.render(token)
+        })
+    }
+
+    fn queue_tone(
+        &mut self,
+        insert: bool,
+        ms: u32,
+        token: &CancellationToken,
+        render: impl FnOnce() -> Option<AudioBuffer>,
+    ) -> Option<()> {
         let frames = (u64::from(ms) * 44100).div_ceil(1000);
-        if !(hz > 0.0 && hz <= 24000.0 && (1..=60000).contains(&ms) && (0.0..=1.0).contains(&gain))
+        if !(1..=60000).contains(&ms)
             || self.actions.len() >= MAX_TIMELINE_ACTIONS_PER_WINDOW
             || self.pending_frames as u64 + frames > 64 * 1024 * 1024 / 8
             || token.is_cancelled()
         {
             return None;
         }
-        let pcm =
-            ToneGenerator::generate_interruptible(hz, ms, gain, &|| token.is_cancelled()).ok()?;
+        let pcm = render()?;
         let id = TimelineActionId::new(self.actions.len().to_string()).ok()?;
         self.actions.push(ResolvedTimelineAction {
             source_frame: 0,

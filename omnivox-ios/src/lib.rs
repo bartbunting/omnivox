@@ -42,6 +42,8 @@ enum Item {
         ms: u32,
         gain: f32,
         placement: Placement,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recipe: Option<String>,
     },
     Silence {
         ms: u32,
@@ -293,13 +295,27 @@ impl Worker {
                     ms: duration,
                     gain: state.tone_volume.clamp(0.0, 1.0),
                     placement: placement.into(),
+                    recipe: None,
                 },
                 QueueItem::Silence { duration } => Item::Silence { ms: duration },
                 QueueItem::AudioIcon { path } => Item::Sound {
                     path: path.to_string_lossy().into_owned(),
                     gain: state.sound_volume.clamp(0.0, 1.0),
                 },
-                QueueItem::ShapedTone { .. } => unreachable!("not admitted on this worker"),
+                QueueItem::ShapedTone { tone, placement } => {
+                    let recipe = mix::ToneRecipe {
+                        tone,
+                        gain: state.tone_volume,
+                        channels: state.tone_routing.channel_mode,
+                    };
+                    Item::Tone {
+                        hz: tone.frequency_hz,
+                        ms: tone.duration_ms,
+                        gain: state.tone_volume,
+                        placement: placement.into(),
+                        recipe: Some(serde_json::to_string(&recipe).ok()?),
+                    }
+                }
             };
             actions.push(action);
         }
@@ -361,12 +377,8 @@ impl Worker {
                 return self.timeline_record(&arg, kind);
             }
             EmacsvoxTone => {
-                let tone = omnivox_core::parse_presentation_tone_arguments(&arg).ok()?;
-                self.pending.push(QueueItem::Tone {
-                    frequency: tone.frequency_hz,
-                    duration: tone.duration_ms,
-                    placement: tone.placement,
-                });
+                self.pending
+                    .push(omnivox_core::tone_command::parse_presentation_tone_item(&arg).ok()?);
             }
             Silence => {
                 self.pending.push(QueueItem::Silence {
