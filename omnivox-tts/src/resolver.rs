@@ -8,6 +8,54 @@ use crate::engine_configuration::EngineSelectionPermissions;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+/// Maximum physical synthesis attempts for one admitted chunk.
+pub const MAX_RUNTIME_SYNTHESIS_ATTEMPTS: usize = 4;
+
+/// Update the batch-local inventory after an upstream synthesis failure.
+/// Output failures, cancellation and committed PCM are handled by the caller.
+pub fn exclude_failed_route(
+    inventory: &mut [EngineDescriptor],
+    realized: &PhysicalVoiceId,
+    error: &crate::TtsError,
+) -> bool {
+    let Some(engine) = inventory
+        .iter_mut()
+        .find(|engine| engine.id == realized.engine_id)
+    else {
+        return false;
+    };
+
+    match error {
+        crate::TtsError::VoiceNotFound(reason) => {
+            if !engine.voices.iter().any(|voice| voice.id == *realized) {
+                if let Some(voice) = engine.voice(&realized.voice_id) {
+                    engine.voices.push(voice);
+                }
+            }
+            let Some(voice) = engine.voices.iter_mut().find(|voice| voice.id == *realized) else {
+                return false;
+            };
+            voice.availability = Availability::Unavailable {
+                reason: reason.clone(),
+            };
+            true
+        }
+        crate::TtsError::NotAvailable => {
+            engine.availability = Availability::Unavailable {
+                reason: "runtime synthesis reported engine unavailable".to_owned(),
+            };
+            true
+        }
+        crate::TtsError::SynthesisFailed(reason) => {
+            engine.health = EngineHealth::Failed {
+                reason: reason.clone(),
+            };
+            true
+        }
+        crate::TtsError::InvalidParameter(_) => false,
+    }
+}
+
 /// Stage at which a selector was considered.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "stage", rename_all = "snake_case")]

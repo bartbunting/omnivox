@@ -12,7 +12,10 @@ use omnivox_tts::contracts::{
 use omnivox_tts::engine_configuration::EngineSelectionPermissions;
 use omnivox_tts::engine_registry::EngineRegistry;
 use omnivox_tts::logical_voices::LogicalVoiceRegistry;
-use omnivox_tts::resolver::{resolve_voice_with_permissions, VoiceResolution};
+use omnivox_tts::resolver::{
+    exclude_failed_route, resolve_voice_with_permissions, VoiceResolution,
+    MAX_RUNTIME_SYNTHESIS_ATTEMPTS,
+};
 use omnivox_tts::routing_policy::RoutingPolicyRegistry;
 use omnivox_tts::voice_choices::{LayeredVoiceDefinition, RegisteredVoiceDefinition};
 use omnivox_tts::{
@@ -31,7 +34,6 @@ mod native;
 use omnivox_tts::engine_voice_choices::EngineLayeredVoiceDefinition;
 
 /// Maximum synthesis attempts for one routed chunk, including the first try.
-pub const MAX_RUNTIME_SYNTHESIS_ATTEMPTS: usize = 4;
 const IMPLICIT_LEGACY_VOICE_ID: &str = "__omnivox_internal_legacy__";
 
 /// Immutable registration state plus a batch-local mutable inventory.
@@ -336,7 +338,7 @@ impl LogicalVoiceRoutingSnapshot {
         error: &TtsError,
         engine_registry: &EngineRegistry,
     ) -> RuntimeReroute {
-        if !record_runtime_failure(&mut self.inventory, &route.realized, error) {
+        if !exclude_failed_route(&mut self.inventory, &route.realized, error) {
             return RuntimeReroute::NotRetryable;
         }
         match self.resolve_current(&route.logical_voice_id, engine_registry) {
@@ -1665,49 +1667,6 @@ fn route_from_resolution(
         acss,
         effects,
     })
-}
-
-fn record_runtime_failure(
-    inventory: &mut [EngineDescriptor],
-    realized: &PhysicalVoiceId,
-    error: &TtsError,
-) -> bool {
-    let Some(engine) = inventory
-        .iter_mut()
-        .find(|engine| engine.id == realized.engine_id)
-    else {
-        return false;
-    };
-
-    match error {
-        TtsError::VoiceNotFound(reason) => {
-            if !engine.voices.iter().any(|voice| voice.id == *realized) {
-                if let Some(voice) = engine.voice(&realized.voice_id) {
-                    engine.voices.push(voice);
-                }
-            }
-            let Some(voice) = engine.voices.iter_mut().find(|voice| voice.id == *realized) else {
-                return false;
-            };
-            voice.availability = Availability::Unavailable {
-                reason: reason.clone(),
-            };
-            true
-        }
-        TtsError::NotAvailable => {
-            engine.availability = Availability::Unavailable {
-                reason: "runtime synthesis reported engine unavailable".to_owned(),
-            };
-            true
-        }
-        TtsError::SynthesisFailed(reason) => {
-            engine.health = EngineHealth::Failed {
-                reason: reason.clone(),
-            };
-            true
-        }
-        TtsError::InvalidParameter(_) => false,
-    }
 }
 
 #[cfg(test)]
