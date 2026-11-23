@@ -120,7 +120,11 @@ elisp/                 standalone upstream-Emacspeak compatibility adapter
 
 The main server is `omnivox-cli`. Omnivox-specific data contracts live in
 `omnivox-tts`; the audio crate defines the single canonical `AudioBuffer`. The
-core crate remains independent of any one engine. The Windows and Linux legacy
+core crate remains independent of any one engine. Both the desktop server and
+the iOS timing audition use its text preparation, plus the transaction,
+speech-window and playback preparation modules in `omnivox-tts`. These
+modules validate generations, map UTF-8 positions through text transforms,
+and prepare bounded cue resources before synthesis. The Windows and Linux legacy
 engine helpers are separate executables with GPL-2.0-or-later source licenses.
 
 ## End-to-end flow

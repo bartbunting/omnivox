@@ -4,11 +4,8 @@
 mod control;
 mod ffi;
 mod mix;
-// The prototype builds from the paired source tree. Use the desktop text,
-// inline-code and Tcl path handling without a second implementation.
-#[allow(dead_code)]
-#[path = "../../omnivox-cli/src/text.rs"]
-mod text;
+mod timeline;
+use omnivox_core::text;
 
 use omnivox_core::command::{parse_finite_float, parse_silence_duration};
 use omnivox_core::queue::PendingBatch;
@@ -33,6 +30,8 @@ enum Item {
         rate: f32,
         pitch: f32,
         gain: f32,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        marks: Vec<timeline::PositionedTone>,
     },
     Tone {
         hz: f32,
@@ -139,7 +138,31 @@ impl Worker {
             rate: rate.clamp(0.0, 2.0),
             pitch: pitch.clamp(0.5, 2.0),
             gain: gain.clamp(0.0, 1.0),
+            marks: Vec::new(),
         }
+    }
+
+    fn logical_settings(&self, id: Option<&str>) -> (String, f32, f32, f32) {
+        let mut voice = self.state.current_voice.clone();
+        let (mut rate, mut pitch, mut gain) = (
+            self.state.speech_rate,
+            self.state.pitch_multiplier,
+            self.state.voice_volume,
+        );
+        if let Some(id) = id {
+            if let Some(LogicalVoiceBinding::Resolved { resolution }) = self
+                .logical
+                .bindings()
+                .iter()
+                .find(|b| b.logical_voice_id() == id)
+            {
+                voice.clone_from(&resolution.realized.voice_id);
+                if let Some(def) = self.logical.definitions().iter().find(|d| d.id == id) {
+                    apply_style(&def.acss, &mut rate, &mut pitch, &mut gain);
+                }
+            }
+        }
+        (voice, rate, pitch, gain)
     }
 
     fn batch(&mut self, id: Option<u64>) -> Option<Output> {
@@ -151,12 +174,7 @@ impl Worker {
             return receipts.map(|r| Output::Reply { line: r.completed });
         }
         let state = &self.state;
-        let mut voice = state.current_voice.clone();
-        let (mut rate, mut pitch, mut gain) = (
-            state.speech_rate,
-            state.pitch_multiplier,
-            state.voice_volume,
-        );
+        let (mut voice, mut rate, mut pitch, mut gain) = self.logical_settings(None);
         let mut actions = Vec::with_capacity(items.len());
         for item in items {
             let action = match item {
@@ -169,25 +187,7 @@ impl Worker {
                 ),
                 QueueItem::Code(codes) => {
                     if let Some(id) = text::extract_logical_voice(&codes) {
-                        voice = state.current_voice.clone();
-                        (rate, pitch, gain) = (
-                            state.speech_rate,
-                            state.pitch_multiplier,
-                            state.voice_volume,
-                        );
-                        if let Some(LogicalVoiceBinding::Resolved { resolution }) = self
-                            .logical
-                            .bindings()
-                            .iter()
-                            .find(|b| b.logical_voice_id() == id)
-                        {
-                            voice.clone_from(&resolution.realized.voice_id);
-                            if let Some(def) =
-                                self.logical.definitions().iter().find(|d| d.id == id)
-                            {
-                                apply_style(&def.acss, &mut rate, &mut pitch, &mut gain);
-                            }
-                        }
+                        (voice, rate, pitch, gain) = self.logical_settings(Some(&id));
                     }
                     if let Some(id) = text::extract_voice(&codes) {
                         voice = id;

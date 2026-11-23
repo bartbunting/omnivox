@@ -1,16 +1,16 @@
 //! Atomic validation and generation tracking for framed presentations.
 
-use omnivox_core::command::{parse_finite_float, parse_silence_duration};
-use omnivox_core::state::{CapitalizationPresentation, ChannelMode, PunctuationLevel};
-use omnivox_core::{parse_command, parse_tone_arguments, Command, CommandId};
-use omnivox_tts::presentation::decode_presentation_frame;
-use omnivox_tts::timeline_protocol::{
+use crate::presentation::decode_presentation_frame;
+use crate::timeline_protocol::{
     decode_any_timeline_part, PresentationTimelineIdentity, PresentationTimelinePart,
     MAX_TIMELINE_AGGREGATE_ENCODED_BYTES,
 };
+use omnivox_core::command::{parse_finite_float, parse_silence_duration};
+use omnivox_core::state::{CapitalizationPresentation, ChannelMode, PunctuationLevel};
+use omnivox_core::{parse_command, parse_tone_arguments, Command, CommandId};
 
-use crate::text::parse_resource_path;
-use omnivox_tts::timeline_v4::{decode_timeline_document, TimelineDocument};
+use crate::timeline_v4::{decode_timeline_document, TimelineDocument};
+use omnivox_core::text::parse_resource_path;
 
 const MAX_PRESENTATION_COMMANDS: usize = 4096;
 
@@ -374,16 +374,16 @@ fn valid_float(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use omnivox_core::command::{
-        MAX_PRESENTATION_TONE_DURATION_MS, MAX_PRESENTATION_TONE_FREQUENCY_HZ,
-    };
-    use omnivox_tts::contracts::NormalizedAcss;
-    use omnivox_tts::presentation::encode_presentation_script;
-    use omnivox_tts::timeline_protocol::{
+    use crate::contracts::NormalizedAcss;
+    use crate::presentation::encode_presentation_script;
+    use crate::timeline_protocol::{
         encode_multipart_presentation_timeline, encode_presentation_timeline,
         PresentationDeliveryPolicy, PresentationEffectDirective, PresentationSpeechSpan,
         PresentationTimelineEnvelope, MAX_TIMELINE_ENCODED_BYTES, MAX_TIMELINE_TONE_DURATION_MS,
         MAX_TIMELINE_TONE_FREQUENCY_HZ, PRESENTATION_TIMELINE_PROTOCOL_VERSION,
+    };
+    use omnivox_core::command::{
+        MAX_PRESENTATION_TONE_DURATION_MS, MAX_PRESENTATION_TONE_FREQUENCY_HZ,
     };
 
     use super::*;
@@ -537,7 +537,7 @@ mod tests {
     fn oversized_silence_rejects_the_frame_without_consuming_its_generation() {
         assert_eq!(
             omnivox_core::command::MAX_SILENCE_DURATION_MS,
-            omnivox_tts::timeline_protocol::MAX_TIMELINE_SILENCE_DURATION_MS
+            crate::timeline_protocol::MAX_TIMELINE_SILENCE_DURATION_MS
         );
         let generations = PresentationGenerations::default();
         for duration in [15_001, 3_600_000, u32::MAX] {

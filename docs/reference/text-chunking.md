@@ -15,7 +15,7 @@ are recognized. Whitespace between chunks is not synthesized. Short input is
 retained as one chunk without copying its spelling or internal whitespace.
 
 The implementation is `chunk_prepared_speech()` in
-`omnivox-cli/src/text.rs`. Queue, immediate, preview, and structured-timeline
+`omnivox-core/src/text.rs`. Queue, immediate, preview, and structured-timeline
 paths use it through `omnivox-cli/src/pipeline.rs`.
 
 ## Why it exists

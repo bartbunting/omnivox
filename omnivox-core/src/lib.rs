@@ -9,6 +9,7 @@ pub mod punctuation;
 pub mod queue;
 pub mod settings;
 pub mod state;
+pub mod text;
 pub mod timeline;
 pub mod tone;
 pub mod tone_command;

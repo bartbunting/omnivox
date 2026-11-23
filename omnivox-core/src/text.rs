@@ -1,11 +1,11 @@
 //! Text processing: punctuation expansion, CamelCase splitting, chunking, rate mapping.
 
-use omnivox_core::punctuation::PunctuationTable;
+use crate::punctuation::PunctuationTable;
 #[cfg(test)]
-use omnivox_core::punctuation::PunctuationTables;
+use crate::punctuation::PunctuationTables;
 #[cfg(test)]
-use omnivox_core::state::PunctuationLevel;
-use omnivox_core::TtsState;
+use crate::state::PunctuationLevel;
+use crate::TtsState;
 use once_cell::sync::Lazy;
 use std::path::PathBuf;
 
@@ -406,8 +406,7 @@ pub fn extract_voice(codes: &str) -> Option<String> {
 }
 
 pub fn extract_pitch(codes: &str) -> Option<f32> {
-    extract_regex_group(&PITCH_RE, codes)
-        .and_then(|s| omnivox_core::command::parse_finite_float(&s).ok())
+    extract_regex_group(&PITCH_RE, codes).and_then(|s| crate::command::parse_finite_float(&s).ok())
 }
 
 pub fn extract_logical_voice(codes: &str) -> Option<String> {
@@ -567,7 +566,7 @@ mod tests {
 
     #[test]
     fn named_profile_preserves_source_offsets_and_reset_builtins() {
-        use omnivox_core::punctuation::PunctuationProfile;
+        use crate::punctuation::PunctuationProfile;
         use std::sync::Arc;
         let mut state = TtsState::default();
         let mut table = state.punctuation_tables.some.clone();

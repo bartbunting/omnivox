@@ -1,35 +1,31 @@
 //! Audio synthesis pipeline: buffer conversion, pipeline construction, chunk synthesis.
 
 use omnivox_audio::{
-    buffer::{CHANNELS, SAMPLE_RATE},
-    AudioBuffer, AudioControl, AudioFileLoader, AudioPipeline, ChannelRouter, PlaybackTicket,
-    PostSynthesisParameters, PostSynthesisProcessor, ProgressivePlaybackProducer,
+    buffer::SAMPLE_RATE, AudioBuffer, AudioControl, AudioFileLoader, AudioPipeline, ChannelRouter,
+    PlaybackTicket, PostSynthesisParameters, PostSynthesisProcessor, ProgressivePlaybackProducer,
     ProgressiveSilenceTrimmer, SharedPreparedAudioResource, SilenceTrimReport, SilenceTrimmer,
-    StreamType, TimelineAudioRenderer, ToneGenerator, VolumeAdjust, MAX_AUDIO_CACHE_SAMPLES,
-    MAX_EFFECT_TAIL_FRAMES, MAX_TIMELINE_ACTIONS_PER_WINDOW,
+    StreamType, TimelineAudioRenderer, ToneGenerator, VolumeAdjust,
 };
 use omnivox_core::timeline::{
     ActionAffinity, AudioActionMode, EffectBus, PresentationPosition, ResolvedTimelineAction,
     ScheduledTimeline, TimelineAction, TimelineActionId, TimelineActionKind,
 };
-use omnivox_core::tone::{ToneParameters, ToneShape};
-use omnivox_core::{ChannelMode, QueueItem, TonePlacement, TtsState};
+#[cfg(test)]
+use omnivox_core::tone::ToneParameters;
+use omnivox_core::tone::ToneShape;
+#[cfg(test)]
+use omnivox_core::ChannelMode;
+use omnivox_core::{QueueItem, TonePlacement, TtsState};
 use omnivox_tts::contracts::{
-    apply_rate_offset, AcssDimension, AnchorSupport, AudioOutputMode, NormalizedAcss,
-    PhysicalVoiceId, PostSynthesisDimension, PostSynthesisStyle,
+    AcssDimension, AnchorSupport, AudioOutputMode, NormalizedAcss, PhysicalVoiceId,
+    PostSynthesisDimension, PostSynthesisStyle,
 };
 use omnivox_tts::engine_registry::EngineRegistry;
-use omnivox_tts::timeline_protocol::{
-    PresentationAction, PresentationAffinity, PresentationAudioMode, PresentationEffectBus,
-    PresentationEffectDirective, PresentationSpeechSpan, PresentationTimelineAction,
-    PresentationTimelineEnvelope, PresentationTimelinePosition,
-    MAX_TIMELINE_ACTIONS_PER_SPEECH_WINDOW,
-};
+use omnivox_tts::timeline_protocol::{PresentationEffectDirective, PresentationTimelineEnvelope};
 use omnivox_tts::{
     AnchorAffinity, AnchorResolution, RequestedAnchor, ResolvedAnchor, SynthesisCancellationToken,
     SynthesisMarker, SynthesisRequest, SynthesisResult, SynthesisStreamCompletion,
     SynthesisStreamSink, SynthesisStreamStart, TtsEngine, TtsError, TtsSettings,
-    MAX_SYNTHESIS_ANCHORS,
 };
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
@@ -37,6 +33,34 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tracing::{debug, info, warn};
+
+#[cfg(test)]
+use omnivox_core::text::prepare_speech_text_with_offsets;
+pub(crate) use omnivox_tts::timeline_plan::validate_presentation_timeline_action_windows;
+use omnivox_tts::timeline_plan::{
+    index_timeline_actions, prepare_timeline_text_layout, validate_timeline_span_layout,
+};
+#[cfg(test)]
+use omnivox_tts::timeline_playback::{
+    apply_action_pan, canonical_samples_for_duration_ms,
+    prepare_timeline_resources_with_sample_limit, MAX_PRESENTATION_DECODED_PCM_SAMPLES,
+};
+pub(crate) use omnivox_tts::timeline_playback::{build_sound_pipeline, build_tone_pipeline};
+use omnivox_tts::timeline_playback::{
+    check_audio_preparation_cancelled, check_timeline_preparation_cancelled,
+    prepare_shaped_tone_audio, prepare_timeline_resources, prepare_timeline_span,
+    prepare_timeline_span_data, prepare_timeline_spans, PreparedTimelineSpan,
+    PreparedTimelineStyle, TimelineAudioResource, TimelineChunkAction, TimelineChunkActionKind,
+    TimelinePreparationError,
+};
+#[cfg(test)]
+use omnivox_tts::timeline_protocol::{
+    PresentationAction, PresentationAffinity, PresentationAudioMode, PresentationEffectBus,
+    PresentationSpeechSpan, PresentationTimelineAction, PresentationTimelinePosition,
+    MAX_TIMELINE_ACTIONS_PER_SPEECH_WINDOW,
+};
+#[cfg(test)]
+use omnivox_tts::MAX_SYNTHESIS_ANCHORS;
 
 use crate::health::RuntimeEngineHealth;
 use crate::lifecycle::RequestLifecycle;
@@ -49,8 +73,7 @@ use crate::routing::{
 };
 use crate::text::{
     chunk_prepared_speech, extract_logical_voice, extract_pitch, extract_voice,
-    prepare_speech_text, prepare_speech_text_with_offsets, rate_scaled_padding, CapitalizationTone,
-    PreparedSpeechChunk,
+    prepare_speech_text, rate_scaled_padding, CapitalizationTone, PreparedSpeechChunk,
 };
 
 #[path = "pipeline_effects.rs"]
@@ -118,15 +141,6 @@ pub fn build_speech_pipeline(state: &TtsState, is_last: bool) -> AudioPipeline {
     pipeline
 }
 
-pub fn build_tone_pipeline(state: &TtsState) -> AudioPipeline {
-    let mut pipeline = AudioPipeline::new();
-    pipeline.push(Box::new(VolumeAdjust::new(state.tone_volume)));
-    pipeline.push(Box::new(ChannelRouter::new(
-        state.tone_routing.channel_mode,
-    )));
-    pipeline
-}
-
 fn prepare_tone_audio(
     frequency_hz: f32,
     duration_ms: u32,
@@ -135,27 +149,6 @@ fn prepare_tone_audio(
 ) -> Result<AudioBuffer, omnivox_audio::AudioError> {
     let mut audio =
         ToneGenerator::generate_interruptible(frequency_hz, duration_ms, 1.0, cancelled)?;
-    build_tone_pipeline(state).process(&mut audio)?;
-    check_audio_preparation_cancelled(cancelled)?;
-    Ok(audio)
-}
-
-fn check_audio_preparation_cancelled(
-    cancelled: &dyn Fn() -> bool,
-) -> Result<(), omnivox_audio::AudioError> {
-    if cancelled() {
-        Err(omnivox_audio::AudioError::Cancelled)
-    } else {
-        Ok(())
-    }
-}
-
-fn prepare_shaped_tone_audio(
-    tone: &ToneParameters,
-    state: &TtsState,
-    cancelled: &dyn Fn() -> bool,
-) -> Result<AudioBuffer, omnivox_audio::AudioError> {
-    let mut audio = ToneGenerator::generate_shaped(tone, cancelled)?;
     build_tone_pipeline(state).process(&mut audio)?;
     check_audio_preparation_cancelled(cancelled)?;
     Ok(audio)
@@ -203,15 +196,6 @@ fn tone_queue_target(placement: TonePlacement) -> ToneQueueTarget {
         TonePlacement::Insert => ToneQueueTarget::Stream(StreamType::Speech),
         TonePlacement::Overlay => ToneQueueTarget::Overlay,
     }
-}
-
-pub fn build_sound_pipeline(state: &TtsState) -> AudioPipeline {
-    let mut pipeline = AudioPipeline::new();
-    pipeline.push(Box::new(VolumeAdjust::new(state.sound_volume)));
-    pipeline.push(Box::new(ChannelRouter::new(
-        state.sound_routing.channel_mode,
-    )));
-    pipeline
 }
 
 // ---------------------------------------------------------------------------
@@ -411,184 +395,6 @@ pub enum BatchStatus {
 // ---------------------------------------------------------------------------
 // Synthesis helpers
 // ---------------------------------------------------------------------------
-
-#[derive(Debug, Clone)]
-struct TimelineChunkAction {
-    id: String,
-    text_offset: u32,
-    affinity: AnchorAffinity,
-    kind: TimelineChunkActionKind,
-}
-
-#[derive(Debug, Clone)]
-enum TimelineChunkActionKind {
-    Audio {
-        resource: TimelineAudioResource,
-        mode: AudioActionMode,
-        volume: f32,
-        effect_bus: EffectBus,
-    },
-    SemanticEvent,
-}
-
-#[derive(Debug, Clone)]
-enum TimelineAudioResource {
-    File {
-        audio: Arc<AudioBuffer>,
-        pan: f32,
-    },
-    Tone {
-        frequency_hz: f32,
-        duration_ms: u32,
-        pan: f32,
-        shape: ToneShape,
-    },
-    Silence {
-        duration_ms: u32,
-    },
-}
-
-const MAX_PRESENTATION_DECODED_PCM_SAMPLES: usize = MAX_AUDIO_CACHE_SAMPLES;
-
-#[derive(Debug, PartialEq, Eq)]
-enum TimelinePreparationError {
-    Cancelled,
-    Invalid(String),
-}
-
-impl fmt::Display for TimelinePreparationError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Cancelled => formatter.write_str("structured presentation preparation cancelled"),
-            Self::Invalid(message) => formatter.write_str(message),
-        }
-    }
-}
-
-struct PresentationPcmBudget {
-    limit: usize,
-    retained: usize,
-    shared_allocations: HashSet<usize>,
-}
-
-impl PresentationPcmBudget {
-    fn new(limit: usize) -> Self {
-        Self {
-            limit,
-            retained: 0,
-            shared_allocations: HashSet::new(),
-        }
-    }
-
-    fn retain_shared(
-        &mut self,
-        action_id: &str,
-        audio: &Arc<AudioBuffer>,
-    ) -> Result<(), TimelinePreparationError> {
-        let allocation = Arc::as_ptr(audio) as usize;
-        if self.shared_allocations.contains(&allocation) {
-            return Ok(());
-        }
-        self.reserve(action_id, audio.samples.len())?;
-        self.shared_allocations.insert(allocation);
-        Ok(())
-    }
-
-    fn retain_private(
-        &mut self,
-        action_id: &str,
-        samples: usize,
-    ) -> Result<(), TimelinePreparationError> {
-        self.reserve(action_id, samples)
-    }
-
-    fn reserve(&mut self, action_id: &str, samples: usize) -> Result<(), TimelinePreparationError> {
-        let attempted = self.retained.saturating_add(samples);
-        if attempted > self.limit {
-            return Err(TimelinePreparationError::Invalid(format!(
-                "action {action_id} would retain {attempted} decoded PCM samples; presentation maximum is {}",
-                self.limit
-            )));
-        }
-        self.retained = attempted;
-        Ok(())
-    }
-}
-
-fn check_timeline_preparation_cancelled(
-    cancelled: &dyn Fn() -> bool,
-) -> Result<(), TimelinePreparationError> {
-    if cancelled() {
-        Err(TimelinePreparationError::Cancelled)
-    } else {
-        Ok(())
-    }
-}
-
-impl TimelineAudioResource {
-    fn materialize(
-        &self,
-        state: &TtsState,
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<Arc<AudioBuffer>, omnivox_audio::AudioError> {
-        check_audio_preparation_cancelled(cancelled)?;
-        let prepared = match self {
-            Self::File { audio, pan } => {
-                if state.sound_volume == 1.0
-                    && state.sound_routing.channel_mode == ChannelMode::Both
-                    && *pan == 0.5
-                {
-                    return Ok(Arc::clone(audio));
-                }
-                let mut prepared = (**audio).clone();
-                build_sound_pipeline(state).process(&mut prepared)?;
-                apply_action_pan(&mut prepared, *pan);
-                Ok(Arc::new(prepared))
-            }
-            Self::Tone {
-                frequency_hz,
-                duration_ms,
-                pan,
-                shape,
-            } => {
-                // Timeline scheduling applies action gain after effects. Keep
-                // generation at unity so the cue gain is applied exactly once.
-                let mut audio = prepare_shaped_tone_audio(
-                    &ToneParameters {
-                        frequency_hz: *frequency_hz,
-                        duration_ms: *duration_ms,
-                        volume: 1.0,
-                        shape: *shape,
-                    },
-                    state,
-                    cancelled,
-                )?;
-                apply_action_pan(&mut audio, *pan);
-                Ok(Arc::new(audio))
-            }
-            Self::Silence { duration_ms } => {
-                Ok(Arc::new(AudioBuffer::silence(*duration_ms as f32 / 1000.0)))
-            }
-        }?;
-        check_audio_preparation_cancelled(cancelled)?;
-        Ok(prepared)
-    }
-}
-
-fn canonical_samples_for_duration_ms(duration_ms: u32) -> usize {
-    (SAMPLE_RATE as usize)
-        .saturating_mul(duration_ms as usize)
-        .saturating_div(1000)
-        .saturating_mul(CHANNELS as usize)
-}
-
-fn effect_tail_samples(effect_bus: PresentationEffectBus) -> usize {
-    if effect_bus == PresentationEffectBus::Speech {
-        MAX_EFFECT_TAIL_FRAMES.saturating_mul(CHANNELS as usize)
-    } else {
-        0
-    }
-}
 
 pub fn synthesize_chunk_with_tones(
     chunk: &str,
@@ -3119,44 +2925,6 @@ fn preview_result(
     }
 }
 
-#[derive(Debug)]
-struct PreparedTimelineSpan {
-    id: u64,
-    logical_voice_id: Option<String>,
-    style: PreparedTimelineStyle,
-    chunks: Vec<PreparedSpeechChunk>,
-    actions: Vec<Vec<TimelineChunkAction>>,
-}
-
-#[derive(Debug)]
-enum PreparedTimelineStyle {
-    EngineLayered {
-        context: omnivox_tts::voice_choices::VoiceStylePatch,
-        placement: omnivox_tts::voice_preview_v2::VoicePlacement,
-    },
-    Legacy {
-        acss: NormalizedAcss,
-        effects: PresentationEffectDirective,
-    },
-    Layered {
-        context: omnivox_tts::voice_choices::VoiceStylePatch,
-        placement: omnivox_tts::voice_preview_v2::VoicePlacement,
-    },
-}
-
-#[derive(Debug, Clone, Copy)]
-struct PreparedTimelineActionPosition {
-    chunk_index: usize,
-    local_offset: u32,
-    affinity: AnchorAffinity,
-}
-
-#[derive(Debug)]
-struct PreparedTimelineSpanLayout {
-    chunks: Vec<PreparedSpeechChunk>,
-    action_positions: Vec<PreparedTimelineActionPosition>,
-}
-
 /// Validate and share file resources up front, then synthesize and queue one
 /// structured, tracked presentation timeline. Bounded generated resources are
 /// materialized only for the render window that owns them.
@@ -3787,387 +3555,6 @@ fn apply_tone_shapes(
         }
     }
     Ok(())
-}
-
-fn prepare_timeline_resources(
-    actions: &[PresentationTimelineAction],
-    state: &TtsState,
-    loader: &AudioFileLoader,
-    cancelled: &dyn Fn() -> bool,
-) -> Result<HashMap<String, TimelineAudioResource>, TimelinePreparationError> {
-    prepare_timeline_resources_with_sample_limit(
-        actions,
-        state,
-        loader,
-        MAX_PRESENTATION_DECODED_PCM_SAMPLES,
-        cancelled,
-    )
-}
-
-fn prepare_timeline_resources_with_sample_limit(
-    actions: &[PresentationTimelineAction],
-    state: &TtsState,
-    loader: &AudioFileLoader,
-    sample_limit: usize,
-    cancelled: &dyn Fn() -> bool,
-) -> Result<HashMap<String, TimelineAudioResource>, TimelinePreparationError> {
-    let mut resources = HashMap::new();
-    let mut budget = PresentationPcmBudget::new(sample_limit);
-    for action in actions {
-        check_timeline_preparation_cancelled(cancelled)?;
-        let resource = match &action.action {
-            PresentationAction::Audio {
-                path,
-                pan,
-                effect_bus,
-                ..
-            } => {
-                let audio = loader
-                    .load_shared(std::path::Path::new(path))
-                    .map_err(|error| {
-                        TimelinePreparationError::Invalid(format!("action {}: {error}", action.id))
-                    })?;
-                check_timeline_preparation_cancelled(cancelled)?;
-                budget.retain_shared(&action.id, &audio)?;
-                if state.sound_volume != 1.0
-                    || state.sound_routing.channel_mode != ChannelMode::Both
-                    || *pan != 0.5
-                    || *effect_bus == PresentationEffectBus::Speech
-                {
-                    budget.retain_private(
-                        &action.id,
-                        audio
-                            .samples
-                            .len()
-                            .saturating_add(effect_tail_samples(*effect_bus)),
-                    )?;
-                }
-                if audio.is_empty() {
-                    return Err(TimelinePreparationError::Invalid(format!(
-                        "action {} decoded to empty audio",
-                        action.id
-                    )));
-                }
-                TimelineAudioResource::File { audio, pan: *pan }
-            }
-            PresentationAction::Tone {
-                frequency_hz,
-                duration_ms,
-                pan,
-                effect_bus,
-                ..
-            } => {
-                budget.retain_private(
-                    &action.id,
-                    canonical_samples_for_duration_ms(*duration_ms)
-                        .saturating_add(effect_tail_samples(*effect_bus)),
-                )?;
-                TimelineAudioResource::Tone {
-                    frequency_hz: *frequency_hz,
-                    duration_ms: *duration_ms,
-                    pan: *pan,
-                    shape: ToneShape::default(),
-                }
-            }
-            PresentationAction::Silence { duration_ms } => {
-                budget
-                    .retain_private(&action.id, canonical_samples_for_duration_ms(*duration_ms))?;
-                TimelineAudioResource::Silence {
-                    duration_ms: *duration_ms,
-                }
-            }
-            PresentationAction::SemanticEvent => continue,
-        };
-        resources.insert(action.id.clone(), resource);
-    }
-    Ok(resources)
-}
-
-fn apply_action_pan(audio: &mut AudioBuffer, normalized_pan: f32) {
-    let pan = normalized_pan.clamp(0.0, 1.0) * 2.0 - 1.0;
-    for frame in audio.samples.chunks_exact_mut(2) {
-        if pan < 0.0 {
-            frame[1] *= 1.0 + pan;
-        } else {
-            frame[0] *= 1.0 - pan;
-        }
-    }
-}
-
-fn prepare_timeline_spans(
-    timeline: &PresentationTimelineEnvelope,
-    state: &TtsState,
-    resources: &HashMap<String, TimelineAudioResource>,
-    cancelled: &dyn Fn() -> bool,
-) -> Result<Vec<PreparedTimelineSpan>, TimelinePreparationError> {
-    check_timeline_preparation_cancelled(cancelled)?;
-    let actions_by_span = index_timeline_actions(&timeline.actions);
-    check_timeline_preparation_cancelled(cancelled)?;
-    let mut spans = Vec::with_capacity(timeline.spans.len());
-    for span in &timeline.spans {
-        check_timeline_preparation_cancelled(cancelled)?;
-        spans.push(prepare_timeline_span(
-            span,
-            actions_by_span.get(&span.id).map_or(&[], Vec::as_slice),
-            state,
-            resources,
-            cancelled,
-        )?);
-    }
-    Ok(spans)
-}
-
-/// Validate the operational action limit before a structured presentation is
-/// allowed to cancel active work or consume synthesis-queue capacity.
-pub(crate) fn validate_presentation_timeline_action_windows(
-    timeline: &PresentationTimelineEnvelope,
-    state: &TtsState,
-) -> Result<(), String> {
-    let actions_by_span = index_timeline_actions(&timeline.actions);
-    for span in &timeline.spans {
-        let Some(actions) = actions_by_span.get(&span.id) else {
-            continue;
-        };
-        let layout = prepare_timeline_span_layout(span, actions, state);
-        validate_timeline_span_layout(span.id, &layout)?;
-    }
-    Ok(())
-}
-
-fn index_timeline_actions(
-    actions: &[PresentationTimelineAction],
-) -> HashMap<u64, Vec<&PresentationTimelineAction>> {
-    let mut actions_by_span = HashMap::new();
-    for action in actions {
-        actions_by_span
-            .entry(action.position.span_id())
-            .or_insert_with(Vec::new)
-            .push(action);
-    }
-    actions_by_span
-}
-
-fn prepare_timeline_span_layout(
-    span: &PresentationSpeechSpan,
-    actions: &[&PresentationTimelineAction],
-    state: &TtsState,
-) -> PreparedTimelineSpanLayout {
-    prepare_timeline_text_layout(span.id, &span.text, actions, state)
-}
-
-fn prepare_timeline_text_layout(
-    id: u64,
-    text: &str,
-    actions: &[&PresentationTimelineAction],
-    state: &TtsState,
-) -> PreparedTimelineSpanLayout {
-    let source_offsets = actions
-        .iter()
-        .filter_map(|action| match action.position {
-            PresentationTimelinePosition::TextOffset { utf8_offset, .. } => Some(utf8_offset),
-            PresentationTimelinePosition::SpanBoundary { .. } => None,
-        })
-        .collect::<Vec<_>>();
-    let (mut prepared, mapped_offsets) =
-        prepare_speech_text_with_offsets(text, state, &source_offsets);
-    for (index, tone) in prepared.capitalization_tones.iter_mut().enumerate() {
-        tone.id = format!("omnivox.cap.{}.{}", id, index);
-    }
-    let chunks = chunk_prepared_speech(prepared, state.max_chunk_words.get());
-    let mut mapped_offset_index = 0_usize;
-    let action_positions = actions
-        .iter()
-        .map(|action| {
-            let (prepared_offset, affinity) = match action.position {
-                PresentationTimelinePosition::SpanBoundary { affinity, .. } => match affinity {
-                    PresentationAffinity::Before => (0, AnchorAffinity::Before),
-                    PresentationAffinity::After => (
-                        chunks.last().map_or(0, |chunk| chunk.source_end),
-                        AnchorAffinity::After,
-                    ),
-                },
-                PresentationTimelinePosition::TextOffset { affinity, .. } => {
-                    let offset = mapped_offsets[mapped_offset_index];
-                    mapped_offset_index += 1;
-                    (
-                        offset,
-                        match affinity {
-                            PresentationAffinity::Before => AnchorAffinity::Before,
-                            PresentationAffinity::After => AnchorAffinity::After,
-                        },
-                    )
-                }
-            };
-            let chunk_index = locate_timeline_chunk(&chunks, prepared_offset, affinity);
-            let chunk = &chunks[chunk_index];
-            PreparedTimelineActionPosition {
-                chunk_index,
-                local_offset: prepared_offset.clamp(chunk.source_start, chunk.source_end)
-                    - chunk.source_start,
-                affinity,
-            }
-        })
-        .collect();
-    PreparedTimelineSpanLayout {
-        chunks,
-        action_positions,
-    }
-}
-
-fn validate_timeline_span_layout(
-    span_id: u64,
-    layout: &PreparedTimelineSpanLayout,
-) -> Result<(), String> {
-    let max_window_actions = MAX_TIMELINE_ACTIONS_PER_SPEECH_WINDOW
-        .min(MAX_SYNTHESIS_ANCHORS)
-        .min(MAX_TIMELINE_ACTIONS_PER_WINDOW);
-    let mut action_counts = layout
-        .chunks
-        .iter()
-        .map(|chunk| chunk.capitalization_tones.len())
-        .collect::<Vec<_>>();
-    for position in &layout.action_positions {
-        action_counts[position.chunk_index] += 1;
-    }
-    for (chunk_index, action_count) in action_counts.into_iter().enumerate() {
-        if action_count > max_window_actions {
-            return Err(format!(
-                "span {span_id} chunk {} contains {action_count} actions including capitalization anchors; maximum is {max_window_actions}",
-                chunk_index + 1
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn prepare_timeline_span(
-    span: &PresentationSpeechSpan,
-    span_actions: &[&PresentationTimelineAction],
-    state: &TtsState,
-    resources: &HashMap<String, TimelineAudioResource>,
-    cancelled: &dyn Fn() -> bool,
-) -> Result<PreparedTimelineSpan, TimelinePreparationError> {
-    check_timeline_preparation_cancelled(cancelled)?;
-    let mut acss = span.acss.clone();
-    if let Some(rate_offset) = span.rate_offset.filter(|offset| *offset != 0) {
-        acss.rate = Some(apply_rate_offset(state.speech_rate, rate_offset));
-    }
-    check_timeline_preparation_cancelled(cancelled)?;
-    prepare_timeline_span_data(
-        span.id,
-        &span.text,
-        span.logical_voice_id.clone(),
-        PreparedTimelineStyle::Legacy {
-            acss,
-            effects: span.effects.clone(),
-        },
-        span_actions,
-        state,
-        resources,
-        cancelled,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn prepare_timeline_span_data(
-    id: u64,
-    text: &str,
-    logical_voice_id: Option<String>,
-    style: PreparedTimelineStyle,
-    span_actions: &[&PresentationTimelineAction],
-    state: &TtsState,
-    resources: &HashMap<String, TimelineAudioResource>,
-    cancelled: &dyn Fn() -> bool,
-) -> Result<PreparedTimelineSpan, TimelinePreparationError> {
-    let layout = prepare_timeline_text_layout(id, text, span_actions, state);
-    check_timeline_preparation_cancelled(cancelled)?;
-    validate_timeline_span_layout(id, &layout).map_err(TimelinePreparationError::Invalid)?;
-    let PreparedTimelineSpanLayout {
-        chunks,
-        action_positions,
-    } = layout;
-    let mut actions_by_chunk = vec![Vec::new(); chunks.len()];
-    for (action, position) in span_actions.iter().copied().zip(action_positions) {
-        check_timeline_preparation_cancelled(cancelled)?;
-        let kind = match &action.action {
-            PresentationAction::Audio {
-                mode,
-                volume,
-                effect_bus,
-                ..
-            }
-            | PresentationAction::Tone {
-                mode,
-                volume,
-                effect_bus,
-                ..
-            } => TimelineChunkActionKind::Audio {
-                resource: resources.get(&action.id).cloned().ok_or_else(|| {
-                    TimelinePreparationError::Invalid(format!(
-                        "action {} has no prepared resource",
-                        action.id
-                    ))
-                })?,
-                mode: convert_audio_mode(*mode),
-                volume: *volume,
-                effect_bus: convert_effect_bus(*effect_bus),
-            },
-            PresentationAction::Silence { .. } => TimelineChunkActionKind::Audio {
-                resource: resources.get(&action.id).cloned().ok_or_else(|| {
-                    TimelinePreparationError::Invalid(format!(
-                        "action {} has no prepared silence",
-                        action.id
-                    ))
-                })?,
-                mode: AudioActionMode::Insert,
-                volume: 1.0,
-                effect_bus: EffectBus::Dry,
-            },
-            PresentationAction::SemanticEvent => TimelineChunkActionKind::SemanticEvent,
-        };
-        actions_by_chunk[position.chunk_index].push(TimelineChunkAction {
-            id: action.id.clone(),
-            text_offset: position.local_offset,
-            affinity: position.affinity,
-            kind,
-        });
-    }
-    Ok(PreparedTimelineSpan {
-        id,
-        logical_voice_id,
-        style,
-        chunks,
-        actions: actions_by_chunk,
-    })
-}
-
-fn locate_timeline_chunk(
-    chunks: &[PreparedSpeechChunk],
-    offset: u32,
-    affinity: AnchorAffinity,
-) -> usize {
-    match affinity {
-        AnchorAffinity::Before => chunks
-            .partition_point(|chunk| chunk.source_end <= offset)
-            .min(chunks.len() - 1),
-        AnchorAffinity::After => chunks
-            .partition_point(|chunk| chunk.source_start < offset)
-            .saturating_sub(1),
-    }
-}
-
-fn convert_audio_mode(mode: PresentationAudioMode) -> AudioActionMode {
-    match mode {
-        PresentationAudioMode::Insert => AudioActionMode::Insert,
-        PresentationAudioMode::Overlay => AudioActionMode::Overlay,
-    }
-}
-
-fn convert_effect_bus(bus: PresentationEffectBus) -> EffectBus {
-    match bus {
-        PresentationEffectBus::Dry => EffectBus::Dry,
-        PresentationEffectBus::Speech => EffectBus::Speech,
-    }
 }
 
 fn acss_has_values(style: &NormalizedAcss) -> bool {

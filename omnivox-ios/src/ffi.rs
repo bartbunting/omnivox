@@ -59,6 +59,26 @@ unsafe extern "C" fn ov_ios_record(
 }
 
 #[no_mangle]
+unsafe extern "C" fn ov_ios_timing_sample(
+    worker: &Worker,
+    bytes: *const u8,
+    length: usize,
+) -> *mut c_char {
+    if bytes.is_null()
+        || length == 0
+        || length > omnivox_tts::timeline_protocol::MAX_TIMELINE_ENCODED_BYTES
+    {
+        return ptr::null_mut();
+    }
+    str::from_utf8(slice::from_raw_parts(bytes, length))
+        .ok()
+        .and_then(|payload| worker.timing_sample(payload))
+        .and_then(|items| serde_json::to_string(&items).ok())
+        .and_then(|json| CString::new(json).ok())
+        .map_or(ptr::null_mut(), CString::into_raw)
+}
+
+#[no_mangle]
 unsafe extern "C" fn ov_ios_string_free(value: *mut c_char) {
     drop(CString::from_raw(value));
 }

@@ -12,6 +12,9 @@ OvWorker *ov_ios_worker_new(void);
 void ov_ios_worker_free(OvWorker *);
 bool ov_ios_set_voices(OvWorker *, const char *rows_json, const char *preferred);
 char *ov_ios_record(OvWorker *, const uint8_t *bytes, size_t length);
+/* Local audition of a Base64 Omnivox envelope using the worker's current voice
+   settings. The returned JSON array belongs to the caller. */
+char *ov_ios_timing_sample(const OvWorker *, const uint8_t *bytes, size_t length);
 void ov_ios_string_free(char *);
 OvLoader *ov_ios_loader_new(const char *resource_root);
 void ov_ios_loader_free(OvLoader *);
