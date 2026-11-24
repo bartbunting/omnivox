@@ -10,6 +10,11 @@ typedef struct OvPcm OvPcm;
 typedef struct OvMix OvMix;
 OvWorker *ov_ios_worker_new(void);
 void ov_ios_worker_free(OvWorker *);
+typedef struct OvSynthesisAttempt OvSynthesisAttempt;
+typedef enum { OvSpeechCancelled, OvSpeechSucceeded, OvSpeechFailed } OvSynthesisOutcome;
+/* A permit covers one native synthesis attempt. Finish it once, including on Stop. */
+OvSynthesisAttempt *ov_ios_synthesis_begin(const OvWorker *, bool *recovery);
+void ov_ios_synthesis_finish(OvSynthesisAttempt *, OvSynthesisOutcome);
 bool ov_ios_set_voices(OvWorker *, const char *rows_json, const char *preferred);
 char *ov_ios_record(OvWorker *, const uint8_t *bytes, size_t length);
 /* Local audition of a Base64 Omnivox envelope using the worker's current voice

@@ -170,6 +170,8 @@ pub struct Worker {
     pending: PendingBatch,
     state: TtsState,
     engine: Arc<EngineDescriptor>,
+    health: Arc<omnivox_tts::health::RuntimeEngineHealth>,
+    binding_health_generation: u64,
     route_snapshot_bytes: usize,
     inventory_generation: u64,
     logical: Arc<LogicalVoiceRegistry>,
@@ -188,6 +190,8 @@ impl Worker {
                 },
             )),
             engine: Arc::new(control::engine()),
+            health: Default::default(),
+            binding_health_generation: 0,
             route_snapshot_bytes: 0,
             inventory_generation: 0,
             logical: Default::default(),
@@ -385,6 +389,13 @@ impl Worker {
             self.timelines.abort_parts(stopped);
         }
         let cmd = command?;
+        if !matches!(
+            cmd.id,
+            CommandId::Stop | CommandId::TtsReset | CommandId::TtsExit
+        ) && self.binding_health_generation != self.health.generation_for(ENGINE)
+        {
+            self.refresh_voice_bindings();
+        }
         let requires_argument = matches!(
             cmd.id,
             CommandId::Queue

@@ -7,7 +7,9 @@ use super::{
     Worker,
 };
 use omnivox_audio::{AudioBuffer, AudioFileLoader, CancellationToken, ToneGenerator};
+use omnivox_tts::health::{EngineAccess, EnginePermit, RuntimeEngineHealth};
 use std::ffi::{c_char, CStr, CString};
+use std::sync::Arc;
 use std::{path::Path, ptr, slice, str};
 
 #[no_mangle]
@@ -18,6 +20,46 @@ extern "C" fn ov_ios_worker_new() -> *mut Worker {
 #[no_mangle]
 unsafe extern "C" fn ov_ios_worker_free(worker: *mut Worker) {
     drop(Box::from_raw(worker));
+}
+
+struct SynthesisAttempt {
+    health: Arc<RuntimeEngineHealth>,
+    permit: EnginePermit,
+}
+
+#[no_mangle]
+extern "C" fn ov_ios_synthesis_begin(
+    worker: &Worker,
+    recovery: &mut bool,
+) -> *mut SynthesisAttempt {
+    *recovery = false;
+    // The admitted item owns its voice and policy. Only runtime health can
+    // deny that synthesis attempt after a later inventory or policy update.
+    let EngineAccess::Permit(permit) = worker.health.acquire(super::ENGINE) else {
+        return ptr::null_mut();
+    };
+    *recovery = permit == EnginePermit::RecoveryProbe;
+    Box::into_raw(Box::new(SynthesisAttempt {
+        health: worker.health.clone(),
+        permit,
+    }))
+}
+
+#[no_mangle]
+unsafe extern "C" fn ov_ios_synthesis_finish(attempt: *mut SynthesisAttempt, outcome: i32) {
+    let attempt = Box::from_raw(attempt);
+    match outcome {
+        1 => attempt.health.record_success(super::ENGINE, attempt.permit),
+        2 => {
+            attempt
+                .health
+                .record_failure(super::ENGINE, "iOS speech synthesis failed");
+        }
+        _ if attempt.permit == EnginePermit::RecoveryProbe => {
+            attempt.health.release_probe(super::ENGINE)
+        }
+        _ => {}
+    }
 }
 
 #[no_mangle]

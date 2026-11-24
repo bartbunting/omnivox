@@ -116,10 +116,16 @@ impl Worker {
         engine.voices = voices;
         engine.default_voice_id = default;
         self.inventory_generation += 1;
+        self.refresh_voice_bindings();
+    }
+
+    pub(super) fn refresh_voice_bindings(&mut self) {
+        let snapshot = self.health.snapshot(0, vec![self.engine.as_ref().clone()]);
+        self.binding_health_generation = snapshot.generation;
         let policy = self
             .policy
             .effective_fallback_policy(self.logical.fallback_policy());
-        let projected = self.policy.project_inventory(vec![engine.clone()]);
+        let projected = self.policy.project_inventory(snapshot.engines);
         Arc::make_mut(&mut self.logical).resolve_and_store_with_policy(&projected, &policy);
         self.measure_route_snapshot();
     }
@@ -158,6 +164,7 @@ impl Worker {
                 features: [
                     "control_v1",
                     "engine_inventory",
+                    "engine_recovery_probe",
                     "engine_parameter_catalogue_v1",
                     "engine_voice_parameters_v1",
                     "exact_voice_preview",
@@ -247,27 +254,47 @@ impl Worker {
                     result,
                 }
             }
+            ControlRequest::RequestEngineRecoveryProbe { engine_id } => {
+                if engine_id != ENGINE || self.engine_disabled() || self.engine.voices.is_empty() {
+                    return error(
+                        id,
+                        ControlErrorCode::InvalidConfiguration,
+                        "Engine is unknown, absent or disabled",
+                    );
+                }
+                if let Err(reason) = self.health.request_probe(ENGINE) {
+                    return error(id, ControlErrorCode::InvalidConfiguration, &reason);
+                }
+                self.refresh_voice_bindings();
+                ControlResponse::EngineRecoveryProbeRequested {
+                    engine_id,
+                    inventory_generation: self.policy.inventory_generation(
+                        self.inventory_generation
+                            .saturating_add(self.binding_health_generation),
+                    ),
+                }
+            }
             ControlRequest::Inventory
             | ControlRequest::SetRoutingPolicy { .. }
             | ControlRequest::RegisterLogicalVoices { .. }
             | ControlRequest::RegisterLogicalVoicesV2(_)
             | ControlRequest::RegisterLogicalVoicesV3(_) => {
-                let runtime = EngineRuntimeStatus {
-                    engine_id: ENGINE.into(),
-                    circuit: EngineCircuitStatus::Closed,
-                    last_failure: None,
-                    cooldown_remaining_ms: None,
-                    disabled_by_policy: self.engine_disabled(),
-                };
+                let snapshot = self.health.snapshot(
+                    self.inventory_generation,
+                    vec![self.engine.as_ref().clone()],
+                );
+                let runtime = self
+                    .health
+                    .statuses(&snapshot.engines, &self.policy.policy().disabled_engine_ids);
                 let generation = self.logical.generation();
                 let policy_generation = self.policy.generation();
                 let response = process_control_request_with_parameters(
                     arg,
                     env!("CARGO_PKG_VERSION"),
-                    self.inventory_generation,
+                    snapshot.generation,
                     ENGINE,
-                    std::slice::from_ref(self.engine.as_ref()),
-                    &[runtime],
+                    &snapshot.engines,
+                    &runtime,
                     Arc::make_mut(&mut self.logical),
                     &mut self.policy,
                     None,
