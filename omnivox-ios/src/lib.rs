@@ -564,6 +564,60 @@ mod worker_tests {
     }
 
     #[test]
+    fn language_fallback_uses_the_requested_region_and_preserves_unicode() {
+        let mut w = Worker::new();
+        w.set_voices(
+            serde_json::from_value(json!([
+                {"id":"Reed", "name":"Reading", "language":"en-US", "quality":"compact"},
+                {"id":"france", "name":"French", "language":"fr-FR", "quality":"compact"},
+                {"id":"CA.Native", "name":"French", "language":"fr_CA", "quality":"enhanced"}
+            ]))
+            .unwrap(),
+            "Reed",
+        );
+        let definition = |id: &str, language: &str, ids: &[&str]| {
+            serde_json::from_value(json!({
+                "id": id, "language": language, "acss": {},
+                "preferences": ids.iter().map(|v| json!({"kind":"exact","engine_id":"ios","voice_id":v})).collect::<Vec<_>>()
+            })).unwrap()
+        };
+        let request = ControlRequestEnvelope {
+            protocol_version: 1,
+            request_id: 1,
+            request: ControlRequest::RegisterLogicalVoices {
+                registry_generation: 1,
+                definitions: vec![
+                    definition("regional", "fr-ca", &["missing"]),
+                    definition("explicit", "fr-CA", &["missing", "france"]),
+                    definition("fallback", "fr-BE", &["missing"]),
+                ],
+                fallback_policy: serde_json::from_value(json!({
+                    "allow_same_language_on_requested_engine":true,
+                    "global_default":{"kind":"exact","engine_id":"ios","voice_id":"Reed"},
+                    "fallback_engines":[]
+                }))
+                .unwrap(),
+            },
+        };
+        w.record(&format!(
+            "omnivox_control {}",
+            encode_request(&request).unwrap()
+        ));
+        let sample = "été cafe\u{301} 東京 👩‍💻";
+        for (role, expected) in [
+            ("regional", "CA.Native"),
+            ("explicit", "france"),
+            ("fallback", "Reed"),
+        ] {
+            w.record(&format!("c {{[[logical_voice {role}]]}}"));
+            w.record(&format!("q {{{sample}}}"));
+            let item = &feed(&mut w, "d")["items"][0];
+            assert_eq!(item["voice"], expected, "{role}");
+            assert_eq!(item["text"], sample);
+        }
+    }
+
+    #[test]
     fn snapshot_and_inline_controls_end_at_dispatch_and_character_has_its_own_rate() {
         let mut w = fixture();
         for line in [

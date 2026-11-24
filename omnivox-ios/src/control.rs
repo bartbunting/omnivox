@@ -86,7 +86,7 @@ impl Worker {
             .map(|r| VoiceDescriptor {
                 id: PhysicalVoiceId::new(ENGINE, r.id),
                 display_name: r.name,
-                language: Some(r.language),
+                language: (!r.language.is_empty()).then(|| r.language.replace('_', "-")),
                 quality: r.quality,
                 gender: r.gender,
                 availability: Availability::Available,
@@ -165,6 +165,8 @@ impl Worker {
                     "voice_choice_tuning_v1",
                     "logical_voice_registration",
                     "logical_voice_routing",
+                    "logical_voice_language_routing",
+                    "text_repertoire_routing_v1",
                     "presentation_tone_v1",
                     "presentation_tone_v2",
                     "presentation_tone_v3",
