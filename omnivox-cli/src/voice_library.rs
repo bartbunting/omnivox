@@ -292,7 +292,7 @@ pub(crate) fn preflight_responses(registry: &EngineRegistry, preferred: &str) ->
     use omnivox_tts::routing_policy::RoutingPolicyRegistry;
     let (_, engines) = registry.snapshot();
     let policy = RoutingPolicyRegistry::new(preferred);
-    let statuses = crate::health::RuntimeEngineHealth::new().statuses(&engines, &[]);
+    let statuses = omnivox_tts::health::RuntimeEngineHealth::new().statuses(&engines, &[]);
     let library = registry.voice_library_status(u64::MAX, &engines, &[]);
     for response in [
         ControlResponse::VoiceLibraryStatusV1(library),

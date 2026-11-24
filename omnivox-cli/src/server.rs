@@ -44,7 +44,6 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use tracing::{debug, error, info, info_span, warn};
 
-use crate::health::RuntimeEngineHealth;
 use crate::lifecycle::RequestLifecycle;
 use crate::marker_events::{MarkerDispatchContext, MarkerEventOutput};
 use crate::pipeline::{
@@ -63,6 +62,7 @@ use crate::work_queue::{
     bounded_work_queue, BoundedWork, RetiredWork, RetirementReason, WorkQueueLimits,
     WorkQueueReceiver, WorkQueueSender,
 };
+use omnivox_tts::health::RuntimeEngineHealth;
 
 /// Quiet window for collapsing replaceable interactive timelines.
 ///

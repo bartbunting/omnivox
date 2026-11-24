@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use omnivox_tts::contracts::{EngineDescriptor, EngineHealth};
-use omnivox_tts::control::{EngineCircuitStatus, EngineRuntimeStatus};
+use crate::contracts::{EngineDescriptor, EngineHealth};
+use crate::control::{EngineCircuitStatus, EngineRuntimeStatus};
 
 const FIRST_COOLDOWN: Duration = Duration::from_secs(5);
 const SECOND_COOLDOWN: Duration = Duration::from_secs(15);
@@ -64,7 +64,7 @@ impl RuntimeEngineHealth {
 
     pub fn registry_snapshot(
         &self,
-        registry: &omnivox_tts::engine_registry::EngineRegistry,
+        registry: &crate::engine_registry::EngineRegistry,
     ) -> RuntimeInventorySnapshot {
         let (generation, inventory) = registry.snapshot();
         self.snapshot(generation, inventory)
@@ -80,6 +80,13 @@ impl RuntimeEngineHealth {
 
     pub fn acquire(&self, engine_id: &str) -> EngineAccess {
         self.acquire_at(engine_id, Instant::now())
+    }
+
+    /// Check for a changed circuit without copying the installed voice inventory.
+    pub fn generation_for(&self, engine_id: &str) -> u64 {
+        let mut inner = self.inner.lock().unwrap();
+        promote_ready(&mut inner, engine_id, Instant::now());
+        inner.generation
     }
 
     pub fn record_failure(&self, engine_id: &str, reason: impl Into<String>) -> Duration {
@@ -102,14 +109,17 @@ impl RuntimeEngineHealth {
 
     pub fn release_probe(&self, engine_id: &str) {
         let mut inner = self.inner.lock().unwrap();
-        let Some(CircuitState::Probing { failures, reason }) = inner.circuits.remove(engine_id)
-        else {
+        let Some(state) = inner.circuits.get_mut(engine_id) else {
             return;
         };
-        inner.circuits.insert(
-            engine_id.to_owned(),
-            CircuitState::Ready { failures, reason },
-        );
+        if let CircuitState::Probing { failures, reason } = state {
+            *state = CircuitState::Ready {
+                failures: *failures,
+                reason: std::mem::take(reason),
+            };
+        } else {
+            return;
+        }
         advance_generation(&mut inner);
     }
 
@@ -148,26 +158,6 @@ impl RuntimeEngineHealth {
         disabled_engine_ids: &[String],
     ) -> Vec<EngineRuntimeStatus> {
         self.statuses_at(inventory, disabled_engine_ids, Instant::now())
-    }
-
-    #[cfg(test)]
-    pub fn force_probe_ready(&self, engine_id: &str) {
-        let mut inner = self.inner.lock().unwrap();
-        let Some(state) = inner.circuits.remove(engine_id) else {
-            return;
-        };
-        let (failures, reason) = match state {
-            CircuitState::Open {
-                failures, reason, ..
-            }
-            | CircuitState::Ready { failures, reason }
-            | CircuitState::Probing { failures, reason } => (failures, reason),
-        };
-        inner.circuits.insert(
-            engine_id.to_owned(),
-            CircuitState::Ready { failures, reason },
-        );
-        advance_generation(&mut inner);
     }
 
     fn snapshot_at(
@@ -346,7 +336,7 @@ fn advance_generation(inner: &mut RuntimeHealthInner) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use omnivox_tts::contracts::{
+    use crate::contracts::{
         AcssCapabilities, AudioOutputMode, Availability, CancellationSupport, ConcurrencyModel,
         EngineCapabilities, MarkerCapabilities,
     };
@@ -365,7 +355,7 @@ mod tests {
                 concurrency: ConcurrencyModel::Serialized,
                 markers: MarkerCapabilities::default(),
                 language_switching: false,
-                text_repertoire: omnivox_tts::contracts::TextRepertoire::Unicode,
+                text_repertoire: crate::contracts::TextRepertoire::Unicode,
                 post_synthesis_dimensions: Vec::new(),
                 native_extensions: Vec::new(),
             },
@@ -516,5 +506,21 @@ mod tests {
             EngineAccess::Permit(EnginePermit::RecoveryProbe)
         );
         assert!(health.request_probe("dectalk").is_err());
+    }
+
+    #[test]
+    fn cancelling_a_probe_preserves_a_newer_failure() {
+        let health = RuntimeEngineHealth::new();
+        health.record_failure("ios", "first failure");
+        health.request_probe("ios").unwrap();
+        assert_eq!(
+            health.acquire("ios"),
+            EngineAccess::Permit(EnginePermit::RecoveryProbe)
+        );
+        health.record_failure("ios", "later failure");
+        health.release_probe("ios");
+        let status = &health.statuses(&[descriptor("ios")], &[])[0];
+        assert_eq!(status.circuit, EngineCircuitStatus::Cooldown);
+        assert_eq!(status.last_failure.as_deref(), Some("later failure"));
     }
 }

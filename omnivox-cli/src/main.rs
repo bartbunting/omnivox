@@ -25,7 +25,6 @@ mod diagnostics;
 mod emergency;
 mod engine;
 mod engine_execution;
-mod health;
 mod lifecycle;
 mod lightweight;
 mod marker_events;
@@ -65,8 +64,8 @@ use tracing::{error, info, warn};
 
 use cli::{apply_startup_flags, audio_backend_override, parse_args};
 use engine::{create_engine, create_engines};
-use health::RuntimeEngineHealth;
 use marker_events::spawn_marker_event_reporter;
+use omnivox_tts::health::RuntimeEngineHealth;
 use server::{run_server, spawn_tracked_playback_reporter, synthesis_channel, synthesis_worker};
 
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");

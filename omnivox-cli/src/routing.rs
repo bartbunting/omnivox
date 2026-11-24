@@ -25,7 +25,7 @@ use omnivox_tts::{
 };
 use tracing::{debug, info, warn};
 
-use crate::health::{EngineAccess, EnginePermit, RuntimeEngineHealth};
+use omnivox_tts::health::{EngineAccess, EnginePermit, RuntimeEngineHealth};
 
 #[path = "routing_choice.rs"]
 pub(crate) mod choice;
@@ -3149,7 +3149,7 @@ mod tests {
         assert!(matches!(first, RuntimeSynthesisOutcome::Ready(_)));
         assert_eq!(failed_route.realized.engine_id, "espeak");
 
-        health.force_probe_ready("dectalk");
+        health.request_probe("dectalk").unwrap();
         let runtime_inventory = health.snapshot(engines.generation(), engines.inventory());
         let mut probe_routes =
             snapshot(&engines, definition(vec![exact("dectalk", "paul")]), policy);

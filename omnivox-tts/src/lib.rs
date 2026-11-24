@@ -14,6 +14,7 @@ pub mod engine_registry;
 pub mod engine_voice_choices;
 #[cfg(feature = "espeak")]
 pub mod espeak;
+pub mod health;
 pub mod helper_engine;
 pub mod helper_protocol;
 pub mod host_preferences;

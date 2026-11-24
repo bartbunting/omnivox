@@ -72,7 +72,6 @@ use omnivox_tts::timeline_protocol::{
 #[cfg(test)]
 use omnivox_tts::MAX_SYNTHESIS_ANCHORS;
 
-use crate::health::RuntimeEngineHealth;
 use crate::lifecycle::RequestLifecycle;
 use crate::marker_events::{
     MarkerDispatchContext, PlaybackSemanticEvent, PlaybackTimelineResolution,
@@ -86,6 +85,7 @@ use crate::text::{
     prepare_isolated_letter, prepare_speech_text, rate_scaled_padding, CapitalizationTone,
     PreparedSpeechChunk,
 };
+use omnivox_tts::health::RuntimeEngineHealth;
 
 #[path = "pipeline_effects.rs"]
 mod effects;
