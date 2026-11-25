@@ -1,0 +1,13 @@
+name: Publication privacy
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: make privacy-test privacy-check

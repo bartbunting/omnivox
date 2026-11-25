@@ -157,6 +157,13 @@ fmt:
 fmt-check:
 	cargo fmt --all -- --check
 
+.PHONY: privacy-check privacy-test
+privacy-check:
+	$(PYTHON) tools/privacy_check.py
+
+privacy-test:
+	$(PYTHON) tools/test_privacy_check.py
+
 .PHONY: docs-links-test docs-check-paired
 # Verify tracked Markdown/Org targets, anchors and current GitHub self-links.
 docs-links-test:

@@ -9,6 +9,13 @@ Cross-engine suite inputs live under `plans/`; unmodified measurements and logs
 live under `data/`. A missing raw artifact or measurement is a coverage gap,
 not an implied successful result.
 
+The publication copies use example paths and remove captured speech and
+machine identifiers. Archived recordings and compiled payloads have a
+`.withheld.json` record with the original size and SHA-256 digest. You can
+still use the timing samples for comparisons. Replaying a withheld recording
+or binary requires the original capture. Checksums for files included in a
+publication copy describe the sanitised bytes.
+
 ## Performance comparisons and baselines
 
 Choose a baseline matching the path being changed. The following are retained

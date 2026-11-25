@@ -11,6 +11,15 @@ payload boundaries, prerequisites, and compatibility limits.
 accepts the unified release checksum manifest and validates downloaded package
 identity before the normal container installation tests can pass.
 
+## Check files before publication
+
+Stage the files you intend to share and run `make privacy-check`. The check
+reads the Git index and opens compressed evidence and nested archives. It
+reports the file and rule so you can remove a private path, token or speech
+record without printing the captured value. Run `make privacy-test` when
+changing the rules. Review recordings and other binary data before adding
+them. GitHub Actions runs the same checks on pushes and pull requests.
+
 ## Documentation links
 
 `check_documentation_links.py` checks tracked Markdown and Org file targets,
