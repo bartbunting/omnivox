@@ -40,9 +40,11 @@ FIXTURE_ACCOUNTS = {
     "tools/test_wsl_audio.py": {b"voices"},
 }
 
-# Generated silence and chirps used by the onset regression bench. Match the
+# Synthetic silence, input chirps and verified onset-probe outputs. Match the
 # bytes so a recording copied over a fixture must be reviewed again.
 PUBLIC_SIGNAL_HASHES = {
+    "43861ec49ffccdb53654a51cf6e919976f00b0182329aa492feb7b4521510178",  # chirp-22050-1.buffered.wav
+    "b9ddc9f9e29d24dae990e299b64b1d35bb4cc7bced9bff0235cdbdcba018cf82",  # chirp-22050-1.progressive.wav
     "84b240e3f1ec8afbe489522c49bfa9ae0860ea7adf896badd50baa96e8f41535",  # zero.wav
     "ca4b9fe9030102d7f9c0c06ca3033446ca7bc856d30c991a37bef172205daf1c",  # chirp-16000-1.pcm
     "f0e2e52e1642d1c1ab9206411e8a1400d2077023fea52b2ad8cd0ec6722b4c43",  # chirp-22050-1-lead.pcm

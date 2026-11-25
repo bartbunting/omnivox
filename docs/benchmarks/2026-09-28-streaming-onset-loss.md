@@ -86,6 +86,27 @@ reference here, not a complete duration oracle. A fix needs onset, tail,
 tiny-input, reuse, cancellation and marker coverage, beyond total frame-count
 assertions.
 
+## Listen to the missing onset
+
+Play the [buffered reference chirp](data/2026-09-28-streaming-onset-loss/chirp-22050-1.buffered.wav)
+and then the [progressive chirp with the missing onset](data/2026-09-28-streaming-onset-loss/chirp-22050-1.progressive.wav).
+Both come from the 1.14.0 source probe processing the same
+[22.05 kHz mono input](data/2026-09-28-streaming-onset-loss/chirp-22050-1.pcm).
+The WAVs contain the original stereo float samples at 44.1 kHz, taken before
+playback. The progressive output starts 256 frames (5.805 ms) into the
+reference. The converters also differ at the tail, so comparing total duration
+alone misses the defect.
+
+You can measure the loss without an audio device. From the repository root,
+run these commands with SoX. The hashes match across the remaining 4,776
+reference frames after skipping its first 256.
+
+```sh
+cd docs/benchmarks/data/2026-09-28-streaming-onset-loss
+sox chirp-22050-1.buffered.wav -t f32 -L - trim 256s | sha256sum
+sox chirp-22050-1.progressive.wav -t f32 -L - trim 0 4776s | sha256sum
+```
+
 ## Other observations and limits
 
 Fresh `--play-wav` processes showed a separate intermittent startup effect:
@@ -114,20 +135,23 @@ observation.
   [isolated control](data/2026-09-28-streaming-onset-loss/source-control.json),
   [provenance](data/2026-09-28-streaming-onset-loss/provenance.json), and
   [checksums](data/2026-09-28-streaming-onset-loss/SHA256SUMS).
-- [Raw archive](data/2026-09-28-streaming-onset-loss/raw-data.tar.gz): captures,
-  packet timestamps/flags, inputs, reference WAVs, requests, configurations,
-  process logs, source outputs and exact executed exploratory scripts.
-  `recorded/analysis-final.json` supersedes the first exploratory analysis,
-  which did not handle negative alignment offsets correctly.
+- The [sanitised archive](data/2026-09-28-streaming-onset-loss/raw-data.tar.gz)
+  contains packet timings, configurations, redacted logs and exploratory scripts.
+  Audio members have size and checksum records. The two WAVs above wrap the
+  original `recorded/probe-chirp-22050-1.{buffered,progressive}.f32` sample
+  streams. `recorded/analysis-final.json` corrects the first analysis of
+  negative alignment offsets.
 - [Source reproducer](data/2026-09-28-streaming-onset-loss/reproduce_source.py),
   [Windows reproducer](data/2026-09-28-streaming-onset-loss/reproduce_windows.py),
   and [capture analysis](data/2026-09-28-streaming-onset-loss/analyze.py).
 
 Both saved reproducers were rerun successfully. The additional Windows run
 captured three 22.05 kHz mono utterances with apparent losses of 250, 251 and
-250 frames. Its recordings and the fresh source assertions are preserved in
-the separate [reproducer verification archive](data/2026-09-28-streaming-onset-loss/reproducer-verification.tar.gz).
-Reanalysis of the unpacked primary archive reproduces the saved JSON exactly.
+250 frames. The [verification archive](data/2026-09-28-streaming-onset-loss/reproducer-verification.tar.gz)
+retains the source assertions and identifiers for those recordings. The
+original full captures reproduced the saved loopback JSON exactly. Recomputing that
+historical JSON requires the private originals. The Windows reproducer below
+records a fresh run.
 
 Source reproduction requires NumPy and the pinned Rust toolchain:
 
