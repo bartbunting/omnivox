@@ -144,11 +144,8 @@ ADR when the existing extension policy does not settle the decision.
 
 ## Evidence and performance
 
-Preserve raw reports, measurements, fixtures, reproduction tools and provenance.
-New runs receive new identities; they do not overwrite old samples. Editorial
-link repairs may update report navigation without altering results or their
-historical qualification. Record a substantive correction explicitly with its
-reason, retaining the original observations.
+Give each rerun a new identity. Keep the original observations when correcting
+a report, and explain how the correction changes their interpretation.
 
 Before discarding a diary or plan, extract unique results into a compact dated
 evidence report and link existing raw artifacts. Mark missing raw data, commands,
@@ -161,6 +158,36 @@ Select affected workloads and criteria before measuring, preserve matched build
 conditions, and report uncertainty and missing coverage. A performance change
 needs relevant before/after evidence; documentation-only work does not require
 rerunning native benchmarks or making new performance claims.
+
+### What to keep from a benchmark
+
+Keep enough evidence for another developer to repeat the experiment, recalculate
+the result or examine the defect. Choose the public artifacts when you design
+the run so the harness can produce them directly.
+
+- **Commit the reproducible comparison.** Include the command and harness,
+  a synthetic input, the source revision, relevant build and runtime settings,
+  and compact per-trial measurements. Retain failures and outliers. Identify
+  excluded trials and give the reason. Say where timing starts and ends, such
+  as the keypress, first mixed frame or sound at the speaker.
+- **Review audio and traces individually.** When sound or event order
+  demonstrates the defect, keep the smallest sample that preserves it. A
+  synthetic input and matching output let someone hear or measure what changed.
+  For audio, verify the sample source and inspect the container metadata before
+  adding the file’s exact hash to the privacy check. For a trace, review the
+  event fields and any embedded payloads. The
+  [onset chirps](benchmarks/2026-09-28-streaming-onset-loss.md#listen-to-the-missing-onset)
+  show how to publish playable evidence with a sample-exact comparison.
+- **Keep working captures outside Git.** Full session logs, real utterances,
+  machine inventories, executable copies and repeated diagnostic bundles belong
+  with the private investigation. Extract the relevant timings, events or
+  synthetic reproducer. If a result still depends on a private original,
+  identify what was withheld and which checks a reader can perform from the
+  public files. Drop redundant working copies once the evidence is secured.
+
+Stage the publication files and run `make privacy-check`. Inspect archive
+contents and any binary you intend to share. The automated check recognises
+known patterns and reviewed audio hashes.
 
 ## Reading, editing and checking
 

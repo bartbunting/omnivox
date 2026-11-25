@@ -69,8 +69,10 @@
   new linked ADR. A proposed record remains proposed until its defined decision
   or implementation scope is explicitly accepted. Acceptance alone does not
   establish implementation, platform qualification or release publication.
-- Preserve benchmark raw data, test reports, fixtures, reproduction inputs and
-  provenance. Extract unique observations before retiring a plan or diary.
+- Follow [what to keep from a benchmark](docs/DOCUMENTATION-GUIDE.md#what-to-keep-from-a-benchmark)
+  before staging evidence. Preserve reproducible measurements and reviewed
+  fixtures. Keep private working captures outside Git. Extract unique
+  observations before retiring a plan or diary.
   Record missing evidence honestly. Reruns create new reports; link repairs must
   not alter historical measurements. Use `docs/benchmarks/README.md` for matched
   baseline comparisons and distinguish source timing from acoustic output.

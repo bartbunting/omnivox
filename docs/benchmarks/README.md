@@ -1,13 +1,14 @@
 # Benchmark Evidence
 
 This directory keeps dated performance measurements and functional acceptance
-reports. Performance packs retain raw samples, provenance, reproduction inputs
-and checksums where recorded; functional-only reports are labelled separately.
+reports. Performance packs retain per-trial measurements, provenance,
+reproduction inputs and checksums where recorded. Functional reports are
+labelled separately.
 The maintained harnesses are documented in the
 [tools reference](../../tools/README.md#server-lifecycle-benchmarks).
-Cross-engine suite inputs live under `plans/`; unmodified measurements and logs
-live under `data/`. A missing raw artifact or measurement is a coverage gap,
-not an implied successful result.
+Cross-engine suite inputs live under `plans/`. Published measurements and
+reviewed artifacts live under `data/`. Each report identifies gaps in its
+evidence.
 
 The publication copies use example paths and remove captured speech and
 machine identifiers. Archived recordings and compiled payloads have a
@@ -203,6 +204,8 @@ samples and a reproducible comparison.
 
 ## Preservation policy
 
+When preparing a pack, follow
+[what to keep from a benchmark](../DOCUMENTATION-GUIDE.md#what-to-keep-from-a-benchmark).
 Treat a committed evidence pack as immutable. Do not replace its raw samples
 or revise measurements in place. A rerun gets a new date/build identifier and
 a new report, even when it supersedes an earlier result.
@@ -212,9 +215,8 @@ sample count, clock, instrumentation point, and important limitations. In
 particular, mixer-source consumption must not be described as physical audible
 onset. Reports collected with null output must say so explicitly; their
 terminal timings do not include waveform duration and are not comparable with
-device-output terminal timings. Preserve the raw samples so reviewers can
-recompute percentiles and inspect outliers instead of relying only on a summary
-table.
+device-output terminal timings. Retain per-trial measurements so reviewers can
+recompute percentiles and inspect outliers.
 
 From a data directory, verify one pack with:
 
