@@ -72,10 +72,10 @@
    Compiling num-integer v0.1.46
    Compiling num-complex v0.4.6
    Compiling subtle v2.6.1
-   Compiling omnivox-tts v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-tts)
-   Compiling omnivox-flite-sys v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-flite-sys)
-   Compiling omnivox-rutts-sys v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-rutts-sys)
-   Compiling omnivox-tgspeechbox-sys v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-tgspeechbox-sys)
+   Compiling omnivox-tts v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-tts)
+   Compiling omnivox-flite-sys v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-flite-sys)
+   Compiling omnivox-rutts-sys v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-rutts-sys)
+   Compiling omnivox-tgspeechbox-sys v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-tgspeechbox-sys)
    Compiling ring v0.17.14
    Compiling alsa v0.9.1
    Compiling which v4.4.2
@@ -89,7 +89,7 @@
    Compiling webpki-roots v1.0.9
    Compiling utf8-zero v0.8.1
    Compiling percent-encoding v2.3.2
-   Compiling omnivox-cli v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-cli)
+   Compiling omnivox-cli v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-cli)
    Compiling block-buffer v0.12.1
    Compiling crypto-common v0.2.2
    Compiling ureq-proto v0.6.3
@@ -104,17 +104,17 @@
    Compiling rustls-webpki v0.103.15
    Compiling realfft v3.5.0
    Compiling rubato v0.16.2
-   Compiling omnivox-core v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-core)
-   Compiling omnivox-audio v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-audio)
+   Compiling omnivox-core v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-core)
+   Compiling omnivox-audio v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-audio)
    Compiling espeak-rs-sys v0.1.9
-   Compiling omnivox-piper-sys v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-piper-sys)
-error: failed to run custom build command for `omnivox-piper-sys v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-piper-sys)`
+   Compiling omnivox-piper-sys v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-piper-sys)
+error: failed to run custom build command for `omnivox-piper-sys v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-piper-sys)`
 
 Caused by:
   process didn't exit successfully: `/tmp/ov118/debug/build/omnivox-piper-sys-af207bfae3359c30/build-script-build` (exit status: 101)
   --- stderr
 
   thread 'main' (1507356) panicked at omnivox-piper-sys/build.rs:204:9:
-  verified Piper input PREPARED.json is missing under /home/bart/src/omnivox/target/piper-inputs/1.7.0; run `python3 tools/prepare_piper_inputs.py --target x86_64-unknown-linux-gnu` first
+  verified Piper input PREPARED.json is missing under /home/example/src/omnivox/target/piper-inputs/1.7.0; run `python3 tools/prepare_piper_inputs.py --target x86_64-unknown-linux-gnu` first
   note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 warning: build failed, waiting for other jobs to finish...

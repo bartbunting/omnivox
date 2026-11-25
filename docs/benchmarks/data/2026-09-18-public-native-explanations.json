@@ -3167,7 +3167,7 @@
       "sequence": 1,
       "type": "utterance_started",
       "utterance_id": 1,
-      "text": "A heading",
+      "text": "[redacted]",
       "engine_id": "dectalk",
       "actual_voice": {
         "engine_id": "dectalk",
@@ -3373,7 +3373,7 @@
       "sequence": 14,
       "type": "utterance_started",
       "utterance_id": 2,
-      "text": "Plain again",
+      "text": "[redacted]",
       "engine_id": "dectalk",
       "actual_voice": {
         "engine_id": "dectalk",

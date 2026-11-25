@@ -11,7 +11,7 @@
   "windows_builds": [
     {
       "label": "baseline",
-      "directory": "/mnt/c/Users/bart/AppData/Local/Temp/omnivox-onset-fix-_2s0bzwk-baseline",
+      "directory": "/mnt/c/Users/example/AppData/Local/Temp/omnivox-onset-fix-_2s0bzwk-baseline",
       "sha256": "7ac8192048c29c1add33e96112be5d3067e101aa829c52d85f254f548589ee63",
       "command": [
         "cargo",
@@ -33,7 +33,7 @@
     },
     {
       "label": "fixed",
-      "directory": "/mnt/c/Users/bart/AppData/Local/Temp/omnivox-onset-fix-_2s0bzwk-fixed",
+      "directory": "/mnt/c/Users/example/AppData/Local/Temp/omnivox-onset-fix-_2s0bzwk-fixed",
       "sha256": "69112b14c8556af8f375d7ca35daadbae584820db26c9e688d65ccc5d6101896",
       "command": [
         "cargo",

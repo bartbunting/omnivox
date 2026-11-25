@@ -1,7 +1,7 @@
 {
   "settings": {
     "output": ".benchmarks/dectalk-letter-buffer-2026-09-20/candidate-85-1",
-    "program": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/eb2cbad94a72d0cd/omnivox.exe",
+    "program": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/eb2cbad94a72d0cd/omnivox.exe",
     "engine": "dectalk",
     "voice": "paul",
     "rate": "85",

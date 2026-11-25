@@ -27,14 +27,14 @@
     Checking tracing-core v0.1.36
     Checking const-oid v0.10.2
     Checking zmij v1.0.23
-   Compiling omnivox-tts v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-tts)
+   Compiling omnivox-tts v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-tts)
     Checking ogg v0.8.0
     Checking base64 v0.22.1
     Checking cpufeatures v0.3.1
    Compiling clang-sys v1.8.1
-   Compiling omnivox-flite-sys v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-flite-sys)
-   Compiling omnivox-rutts-sys v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-rutts-sys)
-   Compiling omnivox-tgspeechbox-sys v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-tgspeechbox-sys)
+   Compiling omnivox-flite-sys v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-flite-sys)
+   Compiling omnivox-rutts-sys v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-rutts-sys)
+   Compiling omnivox-tgspeechbox-sys v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-tgspeechbox-sys)
     Checking zeroize v1.9.0
     Checking untrusted v0.9.0
     Checking bytes v1.11.1
@@ -44,7 +44,7 @@
     Checking rustls-pki-types v1.15.1
     Checking utf8-zero v0.8.1
     Checking lewton v0.10.2
-   Compiling omnivox-cli v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-cli)
+   Compiling omnivox-cli v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-cli)
     Checking percent-encoding v2.3.2
     Checking aho-corasick v1.1.4
     Checking tracing-log v0.2.0
@@ -78,18 +78,18 @@
    Compiling bindgen v0.69.5
     Checking rustls v0.23.45
     Checking regex v1.12.3
-    Checking omnivox-core v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-core)
+    Checking omnivox-core v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-core)
     Checking realfft v3.5.0
     Checking rubato v0.16.2
     Checking ureq v3.3.0
-    Checking omnivox-audio v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-audio)
+    Checking omnivox-audio v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-audio)
    Compiling espeak-rs-sys v0.1.9
-   Compiling omnivox-piper-sys v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-piper-sys)
-    Checking omnivox-helper-host v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-helper-host)
-    Checking omnivox-linux-helpers v1.18.0 (/home/bart/src/omnivox-release-1.18.0/linux-helpers)
-    Checking omnivox-rutts-helper v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-rutts-helper)
-    Checking omnivox-rhvoice-helper v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-rhvoice-helper)
-    Checking omnivox-flite-helper v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-flite-helper)
-    Checking omnivox-mbrola-helper v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-mbrola-helper)
-    Checking omnivox-tgspeechbox-helper v1.18.0 (/home/bart/src/omnivox-release-1.18.0/omnivox-tgspeechbox-helper)
+   Compiling omnivox-piper-sys v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-piper-sys)
+    Checking omnivox-helper-host v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-helper-host)
+    Checking omnivox-linux-helpers v1.18.0 (/home/example/src/omnivox-release-1.18.0/linux-helpers)
+    Checking omnivox-rutts-helper v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-rutts-helper)
+    Checking omnivox-rhvoice-helper v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-rhvoice-helper)
+    Checking omnivox-flite-helper v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-flite-helper)
+    Checking omnivox-mbrola-helper v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-mbrola-helper)
+    Checking omnivox-tgspeechbox-helper v1.18.0 (/home/example/src/omnivox-release-1.18.0/omnivox-tgspeechbox-helper)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 53.82s

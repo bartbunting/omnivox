@@ -6,7 +6,7 @@ an isolated scheduling diagnostic, not speech or acoustic latency.
 import hashlib,json,subprocess
 from pathlib import Path
 root=Path(__file__).resolve().parent
-repo=Path('/home/bart/src/omnivox')
+repo=Path('/home/example/src/omnivox')
 source=repo/'omnivox-cli/src/engine_execution.rs'
 baseline=subprocess.check_output(['git','show','3700d42:omnivox-cli/src/engine_execution.rs'],cwd=repo,text=True)
 current=source.read_text()

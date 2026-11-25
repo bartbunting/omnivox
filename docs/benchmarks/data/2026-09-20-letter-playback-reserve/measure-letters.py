@@ -31,12 +31,12 @@ if a.iterations < 1 or a.gap_ms < 0:
 a.output.mkdir(parents=True, exist_ok=False)
 os.environ.update(
     OMNIVOX_PROGRAM=a.program,
-    OMNIVOX_DECTALK_DLL='C:/Users/bart/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll',
-    ESPEAK_NG_DATA='C:/Users/bart/AppData/Local/Emacsvox/Omnivox/espeak-data/9a2e176369cfe0b982737abf6c26037f21d2b9af2a2fabcc08062864d0157718',
+    OMNIVOX_DECTALK_DLL='C:/Users/example/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll',
+    ESPEAK_NG_DATA='C:/Users/example/AppData/Local/Emacsvox/Omnivox/espeak-data/9a2e176369cfe0b982737abf6c26037f21d2b9af2a2fabcc08062864d0157718',
     RUST_LOG='info,omnivox_audio::output=debug', EMACSVOX_OMNIVOX_DIAGNOSTIC='1',
     OMNIVOX_LOG_DIRECTORY=str(a.output / 'logs'),
 )
-spec = importlib.util.spec_from_file_location('benchmark', '/home/bart/src/omnivox/tools/benchmark_server.py')
+spec = importlib.util.spec_from_file_location('benchmark', '/home/example/src/omnivox/tools/benchmark_server.py')
 b = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(b)
 
@@ -49,7 +49,7 @@ def integer(line, key):
 class Session(b.ServerSession):
     def __init__(self):
         self.events = queue.Queue()
-        super().__init__(['/home/bart/src/emacsvox/servers/omnivox', '--audio-output', a.backend], a.engine, 20)
+        super().__init__(['/home/example/src/emacsvox/servers/omnivox', '--audio-output', a.backend], a.engine, 20)
 
     def _read_stderr(self):
         for line in self.process.stderr:

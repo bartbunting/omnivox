@@ -6,27 +6,27 @@
   "windows_os": "Microsoft Windows NT 10.0.26200.0",
   "programs": {
     "linux_debug": {
-      "path": "/home/bart/ov113.v3MoTB/debug/omnivox",
+      "path": "/home/example/ov113.v3MoTB/debug/omnivox",
       "sha256": "ba2ff5f948f7fd50e3c4b20c2ab0df23459088f1346ccfe6df0d8d5b1fe60d31",
       "bytes": 152947752
     },
     "windows_release": {
-      "path": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/b30b362ffab3bb87/omnivox.exe",
+      "path": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/b30b362ffab3bb87/omnivox.exe",
       "sha256": "da3e5e13d9b86322f13a6bd16a80de9e7e9bed440dbf8541f0af84baa1988325",
       "bytes": 14905344
     }
   },
   "windows_staging": {
-    "command": "make windows-omnivox-dev OMNIVOX_RUNTIME_DIR=/home/bart/src/omnivox/target/speech-defaults-windows",
-    "cwd": "/home/bart/src/emacsvox",
-    "native_runtime": "C:\\Users\\bart\\AppData\\Local\\Emacsvox\\Omnivox\\runtime\\b30b362ffab3bb87",
+    "command": "make windows-omnivox-dev OMNIVOX_RUNTIME_DIR=/home/example/src/omnivox/target/speech-defaults-windows",
+    "cwd": "/home/example/src/emacsvox",
+    "native_runtime": "C:\\Users\\example\\AppData\\Local\\Emacsvox\\Omnivox\\runtime\\b30b362ffab3bb87",
     "provenance_file": "windows-PROVENANCE",
     "installed_launcher_changed": false
   },
   "linux_environment": {
-    "CARGO_TARGET_DIR": "/home/bart/ov113.v3MoTB",
+    "CARGO_TARGET_DIR": "/home/example/ov113.v3MoTB",
     "CARGO_INCREMENTAL": "0",
-    "OMNIVOX_PIPER_INPUTS_DIR": "/home/bart/src/omnivox/target/piper-inputs/1.7.0/x86_64-unknown-linux-gnu"
+    "OMNIVOX_PIPER_INPUTS_DIR": "/home/example/src/omnivox/target/piper-inputs/1.7.0/x86_64-unknown-linux-gnu"
   },
   "fixture_sources": [
     {

@@ -1,14 +1,14 @@
 {
   "programs": {
-    "before": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe",
-    "after": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe"
+    "before": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe",
+    "after": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe"
   },
   "jobs": [
     {
       "name": "slot-wakeup",
       "command": [
         "/usr/bin/python3",
-        "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/measure-slot-wakeup.py"
+        "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/measure-slot-wakeup.py"
       ],
       "exit_code": 0
     },
@@ -16,10 +16,10 @@
       "name": "before-letters-0",
       "command": [
         "/usr/bin/python3",
-        "/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-letters.py",
-        "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/before-letters-0",
+        "/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-letters.py",
+        "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/before-letters-0",
         "--program",
-        "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe",
+        "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe",
         "--letters",
         "abcdefghijklmnopqrstuvwxyzA",
         "--iterations",
@@ -33,10 +33,10 @@
       "name": "after-letters-0",
       "command": [
         "/usr/bin/python3",
-        "/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-letters.py",
-        "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-letters-0",
+        "/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-letters.py",
+        "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-letters-0",
         "--program",
-        "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
+        "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
         "--letters",
         "abcdefghijklmnopqrstuvwxyzA",
         "--iterations",
@@ -50,10 +50,10 @@
       "name": "after-letters-1",
       "command": [
         "/usr/bin/python3",
-        "/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-letters.py",
-        "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-letters-1",
+        "/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-letters.py",
+        "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-letters-1",
         "--program",
-        "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
+        "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
         "--letters",
         "abcdefghijklmnopqrstuvwxyzA",
         "--iterations",
@@ -67,10 +67,10 @@
       "name": "before-letters-1",
       "command": [
         "/usr/bin/python3",
-        "/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-letters.py",
-        "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/before-letters-1",
+        "/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-letters.py",
+        "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/before-letters-1",
         "--program",
-        "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe",
+        "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe",
         "--letters",
         "abcdefghijklmnopqrstuvwxyzA",
         "--iterations",
@@ -84,10 +84,10 @@
       "name": "before-bursts",
       "command": [
         "/usr/bin/python3",
-        "/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py",
-        "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/before-bursts",
+        "/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py",
+        "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/before-bursts",
         "--program",
-        "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe"
+        "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe"
       ],
       "exit_code": 0
     },
@@ -95,10 +95,10 @@
       "name": "after-bursts",
       "command": [
         "/usr/bin/python3",
-        "/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py",
-        "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-bursts",
+        "/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-bursts.py",
+        "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-bursts",
         "--program",
-        "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe"
+        "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe"
       ],
       "exit_code": 0
     },
@@ -106,10 +106,10 @@
       "name": "after-slow",
       "command": [
         "/usr/bin/python3",
-        "/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-letters.py",
-        "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-slow",
+        "/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-letters.py",
+        "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-slow",
         "--program",
-        "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
+        "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
         "--iterations",
         "6",
         "--rate",
@@ -121,10 +121,10 @@
       "name": "after-fast",
       "command": [
         "/usr/bin/python3",
-        "/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-letters.py",
-        "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-fast",
+        "/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-letter-playback-reserve/measure-letters.py",
+        "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/after-fast",
         "--program",
-        "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
+        "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
         "--iterations",
         "6",
         "--rate",
@@ -136,12 +136,12 @@
       "name": "ordinary-lines",
       "command": [
         "/usr/bin/python3",
-        "/home/bart/src/emacsvox/.benchmarks/dectalk-reset-implementation-2026-09-20/run-server-lines.py",
-        "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/ordinary-lines",
+        "/home/example/src/emacsvox/.benchmarks/dectalk-reset-implementation-2026-09-20/run-server-lines.py",
+        "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/ordinary-lines",
         "--target",
-        "before=/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe",
+        "before=/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe",
         "--target",
-        "after=/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
+        "after=/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
         "--iterations",
         "30",
         "--repeats",
@@ -153,16 +153,16 @@
       "name": "custom-lines",
       "command": [
         "/usr/bin/python3",
-        "/home/bart/src/omnivox/docs/benchmarks/data/2026-09-20-dectalk-batched-parameters/compare-server.py",
-        "/home/bart/src/emacsvox/.benchmarks/responsiveness-2026-09-20/custom-lines",
+        "/home/example/src/omnivox/docs/benchmarks/data/2026-09-20-dectalk-batched-parameters/compare-server.py",
+        "/home/example/src/emacsvox/.benchmarks/responsiveness-2026-09-20/custom-lines",
         "--emacsvox",
-        "/home/bart/src/emacsvox",
+        "/home/example/src/emacsvox",
         "--plan",
-        "/home/bart/src/emacsvox/.benchmarks/voices.json",
+        "/home/example/src/emacsvox/.benchmarks/voices.json",
         "--target",
-        "before=/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe",
+        "before=/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/6414dbbfa3e8543a/omnivox.exe",
         "--target",
-        "after=/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
+        "after=/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/577414114415d7b0/omnivox.exe",
         "--iterations",
         "20",
         "--repeats",

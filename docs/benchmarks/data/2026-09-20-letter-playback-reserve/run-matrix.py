@@ -1,7 +1,7 @@
 import json,subprocess,time
 from pathlib import Path
-root=Path('/home/bart/src/emacsvox/.benchmarks/dectalk-letter-buffer-2026-09-20')
-programs={k:'/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/'+v+'/omnivox.exe' for k,v in [('baseline','f8b3b04d3243ee76'),('final','d214e1ecc77ec84f')]}
+root=Path('/home/example/src/emacsvox/.benchmarks/dectalk-letter-buffer-2026-09-20')
+programs={k:'/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/'+v+'/omnivox.exe' for k,v in [('baseline','f8b3b04d3243ee76'),('final','d214e1ecc77ec84f')]}
 jobs=[('final','matched',[]),('baseline','matched',[]),('baseline','alphabet',['--letters','abcdefghijklmnopqrstuvwxyz','--iterations','5']),('final','alphabet',['--letters','abcdefghijklmnopqrstuvwxyz','--iterations','5']),('final','slow',['--rate','50','--iterations','8','--gap-ms','450']),('final','fast',['--rate','150','--iterations','8']),('baseline','eloquence',['--engine','eloquence','--voice','v1','--iterations','8']),('final','eloquence',['--engine','eloquence','--voice','v1','--iterations','8'])]
 manifest=[]
 for target,label,args in jobs:

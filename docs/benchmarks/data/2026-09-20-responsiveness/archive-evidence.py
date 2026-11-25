@@ -1,7 +1,7 @@
 import gzip,hashlib,json,subprocess
 from pathlib import Path
 root=Path(__file__).resolve().parent
-repo=Path('/home/bart/src/omnivox')
+repo=Path('/home/example/src/omnivox')
 dest=repo/'docs/benchmarks/data/2026-09-20-responsiveness'
 dest.mkdir(parents=True,exist_ok=False)
 records={}
@@ -16,9 +16,9 @@ for p in sorted(files):
  target.write_bytes(gzip.compress(data,mtime=0) if packed else data)
  records[str(rel)]={'original_path':str(p),'original_sha256':hashlib.sha256(data).hexdigest(),'original_bytes':len(data),'stored_sha256':hashlib.sha256(target.read_bytes()).hexdigest()}
 inputs={}
-for path in [repo/'omnivox-cli/src/engine_execution.rs',repo/'windows-helpers/dectalk/OmnivoxDectalkCapture.cs',repo/'tools/DectalkExecutionAudit.cs',repo/'tools/test_helper6_dectalk.py',repo/'tools/stress_helper.py',repo/'tools/benchmark_server.py',Path('/home/bart/src/emacsvox/utils/voice_benchmark.py'),Path('/home/bart/src/emacsvox/utils/voice_benchmark_server.py'),Path('/home/bart/src/emacsvox/.benchmarks/dectalk-reset-implementation-2026-09-20/run-server-lines.py'),Path('/home/bart/src/dectalk/src/dapi/src/api/ttsapi.c'),Path('/mnt/c/Users/bart/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll'),Path('/mnt/c/Users/bart/AppData/Local/Omnivox/runtimes/dectalk/x86/dtalk_us.dic'),root/'timer-probe/bin/OmnivoxDectalkHelper32.exe',root/'stop-probe/bin/OmnivoxDectalkHelper32.exe']:
+for path in [repo/'omnivox-cli/src/engine_execution.rs',repo/'windows-helpers/dectalk/OmnivoxDectalkCapture.cs',repo/'tools/DectalkExecutionAudit.cs',repo/'tools/test_helper6_dectalk.py',repo/'tools/stress_helper.py',repo/'tools/benchmark_server.py',Path('/home/example/src/emacsvox/utils/voice_benchmark.py'),Path('/home/example/src/emacsvox/utils/voice_benchmark_server.py'),Path('/home/example/src/emacsvox/.benchmarks/dectalk-reset-implementation-2026-09-20/run-server-lines.py'),Path('/home/example/src/dectalk/src/dapi/src/api/ttsapi.c'),Path('/mnt/c/Users/example/AppData/Local/Omnivox/runtimes/dectalk/x86/DECtalk.dll'),Path('/mnt/c/Users/example/AppData/Local/Omnivox/runtimes/dectalk/x86/dtalk_us.dic'),root/'timer-probe/bin/OmnivoxDectalkHelper32.exe',root/'stop-probe/bin/OmnivoxDectalkHelper32.exe']:
  inputs[str(path)]={'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'bytes':path.stat().st_size}
-index={'source_commit':'bd95655b2e0ec729b5482189e7906057056c0ce1','emacsvox_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd='/home/bart/src/emacsvox',text=True).strip(),'dectalk_source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd='/home/bart/src/dectalk',text=True).strip(),'before_runtime':'6414dbbfa3e8543a','after_runtime':'577414114415d7b0','full_candidate_base':'626ad994ff49f015','measurement_limits':['software timing; muted device or null backend','private helper timer experiment has exact matched PCM/marker sequences','native macOS and acoustic onset not measured','stop-grace experiment not deployed'],'observed_inputs':inputs,'files':records}
+index={'source_commit':'bd95655b2e0ec729b5482189e7906057056c0ce1','emacsvox_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd='/home/example/src/emacsvox',text=True).strip(),'dectalk_source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd='/home/example/src/dectalk',text=True).strip(),'before_runtime':'6414dbbfa3e8543a','after_runtime':'577414114415d7b0','full_candidate_base':'626ad994ff49f015','measurement_limits':['software timing; muted device or null backend','private helper timer experiment has exact matched PCM/marker sequences','native macOS and acoustic onset not measured','stop-grace experiment not deployed'],'observed_inputs':inputs,'files':records}
 (dest/'index.json').write_text(json.dumps(index,indent=2)+'\n')
 lines=[]
 for p in sorted(dest.rglob('*')):

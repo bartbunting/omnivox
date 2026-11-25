@@ -1,4 +1,4 @@
-Run from /home/bart/src/omnivox-release-1.18.0:
+Run from /home/example/src/omnivox-release-1.18.0:
 
 source docs/benchmarks/data/2026-10-16-1.18-candidate/build-env.sh
 make fmt-check
@@ -10,7 +10,7 @@ make build
 python3 docs/benchmarks/data/2026-10-16-1.18-candidate/package-candidate.py
 python3 tools/verify_release.py --archive target/release-candidate/omnivox-1.18.0-linux-x64.tar.gz --checksums target/release-candidate/sha256sums.txt --version 1.18.0 --platform linux --arch x86_64 --engines espeak --require-tgspeechbox
 make docs-check
-make docs-check-paired EMACSVOX_SOURCE_DIRECTORY=/home/bart/src/emacsvox
+make docs-check-paired EMACSVOX_SOURCE_DIRECTORY=/home/example/src/emacsvox
 git diff --check
 
 The initial workspace attempt set OMNIVOX_PIPER_INPUTS_DIR to its parent

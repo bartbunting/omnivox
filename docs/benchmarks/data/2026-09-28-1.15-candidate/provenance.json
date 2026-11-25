@@ -20,7 +20,7 @@
     "most punctuation level",
     "live configuration reload"
   ],
-  "windows_program": "/mnt/c/Users/bart/AppData/Local/Emacsvox/Omnivox/runtime/6b22b22f62c6f7b7/omnivox.exe",
+  "windows_program": "/mnt/c/Users/example/AppData/Local/Emacsvox/Omnivox/runtime/6b22b22f62c6f7b7/omnivox.exe",
   "windows_executable_sha256": "d5fa8fa3a7f33e683d7c9601f32d32621f19106eaa3edb30707b8045f5c37b47",
   "windows_build_id": "6b22b22f62c6f7b7",
   "windows_editor_checks": "passed after correcting two probe path assumptions"

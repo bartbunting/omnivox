@@ -6,6 +6,7 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 import pathlib
 import time
 
@@ -232,7 +233,10 @@ def run(program, dll):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('program', type=pathlib.Path)
-    parser.add_argument('--dll', default=r'C:\Users\bart\AppData\Local\Omnivox\runtimes\dectalk\x86\DECtalk.dll')
+    local = os.environ.get('LOCALAPPDATA')
+    runtime = str(pathlib.PureWindowsPath(local, 'Omnivox', 'runtimes', 'dectalk', 'x86', 'DECtalk.dll')) if local else None
+    parser.add_argument('--dll', default=runtime, required=runtime is None,
+                        help='Windows path to the installed DECtalk.dll')
     parser.add_argument('--output', type=pathlib.Path, required=True)
     args = parser.parse_args()
     result = run(args.program.resolve(), args.dll)
