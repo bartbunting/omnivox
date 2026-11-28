@@ -346,7 +346,7 @@ optional `speech` and `audio` objects. Helper manifests still require `schema: 1
 
 | `speech` member | Default | Inclusive allowed range |
 | --- | --- | --- |
-| `max_chunk_words` | 15 | Integer 1–100 whitespace-delimited words. |
+| `max_chunk_words` | 30 | Integer 1–100 whitespace-delimited words. |
 
 Omitting `max_chunk_words` keeps its default. Reject null, fractions, strings
 and out-of-range word limits. Unknown members fail throughout the configuration.

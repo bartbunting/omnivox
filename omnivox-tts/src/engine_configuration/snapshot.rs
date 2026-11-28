@@ -336,7 +336,11 @@ impl From<&LaunchSnapshot> for SnapshotWire {
 impl SnapshotWire {
     fn restore(self) -> Result<LaunchSnapshot> {
         let mut speech = match (self.schema, self.speech, self.speech_defaults) {
-            (1, None, None) => SpeechConfiguration::default(),
+            (1, None, None) => SpeechConfiguration {
+                // Schema 1 carried no field for its fixed 15-word limit.
+                max_chunk_words: ChunkWordLimit::try_from(15).expect("valid schema 1 word limit"),
+                ..SpeechConfiguration::default()
+            },
             (2, Some(speech), None) => SpeechConfiguration {
                 max_chunk_words: speech.max_chunk_words,
                 ..SpeechConfiguration::default()

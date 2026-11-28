@@ -21,6 +21,9 @@ Versioning for published releases.
 
 ### Changed
 
+- Raise the default speech chunk limit from 15 to 30 words to reduce mid-phrase
+  pauses in ordinary prose. Set `speech.max_chunk_words` to 15 to keep the
+  previous limit.
 - Upgrade device playback to Rodio 0.23 and CPAL 0.18.2, retaining WAV/Vorbis
   decoding, canonical stereo mixing and the Windows default-output recovery path.
 

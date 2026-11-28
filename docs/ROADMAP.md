@@ -252,8 +252,6 @@ markers. Measure physical output, underruns, device changes and competing load.
 
 The bounded word limit and saved speech defaults are implemented in
 [configuration version 2](reference/engine-configuration.md#configuration-version-2).
-Keep the word-limit default at 15; native listening and matched comparisons across engines
-remain necessary before recommending a different default.
 Reset restores the saved speech baseline under
 [ADR 0009](adr/0009-local-speech-preferences.md#keep-speech-defaults-and-host-policy-distinct); client commands can override it again.
 The [capital-letter cue](reference/engine-configuration.md#capital-letter-pitch)

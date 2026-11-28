@@ -52,11 +52,17 @@ delays, and restores the captured file defaults; subsequent client commands may
 override them again. Explicit voice styles keep their existing precedence.
 
 Chunk size is a bounded host policy applied before engine selection to ordinary,
-immediate, preview and structured speech. Preserve the 15-word default,
+immediate, preview and structured speech. Use a 30-word default. Preserve
 sentence/clause preference, UTF-8 source mapping and the same prepared chunk on
 fallback. Reset retains this policy. Word count never replaces byte, PCM,
 timeline-action, cancellation or ownership limits; requested silence remains
 capped at 15 seconds and the accepted playback reserve is unchanged.
+
+On 2026-11-28 the default increased from 15 to 30 so ordinary clauses can
+stay in one synthesis call. In a Windows listening comparison, the longer
+window removed the reported mid-phrase break with eSpeak and Eloquence, and
+the listener perceived no change in starting, stopping or line navigation.
+[Issue #2 listening results](https://github.com/bartbunting/omnivox/issues/2#issuecomment-7232012787).
 
 The isolated-capital cue uses a global absolute host pitch with optional
 per-engine overrides or an off setting. Preserve the default cue of `1.5`; off

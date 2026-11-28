@@ -83,7 +83,7 @@ fn speech_preferences_require_schema_two_and_a_bounded_integer() {
     ] {
         assert_eq!(
             parse_config(&value).unwrap().speech.max_chunk_words.get(),
-            15
+            30
         );
     }
     for limit in [1, 3, 15, 30, 100] {

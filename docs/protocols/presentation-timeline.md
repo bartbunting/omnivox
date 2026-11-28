@@ -148,7 +148,7 @@ speech window may own at most 512 combined client actions and internal
 capitalization anchors. Logical voice, action, replacement, and effect-state
 IDs are at most 128 UTF-8 bytes; audio paths are at most 4096 UTF-8 bytes.
 The host's [chunk limit](../reference/engine-configuration.md#configuration-version-2)
-defaults to 15 words and may be configured from 1 through 100. This local setting
+defaults to 30 words and may be configured from 1 through 100. This local setting
 does not change the wire format or raise the 512-action bound; admission and
 synthesis use the same frozen limit.
 

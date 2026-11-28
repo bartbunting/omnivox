@@ -503,7 +503,7 @@ mod tests {
                 default: omnivox_core::settings::CapitalPitch::Off,
                 ..CapitalPitchSettings::default()
             }),
-            chunk_words: ChunkWordLimit::try_from(30).unwrap(),
+            chunk_words: ChunkWordLimit::try_from(15).unwrap(),
         };
         let prepared = candidate.clone();
         let (runtime, receiver) = fixture_policy(&state, Box::new(move || Ok(prepared.clone())));
@@ -523,7 +523,7 @@ mod tests {
             runtime.begin(operation, Scope::Host).outcome,
             Outcome::Applied
         );
-        assert_eq!(admitted.max_chunk_words.get(), 15);
+        assert_eq!(admitted.max_chunk_words.get(), 30);
         assert_eq!(admitted.speech_defaults.rate, 0.5);
         assert_eq!(
             admitted.punctuation_tables.all[&'!'].as_deref(),
@@ -532,7 +532,7 @@ mod tests {
         state.reset();
         assert_eq!(state.current_voice, "saved voice");
         assert_eq!(state.speech_rate, 0.7);
-        assert_eq!(state.max_chunk_words.get(), 30);
+        assert_eq!(state.max_chunk_words.get(), 15);
         assert!(Arc::ptr_eq(&state.capital_pitch, &candidate.capitals));
         assert!(Arc::ptr_eq(&state.punctuation_tables, &candidate.tables));
     }
@@ -541,7 +541,7 @@ mod tests {
     fn punctuation_scope_compares_current_host_policy_and_rejects_mixed_edits() {
         let mut state = TtsState::new();
         let candidate = Arc::new(Mutex::new(Policy::from_state(&state)));
-        candidate.lock().unwrap().chunk_words = ChunkWordLimit::try_from(30).unwrap();
+        candidate.lock().unwrap().chunk_words = ChunkWordLimit::try_from(15).unwrap();
         let source = Arc::clone(&candidate);
         let (runtime, receiver) =
             fixture_policy(&state, Box::new(move || Ok(source.lock().unwrap().clone())));
@@ -555,7 +555,7 @@ mod tests {
             runtime.status().last_operation.unwrap().outcome,
             Outcome::Rejected
         );
-        assert_eq!(state.max_chunk_words.get(), 15);
+        assert_eq!(state.max_chunk_words.get(), 30);
         runtime.begin(request(&runtime, 2), Scope::Host);
         install(&runtime, &receiver, &mut state);
         candidate.lock().unwrap().tables = tables("after host reload");
@@ -565,7 +565,7 @@ mod tests {
             runtime.status().last_operation.unwrap().outcome,
             Outcome::Applied
         );
-        assert_eq!(state.max_chunk_words.get(), 30);
+        assert_eq!(state.max_chunk_words.get(), 15);
         assert_eq!(
             state.punctuation_tables.all[&'!'].as_deref(),
             Some("after host reload")

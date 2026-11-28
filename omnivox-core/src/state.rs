@@ -304,7 +304,7 @@ mod tests {
     #[test]
     fn test_reset() {
         let mut state = TtsState {
-            max_chunk_words: ChunkWordLimit::try_from(30).unwrap(),
+            max_chunk_words: ChunkWordLimit::try_from(15).unwrap(),
             current_voice: String::from("en-GB:Daniel"),
             pitch_multiplier: 1.5,
             ..TtsState::default()
@@ -313,7 +313,7 @@ mod tests {
         state.reset();
         assert_eq!(state.current_voice, "en-US");
         assert_eq!(state.pitch_multiplier, 1.0);
-        assert_eq!(state.max_chunk_words.get(), 30);
+        assert_eq!(state.max_chunk_words.get(), 15);
     }
 
     #[test]
@@ -330,7 +330,7 @@ mod tests {
             character_scale: 1.5,
         });
         let mut state = TtsState::from_speech_defaults(Arc::clone(&defaults));
-        state.max_chunk_words = ChunkWordLimit::try_from(30).unwrap();
+        state.max_chunk_words = ChunkWordLimit::try_from(15).unwrap();
         Arc::make_mut(&mut state.punctuation_tables)
             .some
             .insert('’', Some("single quote".into()));
@@ -376,7 +376,7 @@ mod tests {
                 state.capitalization_presentation,
                 CapitalizationPresentation::None
             );
-            assert_eq!(state.max_chunk_words.get(), 30);
+            assert_eq!(state.max_chunk_words.get(), 15);
             assert!(Arc::ptr_eq(&state.speech_defaults, &defaults));
             assert!(Arc::ptr_eq(&state.capital_pitch, &admitted.capital_pitch));
             assert!(Arc::ptr_eq(

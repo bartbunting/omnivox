@@ -110,10 +110,10 @@ fn complete_record_round_trips_without_files_or_environment_reads() {
 #[test]
 fn speech_preferences_survive_complete_snapshot_round_trips() {
     let mut resolved = resolved(None);
-    resolved.speech.max_chunk_words = ChunkWordLimit::try_from(30).unwrap();
+    resolved.speech.max_chunk_words = ChunkWordLimit::try_from(15).unwrap();
     let snapshot = LaunchSnapshot::prepare(resolved, None, "".into(), false).unwrap();
     let decoded = LaunchSnapshot::parse(&snapshot.to_bytes().unwrap()).unwrap();
-    assert_eq!(decoded.resolved().speech.max_chunk_words.get(), 30);
+    assert_eq!(decoded.resolved().speech.max_chunk_words.get(), 15);
     for value in [
         json!(null),
         json!({}),
@@ -175,13 +175,13 @@ fn saved_defaults_are_complete_and_old_chunk_snapshots_keep_their_wire_shape() {
     old.as_object_mut().unwrap().remove("speech_defaults");
     old.as_object_mut().unwrap().remove("capital_pitch");
     old.as_object_mut().unwrap().remove("audio");
-    old["speech"]["max_chunk_words"] = json!(30);
+    old["speech"]["max_chunk_words"] = json!(15);
     let decoded = LaunchSnapshot::parse(&serde_json::to_vec(&old).unwrap()).unwrap();
     assert_eq!(
         decoded.resolved().speech.defaults,
         SpeechDefaults::default()
     );
-    assert_eq!(decoded.resolved().speech.max_chunk_words.get(), 30);
+    assert_eq!(decoded.resolved().speech.max_chunk_words.get(), 15);
     assert_eq!(serde_json::to_value(&decoded).unwrap(), old);
 }
 

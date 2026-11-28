@@ -214,7 +214,7 @@ impl ChunkWordLimit {
 
 impl Default for ChunkWordLimit {
     fn default() -> Self {
-        Self(15)
+        Self(30)
     }
 }
 

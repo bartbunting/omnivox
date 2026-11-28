@@ -5302,15 +5302,13 @@ mod tests {
             },
         )]);
         let actions = actions.iter().collect::<Vec<_>>();
+        let state = TtsState {
+            max_chunk_words: 15.try_into().unwrap(),
+            ..TtsState::default()
+        };
 
-        let prepared = prepare_timeline_span(
-            &span,
-            &actions,
-            &TtsState::default(),
-            &resources,
-            &never_cancelled,
-        )
-        .unwrap();
+        let prepared =
+            prepare_timeline_span(&span, &actions, &state, &resources, &never_cancelled).unwrap();
 
         assert_eq!(prepared.chunks.len(), 2);
         assert_eq!(prepared.actions[0][0].id, "opening-cue");

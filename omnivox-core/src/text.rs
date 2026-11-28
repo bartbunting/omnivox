@@ -671,6 +671,23 @@ mod tests {
     }
 
     #[test]
+    fn default_chunking_keeps_the_clause_after_a_comma_together() {
+        let state = TtsState {
+            punctuation_level: PunctuationLevel::None,
+            ..TtsState::default()
+        };
+        let first = "If followed by improved data and performance criteria in the years to come,";
+        let second = "the vast amount of new building and rebuilding activity which lies ahead \
+                      will produce an environment that can be enjoyed by all of our citizens.";
+        let prepared = prepare_speech_text(&format!("{first} {second}"), &state);
+        let chunks = chunk_prepared_speech(prepared, state.max_chunk_words.get());
+
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(chunks[0].text, first);
+        assert_eq!(chunks[1].text, second);
+    }
+
+    #[test]
     fn prepared_chunking_prefers_sentences_then_clauses() {
         let prepared = PreparedSpeechText {
             text: "One two three. Four five six seven, eight nine ten eleven twelve".to_owned(),

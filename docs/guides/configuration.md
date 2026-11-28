@@ -114,21 +114,21 @@ is separate from framework tests.
 
 ### Change the speech chunk size
 
-Omnivox normally sends at most 15 words to an engine at a time. To allow longer
-phrases, use version 2 in `config.json`, for example:
+Omnivox normally sends at most 30 words to an engine at a time. To use the
+previous 15-word limit, set `speech.max_chunk_words` in `config.json`.
 
 ```json
 {
   "schema": 2,
-  "speech": { "max_chunk_words": 30 }
+  "speech": { "max_chunk_words": 15 }
 }
 ```
 
 Keep any existing routing and engine overrides in the same file. The allowed
 range is 1–100 words. Smaller chunks can produce the first result sooner but
-introduce more breaks; larger chunks can improve phrasing but increase the wait
-for a result. Omnivox still prefers sentence and clause boundaries. The default
-remains 15, and the 15-second silence limit is separate and fixed.
+introduce more breaks. Larger chunks can improve phrasing but increase the wait
+for a result. Omnivox prefers sentence and clause boundaries within the chosen
+limit. Requested silence has a separate 15-second cap.
 
 Restart speech deliberately to apply an edit. Both lanes use the same value,
 and a worker recovering after failure keeps its previous value. A normal client
