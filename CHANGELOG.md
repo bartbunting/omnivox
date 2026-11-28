@@ -6,6 +6,12 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+## [1.19.0-pre.3] - 2026-11-28
+
+For listening tests, read a long line with Eloquence and check whether it
+pauses mid-phrase and whether starting, stopping and moving between lines
+still feel responsive.
+
 ### Changed
 
 - Raise the default speech chunk limit from 15 to 30 words to reduce mid-phrase
@@ -851,7 +857,8 @@ superseded by `v1.4.1` and its assets should not be used.
 - Added recovery for a draft release whose native verification needs to be
   rerun without rebuilding or replacing its uploaded assets.
 
-[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.0-pre.3...HEAD
+[1.19.0-pre.3]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.3
 [1.10.0]: https://github.com/bartbunting/omnivox/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/bartbunting/omnivox/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/bartbunting/omnivox/compare/v1.7.1...v1.8.0
