@@ -75,6 +75,20 @@ fn omitted_and_empty_routing_lists_have_distinct_meanings() {
 }
 
 #[test]
+fn phrase_prediction_requires_a_boolean_on_eloquence() {
+    for value in [json!(null), json!(1), json!("true")] {
+        assert!(parse_config(
+            &json!({"schema":2,"engine_overrides":{"eloquence":{"phrase_prediction":value}}})
+        )
+        .is_err());
+    }
+    assert!(parse_config(
+        &json!({"schema":2,"engine_overrides":{"dectalk":{"phrase_prediction":true}}})
+    )
+    .is_err());
+}
+
+#[test]
 fn speech_preferences_require_schema_two_and_a_bounded_integer() {
     for value in [
         json!({"schema":1}),

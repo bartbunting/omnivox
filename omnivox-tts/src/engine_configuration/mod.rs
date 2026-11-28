@@ -114,21 +114,32 @@ pub struct EngineOverride {
 }
 
 impl EngineOverride {
-    fn parse(value: Value, platform: Platform) -> Result<Self> {
-        let mut object = Object::new(value, "engine_overrides.entry")?;
-        let result = Self {
+    fn parse(id: &str, value: Value, platform: Platform) -> Result<Self> {
+        let mut object = Object::new(value, &format!("engine_overrides.{id}"))?;
+        let mut result = Self {
             enabled: object.optional("enabled")?,
             program: object.optional("program")?,
             arguments: object.optional("arguments")?,
             timeouts: object.timeouts()?,
         };
-        object.finish()?;
         if let Some(program) = &result.program {
             platform.validate_path(program, "engine_overrides.entry.program")?;
         }
         if let Some(arguments) = &result.arguments {
             validate_arguments(arguments, "engine_overrides.entry.arguments")?;
         }
+        // The launch snapshot already retains helper arguments for restart and recovery.
+        if id == "eloquence" {
+            if let Some(enabled) = object.optional::<bool>("phrase_prediction")? {
+                let arguments = result.arguments.get_or_insert_with(Vec::new);
+                arguments.retain(|arg| arg != "--phrase-prediction");
+                if enabled {
+                    arguments.push("--phrase-prediction".into());
+                    validate_arguments(arguments, "engine_overrides.eloquence.arguments")?;
+                }
+            }
+        }
+        object.finish()?;
         Ok(result)
     }
 
@@ -331,7 +342,8 @@ impl Configuration {
             }
             for (id, value) in entries.fields {
                 validate_reference(&id, "engine_overrides")?;
-                engine_overrides.insert(id, EngineOverride::parse(value, platform)?);
+                let settings = EngineOverride::parse(&id, value, platform)?;
+                engine_overrides.insert(id, settings);
             }
         }
         object.finish()?;

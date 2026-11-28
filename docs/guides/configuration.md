@@ -135,6 +135,23 @@ and a worker recovering after failure keeps its previous value. A normal client
 speech reset also keeps it. This setting does not divide `--dump-wav` output.
 See the [exact rules](../reference/engine-configuration.md#configuration-version-2).
 
+### Change Eloquence phrase prediction
+
+Eloquence on Windows and Linux leaves phrase prediction off by default.
+Punctuation still affects pauses. To let Eloquence infer additional pauses
+from sentence structure, add this override to the same `config.json` you use
+for the chunk size.
+
+```json
+{
+  "schema": 2,
+  "engine_overrides": { "eloquence": { "phrase_prediction": true } }
+}
+```
+
+Keep your existing schema and other settings. Restart speech to apply the
+change. Set the value to `false` or remove it to return to the default.
+
 ### Save your usual speech settings
 
 Add a `defaults` object inside `speech` in version-2 `config.json`, for example:

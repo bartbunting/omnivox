@@ -696,13 +696,21 @@ engines remain selectable only through explicit selectors or policy references.
 Local disablement is a floor: session policy can add disabled engines but cannot
 remove local disablement. Voice-library exclusions remain authoritative too.
 
-`engine_overrides` maps existing registry IDs to objects containing only
+`engine_overrides` maps existing registry IDs to objects with the common fields
 `enabled`, `program`, `arguments`, and `timeouts`. Omitted members preserve the
 resolved registration value. `arguments` replaces the entire argument vector;
 `timeouts` merges by member. Unknown override IDs are main-configuration errors,
 not new registrations. An in-process adapter accepts only `enabled`; reject
 helper launch fields for it. An override cannot change identity, origin,
 capabilities or automatic-selection permission.
+
+The shipped Windows and Linux Eloquence helpers also accept the boolean
+`engine_overrides.eloquence.phrase_prediction`. The default is `false`.
+Set it to `true` to let Eloquence infer pauses within unpunctuated speech.
+The resolver retains this setting in the helper launch arguments, alongside
+any explicit runtime path. An explicit boolean takes precedence over the
+`--phrase-prediction` helper argument. A deliberate speech restart applies
+an edit to both lanes. Helper recovery reuses the captured choice.
 
 Provider-owned managed load arguments cannot be replaced by local `arguments`.
 Reject that combination when managed configuration controls the invocation; preserve

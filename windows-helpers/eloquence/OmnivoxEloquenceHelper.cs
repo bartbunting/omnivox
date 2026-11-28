@@ -97,9 +97,9 @@ internal sealed class OmnivoxEloquenceAdapter : IOmnivoxCaptureEngine, IOmnivoxP
     // the only thread that constructs, calls, and disposes the native handle;
     // protocol synthesis threads submit one serialized job and wait for it.
 
-    internal OmnivoxEloquenceAdapter(string dllPath)
+    internal OmnivoxEloquenceAdapter(string dllPath, bool phrasePrediction)
     {
-        owner = new Thread(delegate() { OwnerLoop(dllPath); });
+        owner = new Thread(delegate() { OwnerLoop(dllPath, phrasePrediction); });
         owner.Name = "omnivox-eloquence-owner";
         owner.IsBackground = true;
         owner.SetApartmentState(ApartmentState.STA);
@@ -306,13 +306,13 @@ internal sealed class OmnivoxEloquenceAdapter : IOmnivoxCaptureEngine, IOmnivoxP
         }
     }
 
-    private void OwnerLoop(string dllPath)
+    private void OwnerLoop(string dllPath, bool phrasePrediction)
     {
         SynthesisJob failed = null;
         try
         {
             using (OmnivoxEloquenceCapture capture =
-                new OmnivoxEloquenceCapture(dllPath))
+                new OmnivoxEloquenceCapture(dllPath, phrasePrediction))
             {
                 version = capture.Version;
                 nativeBindingsAvailable = capture.HasNativeParameterUnits;
@@ -404,7 +404,9 @@ internal static class OmnivoxEloquenceHelper
 
     internal static int Main(string[] args)
     {
-        string dllPath = args.Length > 0 ? args[0] :
+        const string predictionFlag = "--phrase-prediction";
+        bool phrasePrediction = Array.IndexOf(args, predictionFlag) >= 0;
+        string dllPath = Array.Find(args, arg => arg != predictionFlag) ??
             Environment.GetEnvironmentVariable("OMNIVOX_ECI_DLL");
         if (String.IsNullOrEmpty(dllPath))
         {
@@ -418,7 +420,7 @@ internal static class OmnivoxEloquenceHelper
         return OmnivoxHelperRuntime.Run("eloquence", "Eloquence",
             "Omnivox Eloquence x86 helper", delegate()
             {
-                return new OmnivoxEloquenceAdapter(dllPath);
+                return new OmnivoxEloquenceAdapter(dllPath, phrasePrediction);
             });
     }
 }

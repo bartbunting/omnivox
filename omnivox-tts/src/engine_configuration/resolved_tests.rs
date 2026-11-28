@@ -1,5 +1,7 @@
 use super::*;
-use crate::engine_configuration::{Configuration, HelperManifest, ManifestRegistration};
+use crate::engine_configuration::{
+    Configuration, HelperManifest, LaunchSnapshot, ManifestRegistration,
+};
 
 fn loaded(main: &str, manifests: &[&str]) -> LoadedConfiguration {
     LoadedConfiguration {
@@ -39,6 +41,47 @@ fn resolve(
         ),
         &runtime,
     )
+}
+
+#[test]
+fn eloquence_prediction_survives_recovery_with_the_selected_runtime() {
+    for (settings, expected) in [
+        (r#"{}"#, vec![]),
+        (r#"{"phrase_prediction":true}"#, vec!["--phrase-prediction"]),
+        (
+            r#"{"arguments":["/eci.dll"],"phrase_prediction":true}"#,
+            vec!["/eci.dll", "--phrase-prediction"],
+        ),
+        (
+            r#"{"arguments":["/eci.dll","--phrase-prediction"],"phrase_prediction":false}"#,
+            vec!["/eci.dll"],
+        ),
+    ] {
+        let main = format!(r#"{{"schema":2,"engine_overrides":{{"eloquence":{settings}}}}}"#);
+        let root = std::env::temp_dir();
+        let program = root.join("eloquence-helper");
+        let mut input = loaded(&main, &[]);
+        input.root = Some(root);
+        let resolved = resolve(
+            input,
+            &[("OMNIVOX_ELOQUENCE_HELPER", program.to_str().unwrap())],
+            BTreeMap::new(),
+        )
+        .unwrap();
+        let snapshot = LaunchSnapshot::prepare(resolved, None, "eloquence".into(), false).unwrap();
+        let restored = LaunchSnapshot::parse(&snapshot.to_bytes().unwrap()).unwrap();
+        let helper = restored
+            .resolved()
+            .registration("eloquence")
+            .unwrap()
+            .helper
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            helper.arguments,
+            expected.into_iter().map(OsString::from).collect::<Vec<_>>()
+        );
+    }
 }
 
 #[test]

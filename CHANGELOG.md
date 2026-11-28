@@ -11,6 +11,9 @@ Versioning for published releases.
 - Raise the default speech chunk limit from 15 to 30 words to reduce mid-phrase
   pauses in ordinary prose. Set `speech.max_chunk_words` to 15 to keep the
   previous limit.
+- Disable Eloquence phrase prediction by default on Windows and Linux to reduce
+  pauses within unpunctuated speech. Set
+  `engine_overrides.eloquence.phrase_prediction` to `true` to enable it.
 
 ### Fixed
 

@@ -216,7 +216,7 @@ public static class EloquenceExecutionAudit
         Type editsType = assembly.GetType("OmnivoxEloquenceParameters", true);
         Type adapterType = assembly.GetType("OmnivoxEloquenceAdapter", true);
         Array anchors = Array.CreateInstance(assembly.GetType("OmnivoxHelperAnchor", true), 0);
-        object capture = New(captureType, dll);
+        object capture = New(captureType, dll, false);
         var rows = new List<object>();
         int syntheses = 0, resets = 0, cancellationCases = 0, failureCases = 0;
         int progressiveCases = 0, progressiveFailures = 0;
@@ -380,7 +380,7 @@ public static class EloquenceExecutionAudit
         }
         finally { ((IDisposable)capture).Dispose(); }
 
-        object adapter = New(adapterType, dll);
+        object adapter = New(adapterType, dll, false);
         try
         {
             int callerThread = Thread.CurrentThread.ManagedThreadId;

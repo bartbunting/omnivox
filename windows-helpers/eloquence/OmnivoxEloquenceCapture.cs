@@ -241,6 +241,7 @@ internal sealed class OmnivoxEloquenceCapture : IDisposable
 
     private readonly Encoding textEncoding;
     private readonly string runtimePath;
+    private readonly bool phrasePrediction;
     private bool nativeParametersQualified;
     private readonly object synthesisLock = new object();
     private OmnivoxNativeEci native;
@@ -256,8 +257,9 @@ internal sealed class OmnivoxEloquenceCapture : IDisposable
     private IOmnivoxCaptureSink progressiveSink;
     private ulong capturedFrames;
 
-    internal OmnivoxEloquenceCapture(string dllPath)
+    internal OmnivoxEloquenceCapture(string dllPath, bool phrasePrediction)
     {
+        this.phrasePrediction = phrasePrediction;
         native = new OmnivoxNativeEci(dllPath);
         runtimePath = Path.GetFullPath(dllPath);
         try
@@ -404,6 +406,7 @@ internal sealed class OmnivoxEloquenceCapture : IDisposable
                 Configure();
                 prepare();
                 if (cancellationRequested()) throw new OperationCanceledException();
+                AddText(phrasePrediction ? " `pp1 " : " `pp0 ");
                 AddTextWithIndexes(text, anchors);
                 Check(native.Synthesize(handle), "eciSynthesize");
                 OmnivoxHelperLog.Event("native_call_started",

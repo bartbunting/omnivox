@@ -80,6 +80,7 @@ struct Eloquence {
     buffer: Box<[i16; SAMPLES]>,
     descriptor: EngineDescriptor,
     clear_input_status_unreliable: bool,
+    phrase_prediction: bool,
     _library: Library,
 }
 
@@ -148,6 +149,9 @@ pub(super) fn load() -> Result<Box<dyn Runtime>, String> {
         buffer,
         descriptor: descriptor("eloquence", version, VOICES),
         clear_input_status_unreliable,
+        phrase_prediction: std::env::args_os()
+            .skip(1)
+            .any(|arg| arg == "--phrase-prediction"),
         _library: library,
     };
     unsafe {
@@ -207,8 +211,9 @@ impl Runtime for Eloquence {
         let plan = Plan::new(request, true)?;
         let insertions = plan.insertions.clone();
         let (parameters, volume) = voice_parameters(&request.normalized_acss);
+        let prediction = u8::from(self.phrase_prediction);
         let prefix = encode_text(&format!(
-            " `{voice} `vs{rate} `vb{pitch}{parameters} `vv{volume} "
+            " `{voice} `vs{rate} `vb{pitch}{parameters} `vv{volume} `pp{prediction} "
         ))?;
         let text = request.text.replace('`', " ");
         unsafe {
