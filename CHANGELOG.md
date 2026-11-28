@@ -6,6 +6,17 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+## [1.19.0-pre.5] - 2026-11-28
+
+This candidate defaults to 30 words per speech chunk and turns Eloquence phrase
+prediction off. For listening tests, read a long line and check both mid-phrase
+pauses and responsiveness when stopping or moving to the next line.
+
+### Fixed
+
+- Build the Windows Piper companion with compatible Visual Studio and LLVM
+  versions. The `pre.4` release build stopped during Piper binding generation.
+
 ## [1.19.0-pre.4] - 2026-11-28
 
 This candidate includes the speech and Windows playback changes listed under
@@ -868,7 +879,8 @@ superseded by `v1.4.1` and its assets should not be used.
 - Added recovery for a draft release whose native verification needs to be
   rerun without rebuilding or replacing its uploaded assets.
 
-[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.0-pre.4...HEAD
+[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.0-pre.5...HEAD
+[1.19.0-pre.5]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.5
 [1.19.0-pre.4]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.4
 [1.19.0-pre.3]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.3
 [1.10.0]: https://github.com/bartbunting/omnivox/compare/v1.9.0...v1.10.0

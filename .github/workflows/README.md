@@ -166,6 +166,10 @@ macOS x64. Each job performs the same locked-input, native Clippy, relocation,
 25-synthesis, cancellation, real-synthesis, and fallback checks as the manual
 workflow. The CI model remains outside every uploaded artifact.
 
+Windows x64 Piper builds use the Visual Studio 2022 runner (`windows-2022`)
+so the installed libclang can parse the MSVC headers for bindgen. The draft
+release job verifies the packaged companion on `windows-2025`.
+
 ### `build_tgspeechbox_release`
 
 Tag builds add one Windows x64 GNU job for the experimental TGSpeechBox
