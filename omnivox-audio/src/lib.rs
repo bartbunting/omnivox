@@ -6,7 +6,7 @@
 
 pub mod buffer;
 pub mod cancellation;
-#[cfg(all(not(target_os = "ios"), any(windows, test)))]
+#[cfg(all(not(target_os = "ios"), any(windows, target_os = "macos", test)))]
 mod device;
 #[cfg(not(target_os = "ios"))]
 mod device_catalogue;

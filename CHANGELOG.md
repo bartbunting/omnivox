@@ -6,7 +6,30 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+### Changed
+
+- Raise the default speech chunk limit from 15 to 30 words to reduce mid-phrase
+  pauses in ordinary prose. Set `speech.max_chunk_words` to 15 to keep the
+  previous limit.
+
+## [1.19.0-pre.2] - 2026-11-14
+
+This testing release includes the features listed for the `pre.1` candidate
+below. That tag remains intact, but its draft was never published: GitHub
+normalized the Debian filename and the exact-asset gate rejected it.
+
+### Fixed
+
+- Keep Debian download filenames compatible with GitHub while retaining
+  `~pre.N` in the package metadata for correct prerelease upgrade ordering.
+
+## [1.19.0-pre.1] - 2026-11-14
+
 ### Added
+
+- macOS CoreAudio device discovery and live output switching, with host UUID
+  scoping and explicit-device recovery without fallback. Native build and
+  listening qualification remain pending.
 
 - Live local channel selection for speech, tones and sounds together, without
   restarting workers or changing their physical output device.
@@ -21,9 +44,6 @@ Versioning for published releases.
 
 ### Changed
 
-- Raise the default speech chunk limit from 15 to 30 words to reduce mid-phrase
-  pauses in ordinary prose. Set `speech.max_chunk_words` to 15 to keep the
-  previous limit.
 - Upgrade device playback to Rodio 0.23 and CPAL 0.18.2, retaining WAV/Vorbis
   decoding, canonical stereo mixing and the Windows default-output recovery path.
 

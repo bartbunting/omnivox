@@ -71,6 +71,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      - name: Configure MSVC header compatibility
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $header = (Resolve-Path tools/msvc-compat.h).Path
+          'CL=/FI"' + $header + '"' >> $env:GITHUB_ENV
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.97.1
         with:
@@ -94,12 +101,17 @@ jobs:
           key: ${{ runner.os }}-${{ matrix.target }}-registry-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-${{ matrix.target }}-registry-
 
+      - name: Identify native build cache environment
+        id: native_cache
+        shell: bash
+        run: echo "image=${ImageVersion:?runner image version is required}" >> "$GITHUB_OUTPUT"
+
       - name: Cache cargo build
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ matrix.os }}-${{ matrix.target }}-build-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ matrix.os }}-${{ matrix.target }}-build-
+          key: ${{ matrix.os }}-${{ matrix.target }}-build-${{ steps.native_cache.outputs.image }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ matrix.os }}-${{ matrix.target }}-build-${{ steps.native_cache.outputs.image }}-
 
       - name: Build release binary
         run: >-
@@ -233,6 +245,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      - name: Configure MSVC header compatibility
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $header = (Resolve-Path tools/msvc-compat.h).Path
+          'CL=/FI"' + $header + '"' >> $env:GITHUB_ENV
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.97.1
 
@@ -249,12 +268,17 @@ jobs:
           key: ${{ runner.os }}-${{ matrix.name }}-registry-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-${{ matrix.name }}-registry-
 
+      - name: Identify native build cache environment
+        id: native_cache
+        shell: bash
+        run: echo "image=${ImageVersion:?runner image version is required}" >> "$GITHUB_OUTPUT"
+
       - name: Cache cargo build
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ matrix.os }}-${{ matrix.name }}-test-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ matrix.os }}-${{ matrix.name }}-test-
+          key: ${{ matrix.os }}-${{ matrix.name }}-test-${{ steps.native_cache.outputs.image }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ matrix.os }}-${{ matrix.name }}-test-${{ steps.native_cache.outputs.image }}-
 
       - name: Run tests
         run: cargo test --locked
@@ -294,6 +318,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      - name: Configure MSVC header compatibility
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $header = (Resolve-Path tools/msvc-compat.h).Path
+          'CL=/FI"' + $header + '"' >> $env:GITHUB_ENV
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.97.1
         with:
@@ -317,12 +348,17 @@ jobs:
           key: flite-${{ runner.os }}-${{ matrix.target }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: flite-${{ runner.os }}-${{ matrix.target }}-
 
+      - name: Identify native build cache environment
+        id: native_cache
+        shell: bash
+        run: echo "image=${ImageVersion:?runner image version is required}" >> "$GITHUB_OUTPUT"
+
       - name: Cache Cargo build
         uses: actions/cache@v6
         with:
           path: target
-          key: flite-${{ matrix.os }}-${{ matrix.target }}-build-${{ hashFiles('Cargo.lock') }}
-          restore-keys: flite-${{ matrix.os }}-${{ matrix.target }}-build-
+          key: flite-${{ matrix.os }}-${{ matrix.target }}-build-${{ steps.native_cache.outputs.image }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: flite-${{ matrix.os }}-${{ matrix.target }}-build-${{ steps.native_cache.outputs.image }}-
 
       - name: Build and stage companion
         run: python tools/build_flite.py --release
@@ -390,6 +426,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      - name: Configure MSVC header compatibility
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $header = (Resolve-Path tools/msvc-compat.h).Path
+          'CL=/FI"' + $header + '"' >> $env:GITHUB_ENV
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.97.1
         with:
@@ -413,12 +456,17 @@ jobs:
           key: rutts-${{ runner.os }}-${{ matrix.target }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: rutts-${{ runner.os }}-${{ matrix.target }}-
 
+      - name: Identify native build cache environment
+        id: native_cache
+        shell: bash
+        run: echo "image=${ImageVersion:?runner image version is required}" >> "$GITHUB_OUTPUT"
+
       - name: Cache Cargo build
         uses: actions/cache@v6
         with:
           path: target
-          key: rutts-${{ matrix.os }}-${{ matrix.target }}-build-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rutts-${{ matrix.os }}-${{ matrix.target }}-build-
+          key: rutts-${{ matrix.os }}-${{ matrix.target }}-build-${{ steps.native_cache.outputs.image }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rutts-${{ matrix.os }}-${{ matrix.target }}-build-${{ steps.native_cache.outputs.image }}-
 
       - name: Build and stage companion
         run: python tools/build_rutts.py --release
@@ -483,6 +531,13 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+
+      - name: Configure MSVC header compatibility
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $header = (Resolve-Path tools/msvc-compat.h).Path
+          'CL=/FI"' + $header + '"' >> $env:GITHUB_ENV
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.97.1
@@ -600,6 +655,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      - name: Configure MSVC header compatibility
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $header = (Resolve-Path tools/msvc-compat.h).Path
+          'CL=/FI"' + $header + '"' >> $env:GITHUB_ENV
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.97.1
         with:
@@ -623,12 +685,17 @@ jobs:
           key: tgspeechbox-${{ runner.os }}-${{ matrix.target }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: tgspeechbox-${{ runner.os }}-${{ matrix.target }}-
 
+      - name: Identify native build cache environment
+        id: native_cache
+        shell: bash
+        run: echo "image=${ImageVersion:?runner image version is required}" >> "$GITHUB_OUTPUT"
+
       - name: Cache Cargo build
         uses: actions/cache@v6
         with:
           path: target
-          key: tgspeechbox-${{ runner.os }}-${{ matrix.target }}-build-${{ hashFiles('Cargo.lock') }}
-          restore-keys: tgspeechbox-${{ runner.os }}-${{ matrix.target }}-build-
+          key: tgspeechbox-${{ runner.os }}-${{ matrix.target }}-build-${{ steps.native_cache.outputs.image }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: tgspeechbox-${{ runner.os }}-${{ matrix.target }}-build-${{ steps.native_cache.outputs.image }}-
 
       - name: Build and stage companion
         run: python tools/build_tgspeechbox.py --release
@@ -934,6 +1001,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     outputs:
       version: ${{ steps.release_version.outputs.version }}
+      prerelease: ${{ steps.release_version.outputs.prerelease }}
+      deb_asset: ${{ steps.release_version.outputs.deb_asset }}
 
     steps:
       - name: Checkout release code
@@ -980,7 +1049,7 @@ jobs:
             echo "tag $GITHUB_REF_NAME does not match $binary_version" >&2
             exit 1
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          python tools/release_version.py "$version" --github-output "$GITHUB_OUTPUT"
 
       - name: Create archives
         run: |
@@ -1022,7 +1091,7 @@ jobs:
           cp "omnivox-rutts-windows-x64/omnivox-${VERSION}-rutts-windows-x64.zip" .
           cp "omnivox-rutts-windows-arm64/omnivox-${VERSION}-rutts-windows-arm64.zip" .
           cp "omnivox-rutts-source/omnivox-${VERSION}-rutts-source.tar.gz" .
-          cp "omnivox-deb-amd64/omnivox_${VERSION}-1_amd64.deb" .
+          cp "omnivox-deb-amd64/${{ steps.release_version.outputs.deb_asset }}" .
 
       - name: Generate checksums
         run: |
@@ -1083,14 +1152,23 @@ jobs:
             See the [project changelog](https://github.com/bartbunting/omnivox/blob/${{ github.ref_name }}/CHANGELOG.md)
             for the changes in this release.
 
+            ${{ needs.package_release.outputs.prerelease == 'true' && 'This is an opt-in testing prerelease. macOS physical device switching and listening acceptance remain pending. The stable Homebrew formula remains unchanged.' || '' }}
+
+            For macOS device testing, use the paired Emacsvox candidate and
+            isolated profile described in the
+            [Mac testing guide](https://github.com/bartbunting/omnivox/blob/${{ github.ref_name }}/docs/guides/macos-audio-devices.md).
+            Prerelease Homebrew installation uses the separate keg-only
+            `omnivox-pre` formula once its native tap checks pass; see the
+            [prerelease instructions](https://github.com/bartbunting/omnivox/blob/${{ github.ref_name }}/.github/DEPLOYMENT.md#prereleases).
+
             ### Installation
 
             Ubuntu 24.04 and 26.04 amd64 users can download
-            `omnivox_${{ needs.package_release.outputs.version }}-1_amd64.deb`
+            `${{ needs.package_release.outputs.deb_asset }}`
             and `sha256sums.txt`, verify the checksum, then install with:
 
             ```sh
-            sudo apt install ./omnivox_${{ needs.package_release.outputs.version }}-1_amd64.deb
+            sudo apt install ./${{ needs.package_release.outputs.deb_asset }}
             ```
 
             The package contains the core server, matching eSpeak data, the
@@ -1256,7 +1334,8 @@ jobs:
             release-assets/*.deb
             release-assets/sha256sums.txt
           draft: true
-          prerelease: false
+          prerelease: ${{ needs.package_release.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.package_release.outputs.prerelease == 'true' && 'false' || 'legacy' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -1955,10 +2034,14 @@ jobs:
         with:
           python-version: '3.x'
 
+      - name: Resolve Debian package name
+        id: deb_version
+        run: python tools/release_version.py "$RELEASE_VERSION" --github-output "$GITHUB_OUTPUT"
+
       - name: Download draft Debian package
         run: >-
           gh release download "$RELEASE_TAG" --repo "${{ github.repository }}"
-          --pattern "omnivox_${RELEASE_VERSION}-1_amd64.deb"
+          --pattern "${{ steps.deb_version.outputs.deb_asset }}"
           --pattern sha256sums.txt --dir downloaded
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1966,7 +2049,7 @@ jobs:
       - name: Verify exact downloaded package and installation
         run: >-
           python tools/test_deb_install.py
-          "downloaded/omnivox_${RELEASE_VERSION}-1_amd64.deb"
+          "downloaded/${{ steps.deb_version.outputs.deb_asset }}"
           --checksums downloaded/sha256sums.txt
           --version "$RELEASE_VERSION" --commit "$(git rev-parse HEAD)"
           --image "ubuntu:${{ matrix.ubuntu }}"
@@ -2019,7 +2102,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish draft release
-        run: gh release edit "$RELEASE_TAG" --repo "${{ github.repository }}" --draft=false --prerelease=false
+        run: python tools/release_version.py "$RELEASE_VERSION" --publish "${{ github.repository }}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -2027,18 +2110,22 @@ jobs:
         run: |
           python3 - <<'PY'
           import os
+          import sys
           from pathlib import Path
+          sys.path.insert(0, "tools")
+          from release_version import parse_version
 
           version = os.environ["RELEASE_VERSION"]
+          channel = " --prerelease" if parse_version(version).prerelease else ""
           repository = os.environ["GITHUB_REPOSITORY"]
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
               summary.write(f"""## Homebrew update pending for {version}
 
           The GitHub release is published. Release completion also requires:
 
-          - [ ] In [the tap](https://github.com/bartbunting/homebrew-omnivox), run `python3 tools/update_formula.py {version}` and open the formula update PR.
+          - [ ] In [the tap](https://github.com/bartbunting/homebrew-omnivox), run `python3 tools/update_formula.py {version}{channel}` and open the formula update PR.
           - [ ] Wait for successful Apple Silicon and Intel checks on the final PR commit, then merge.
-          - [ ] Verify merged `main` with `python3 tools/update_formula.py {version} --check` and record the PR, commit and check links in the release report.
+          - [ ] Verify merged `main` with `python3 tools/update_formula.py {version}{channel} --check` and record the PR, commit and check links in the release report.
 
           Follow the [release completion checklist](https://github.com/{repository}/blob/main/.github/DEPLOYMENT.md#release-completion-checklist).
           """)

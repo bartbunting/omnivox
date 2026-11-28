@@ -12,6 +12,13 @@ The workflows use Node 24 action releases: checkout v7, setup-python v7,
 cache v6, and upload-artifact v7. The release workflow also uses
 download-artifact v8 and action-gh-release v3. Artifact uploads retain the
 default archived layout; downloads fail if the service digest does not match.
+Native build caches include the hosted runner image version in both exact and
+restore keys. Cached CMake paths must not cross runner-image upgrades.
+Windows builds force-include `tools/msvc-compat.h` through MSVC's `CL` option.
+The pinned eSpeak headers call `__has_include_next`, which MSVC does not define.
+The header supplies a false result only on MSVC, selecting the upstream headers'
+existing Windows branches. Other compilers keep their builtins; dependency
+versions and sources remain unchanged.
 
 ## Native macOS voice validation
 

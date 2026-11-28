@@ -17,6 +17,12 @@ still use the timing samples for comparisons. Replaying a withheld recording
 or binary requires the original capture. Checksums for files included in a
 publication copy describe the sanitised bytes.
 
+The [macOS audio-device implementation checks](2026-11-13-macos-audio-devices.md)
+record local shared/cross-target verification. The
+[1.19 prerelease report](2026-11-14-1.19-prerelease-publication.md) records native
+Mac build, test and synthesis coverage; physical device use and listening remain
+pending.
+
 ## Performance comparisons and baselines
 
 Choose a baseline matching the path being changed. The following are retained
@@ -93,6 +99,13 @@ Earlier baselines remain available:
 - [2026-11-13 lightweight reload source integration](2026-11-13-lightweight-merge.md)
   records paired main/master merge checks, regenerated manuals, native Windows
   Eloquence/DECtalk coverage and reproduced pre-existing source-test failures.
+
+### Omnivox 1.19 testing prerelease
+
+The [publication report](2026-11-14-1.19-prerelease-publication.md) records
+`v1.19.0-pre.2`, all 74 release jobs, exact public asset verification and the
+separate Homebrew testing channel. It retains the unpublished first draft's
+filename failure and the native Mac listening limits.
 
 ### Omnivox 1.18.0 release evidence
 
