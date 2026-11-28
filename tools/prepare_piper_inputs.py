@@ -14,6 +14,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -27,6 +28,12 @@ class PreparationError(RuntimeError):
 MAX_INPUT_ARCHIVE_MEMBERS = 100_000
 MAX_INPUT_ARCHIVE_UNCOMPRESSED_BYTES = 4 * 1024 * 1024 * 1024
 MAX_INPUT_ARCHIVE_DOWNLOAD_BYTES = 4 * 1024 * 1024 * 1024
+RECOVERY_BUNDLE = "omnivox-1.19.0-pre.2-piper-source"
+RECOVERY_BUNDLE_URL = (
+    "https://github.com/bartbunting/omnivox/releases/download/v1.19.0-pre.2/"
+    f"{RECOVERY_BUNDLE}.tar.gz"
+)
+RECOVERY_BUNDLE_SHA256 = "2f7655781475977e019b7f94da24c85cab14666a66741d110605f700c2400b2e"
 
 
 def require(condition: bool, message: str) -> None:
@@ -296,6 +303,45 @@ def download(url: str, destination: Path, expected_sha256: str) -> None:
             temporary.unlink()
 
 
+def download_piper_input(url: str, destination: Path, expected_sha256: str) -> None:
+    try:
+        download(url, destination, expected_sha256)
+        return
+    except urllib.error.HTTPError as error:
+        if error.code not in (404, 410) or not url.startswith(
+            "https://github.com/microsoft/onnxruntime/"
+        ):
+            raise
+        error.close()
+
+    # The published source bundle retains the original upstream archives.
+    print(f"Recovering {destination.name} from {RECOVERY_BUNDLE}", file=sys.stderr)
+    bundle = destination.parent / f"{RECOVERY_BUNDLE}.tar.gz"
+    if not bundle.is_file() or sha256_file(bundle) != RECOVERY_BUNDLE_SHA256:
+        download(RECOVERY_BUNDLE_URL, bundle, RECOVERY_BUNDLE_SHA256)
+
+    member_name = f"{RECOVERY_BUNDLE}/inputs/{destination.name}"
+    with tarfile.open(bundle, "r|gz") as source:
+        for member in source:
+            if member.name != member_name:
+                continue
+            require(
+                member.isfile() and 0 < member.size <= MAX_INPUT_ARCHIVE_DOWNLOAD_BYTES,
+                f"invalid recovery archive member: {member_name}",
+            )
+            with tempfile.TemporaryDirectory(dir=destination.parent) as directory:
+                temporary = Path(directory) / destination.name
+                with source.extractfile(member) as data, temporary.open("wb") as output:
+                    shutil.copyfileobj(data, output)
+                require(
+                    sha256_file(temporary) == expected_sha256,
+                    f"recovered input checksum mismatch: {destination.name}",
+                )
+                temporary.replace(destination)
+            return
+    raise PreparationError(f"locked input missing from recovery bundle: {member_name}")
+
+
 def ensure_archive(
     component: str, specification: dict[str, object], downloads: Path, check: bool
 ) -> Path:
@@ -312,7 +358,7 @@ def ensure_archive(
         raise PreparationError(f"cached {component} archive is missing: {archive}")
     else:
         print(f"Downloading locked {component} input", file=sys.stderr)
-        download(str(specification["url"]), archive, expected)
+        download_piper_input(str(specification["url"]), archive, expected)
     return archive
 
 

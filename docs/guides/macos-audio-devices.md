@@ -9,7 +9,7 @@ Physical device switching, recovery and listening remain tester checks.
 
 ## Install the testing release
 
-For this round of device testing, use Omnivox `v1.19.0-pre.3` with Emacsvox commit
+For this round of device testing, use Omnivox `v1.19.0-pre.4` with Emacsvox commit
 [`a751af1506b73b8a37a37085eb7a356a318da8ca`](https://github.com/bartbunting/emacsvox/commit/a751af1506b73b8a37a37085eb7a356a318da8ca).
 Use this client commit for the physical device menus. It is a testing checkout,
 not a separately versioned Emacsvox release.

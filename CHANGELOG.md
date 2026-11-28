@@ -6,6 +6,17 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+## [1.19.0-pre.4] - 2026-11-28
+
+This candidate includes the speech and Windows playback changes listed under
+`pre.3`. That tag’s release build stopped when the upstream ONNX Runtime
+downloads returned HTTP 404.
+
+### Fixed
+
+- Recover Piper’s locked ONNX Runtime source and native build inputs from the
+  verified `pre.2` source bundle when their upstream downloads are missing.
+
 ## [1.19.0-pre.3] - 2026-11-28
 
 For listening tests, read a long line with Eloquence and check whether it
@@ -857,7 +868,8 @@ superseded by `v1.4.1` and its assets should not be used.
 - Added recovery for a draft release whose native verification needs to be
   rerun without rebuilding or replacing its uploaded assets.
 
-[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.0-pre.3...HEAD
+[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.0-pre.4...HEAD
+[1.19.0-pre.4]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.4
 [1.19.0-pre.3]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.3
 [1.10.0]: https://github.com/bartbunting/omnivox/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/bartbunting/omnivox/compare/v1.8.0...v1.9.0

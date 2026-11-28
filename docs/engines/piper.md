@@ -221,6 +221,11 @@ CI-model exclusion and offline dependency resolution. Keep this gate alongside
 native relocation, real synthesis and exact downloaded-draft verification in
 [the deployment workflow](../../.github/DEPLOYMENT.md).
 
+If the upstream ONNX Runtime URL returns HTTP 404 or 410, the build tools
+recover the requested archive from the published Omnivox `1.19.0-pre.2`
+Piper source bundle. They verify the bundle's pinned SHA-256 and the archive's
+original lockfile checksum before using it.
+
 Linux x64, Windows x64 and both macOS architectures are the qualified companion
 release targets. ARM64 Linux/Windows expansion requires its own native runtime
 acceptance; a successful cross-compile is insufficient. Release binaries remain

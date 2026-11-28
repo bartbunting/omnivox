@@ -21,7 +21,7 @@ import urllib.parse
 sys.dont_write_bytecode = True
 import archive_paths
 from build_piper import ONNXRUNTIME_VERSION, PIPER_COMMIT, PIPER_VERSION
-from prepare_piper_inputs import PreparationError, download
+from prepare_piper_inputs import PreparationError, download_piper_input
 
 
 EXPECTED_TARGETS = {
@@ -220,7 +220,7 @@ def ensure_downloads(
             path.unlink()
         if not path.is_file():
             print(f"Downloading locked Piper source input {name}", file=sys.stderr)
-            download(str(specification["url"]), path, expected)
+            download_piper_input(str(specification["url"]), path, expected)
         require(sha256_file(path) == expected, f"cached checksum mismatch: {name}")
         expected_size = specification.get("size")
         if expected_size is not None:

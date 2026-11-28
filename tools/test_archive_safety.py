@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import hashlib
 from io import BytesIO
 from pathlib import Path
 import tarfile
 import tempfile
 import unittest
 from unittest import mock
+import urllib.error
 import zipfile
 
 import package_piper_source
@@ -31,6 +33,36 @@ def write_zip(path: Path, entries: dict[str, bytes]) -> None:
 
 
 class ReleaseArchiveSafetyTests(unittest.TestCase):
+    def test_missing_onnx_input_uses_verified_release_bundle_and_member(self) -> None:
+        upstream = "https://github.com/microsoft/onnxruntime/archive/fixture.tar.gz"
+        name = "onnxruntime-fixture.tar.gz"
+        payload = b"locked upstream archive"
+        digest = hashlib.sha256(payload).hexdigest()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = root / "reference.tar.gz"
+            write_tar(bundle, {f"{prepare_piper_inputs.RECOVERY_BUNDLE}/inputs/{name}": payload})
+            cached = root / "downloads" / name
+
+            def open_url(request, timeout):
+                if request.full_url == upstream:
+                    raise urllib.error.HTTPError(upstream, 404, "Not Found", {}, None)
+                self.assertEqual(request.full_url, prepare_piper_inputs.RECOVERY_BUNDLE_URL)
+                return bundle.open("rb")
+
+            with (
+                mock.patch("urllib.request.urlopen", side_effect=open_url) as opened,
+                mock.patch.object(prepare_piper_inputs, "RECOVERY_BUNDLE_SHA256",
+                                  prepare_piper_inputs.sha256_file(bundle)),
+            ):
+                prepare_piper_inputs.download_piper_input(upstream, cached, digest)
+                self.assertEqual(cached.read_bytes(), payload)
+                cached.unlink()
+                with self.assertRaisesRegex(prepare_piper_inputs.PreparationError, "checksum mismatch"):
+                    prepare_piper_inputs.download_piper_input(upstream, cached, "0" * 64)
+                self.assertFalse(cached.exists())
+                self.assertEqual(opened.call_count, 3)  # Two upstream requests, one bundle.
+
     def test_rejects_windows_paths_on_every_host(self) -> None:
         for name in (
             "C:../outside.txt", "D:/outside.txt", "source/C:../outside.txt",
