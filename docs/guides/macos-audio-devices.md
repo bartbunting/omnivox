@@ -4,7 +4,7 @@ The development implementation follows [ADR 0020](../adr/0020-audio-output-devic
 main speech and notifications can use separate physical outputs, Apply preserves
 speech engines, and a disconnected explicit device never falls back to speakers.
 Native Intel/Apple Silicon builds, tests and WAV synthesis passed for the
-[testing release](../benchmarks/2026-11-28-1.19-pre.5-publication.md).
+[testing release](../benchmarks/2026-11-29-1.19-pre.6-publication.md).
 Physical device switching, recovery and listening remain tester checks.
 
 ## Install the testing release

@@ -19,7 +19,7 @@ publication copy describe the sanitised bytes.
 
 The [macOS audio-device implementation checks](2026-11-13-macos-audio-devices.md)
 record local shared/cross-target verification. The
-[1.19.0-pre.5 publication report](2026-11-28-1.19-pre.5-publication.md) records native
+[1.19.0-pre.6 publication report](2026-11-29-1.19-pre.6-publication.md) records native
 Mac build, test and synthesis coverage; physical device use and listening remain
 pending.
 
@@ -102,6 +102,9 @@ Earlier baselines remain available:
   Eloquence/DECtalk coverage and reproduced pre-existing source-test failures.
 
 ### Omnivox 1.19 testing prerelease
+
+The [pre.6 publication report](2026-11-29-1.19-pre.6-publication.md) records
+the native Mac regression checks for unavailable legacy voices.
 
 The [pre.5 publication report](2026-11-28-1.19-pre.5-publication.md) records
 public downloads, the Eloquence phrase prediction comparison and the verified
