@@ -6,6 +6,8 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+## [1.19.0-pre.6] - 2026-11-29
+
 ### Fixed
 
 - The native macOS engine keeps the current voice when a legacy voice selection
@@ -885,7 +887,8 @@ superseded by `v1.4.1` and its assets should not be used.
 - Added recovery for a draft release whose native verification needs to be
   rerun without rebuilding or replacing its uploaded assets.
 
-[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.0-pre.5...HEAD
+[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.0-pre.6...HEAD
+[1.19.0-pre.6]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.6
 [1.19.0-pre.5]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.5
 [1.19.0-pre.4]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.4
 [1.19.0-pre.3]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.3
