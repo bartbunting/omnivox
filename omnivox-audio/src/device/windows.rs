@@ -6,7 +6,8 @@ use crate::AudioError;
 use omnivox_core::audio_device::DeviceSelection;
 use rodio::cpal::traits::{DeviceTrait, HostTrait};
 use rodio::{DeviceSinkBuilder, MixerDeviceSink};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 use windows::core::{implement, PCWSTR};
 use windows::Win32::Media::Audio::{
     eConsole, eRender, EDataFlow, ERole, IMMDeviceEnumerator, IMMNotificationClient,
@@ -81,6 +82,7 @@ impl Drop for ComApartment {
 }
 
 pub(super) struct WindowsBackend {
+    wake: mpsc::SyncSender<Event>,
     enumerator: IMMDeviceEnumerator,
     notifications: IMMNotificationClient,
     // Fields drop before COM is uninitialized on this same owner thread.
@@ -94,10 +96,12 @@ impl WindowsBackend {
         let enumerator: IMMDeviceEnumerator =
             unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
                 .map_err(native_error)?;
+        let wake = signals.sender.clone();
         let notifications: IMMNotificationClient = Notifications { signals }.into();
         unsafe { enumerator.RegisterEndpointNotificationCallback(&notifications) }
             .map_err(native_error)?;
         Ok(Self {
+            wake,
             enumerator,
             notifications,
             _apartment: apartment,
@@ -124,10 +128,31 @@ impl Drop for WindowsBackend {
 
 pub(super) struct Connection {
     _stream: MixerDeviceSink,
+    failed: Arc<AtomicBool>,
+}
+
+fn stream_error_callback(
+    failed: Arc<AtomicBool>,
+    wake: mpsc::SyncSender<Event>,
+) -> impl Fn(rodio::cpal::Error) + Clone {
+    move |error| {
+        use rodio::cpal::ErrorKind;
+        if !matches!(error.kind(), ErrorKind::Xrun | ErrorKind::RealtimeDenied)
+            && !failed.swap(true, Ordering::AcqRel)
+        {
+            // A full channel already wakes the owner. Keep the failure on this
+            // stream even if the notification races an Apply to the same ID.
+            let _ = wake.try_send(Event::Retry);
+        }
+    }
 }
 
 impl Backend for WindowsBackend {
     type Connection = Connection;
+
+    fn stream_failed(connection: &Connection) -> bool {
+        connection.failed.load(Ordering::Acquire)
+    }
 
     fn default_device(&mut self) -> Result<Option<String>, AudioError> {
         let device = match unsafe { self.enumerator.GetDefaultAudioEndpoint(eRender, eConsole) } {
@@ -168,8 +193,14 @@ impl Backend for WindowsBackend {
         let device = find_device(id)?.ok_or_else(|| {
             AudioError::DeviceNotFound("selected Windows playback device is unavailable".into())
         })?;
+        let failed = Arc::new(AtomicBool::new(false));
+        let callback = stream_error_callback(failed.clone(), self.wake.clone());
         let mut stream = DeviceSinkBuilder::from_device(device)
-            .and_then(|builder| builder.open_sink_or_fallback())
+            .and_then(|builder| {
+                builder
+                    .with_error_callback(callback)
+                    .open_sink_or_fallback()
+            })
             .map_err(|error| {
                 AudioError::DeviceNotFound(format!("selected Windows output: {error}"))
             })?;
@@ -181,7 +212,10 @@ impl Backend for WindowsBackend {
             queues.push(queue);
         }
         Ok((
-            Connection { _stream: stream },
+            Connection {
+                _stream: stream,
+                failed,
+            },
             queues.try_into().ok().expect("three output queues"),
         ))
     }
@@ -219,6 +253,24 @@ mod tests {
     use std::time::{Duration, Instant};
     use windows::core::{w, GUID};
     use windows::Win32::Media::Audio::{eCapture, eCommunications};
+
+    #[test]
+    fn stream_failure_survives_a_full_wake_queue_and_ignores_nonfatal_errors() {
+        use rodio::cpal::ErrorKind;
+        let (wake, receiver) = mpsc::sync_channel(1);
+        let failed = Arc::new(AtomicBool::new(false));
+        let callback = stream_error_callback(failed.clone(), wake.clone());
+        callback(ErrorKind::Xrun.into());
+        callback(ErrorKind::RealtimeDenied.into());
+        assert!(!failed.load(Ordering::Acquire));
+        assert!(receiver.try_recv().is_err());
+        wake.try_send(Event::Rescan).unwrap();
+        callback(ErrorKind::StreamInvalidated.into());
+        assert!(failed.load(Ordering::Acquire));
+        assert!(matches!(receiver.try_recv().unwrap(), Event::Rescan));
+        callback(ErrorKind::DeviceNotAvailable.into());
+        assert!(receiver.try_recv().is_err());
+    }
 
     #[test]
     fn native_callback_filters_roles_and_copies_endpoint_events() {

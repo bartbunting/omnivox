@@ -16,6 +16,7 @@ struct FakeState {
     signals: Mutex<Option<Arc<Signals>>>,
     available: Mutex<Option<Vec<String>>>,
     opened_ids: Mutex<Vec<String>>,
+    stream_failed: Mutex<Arc<AtomicBool>>,
     events: Mutex<Option<mpsc::Receiver<Event>>>,
 }
 
@@ -24,15 +25,23 @@ struct FakeBackend {
     on_open: Option<Box<dyn FnMut() + Send>>,
 }
 
-struct FakeConnection(Outputs);
+struct FakeConnection {
+    outputs: Outputs,
+    failed: Arc<AtomicBool>,
+}
 impl Drop for FakeConnection {
     fn drop(&mut self) {
-        self.0.lock().unwrap().clear();
+        self.outputs.lock().unwrap().clear();
     }
 }
 
 impl Backend for FakeBackend {
     type Connection = FakeConnection;
+
+    fn stream_failed(connection: &FakeConnection) -> bool {
+        connection.failed.load(Ordering::Acquire)
+    }
+
     fn default_device(&mut self) -> Result<Option<String>, AudioError> {
         self.state.queries.fetch_add(1, Ordering::AcqRel);
         Ok(self.state.device.lock().unwrap().clone())
@@ -53,6 +62,8 @@ impl Backend for FakeBackend {
     fn open(&mut self, id: &str) -> Result<(Self::Connection, [QueueConnection; 3]), AudioError> {
         self.state.opens.fetch_add(1, Ordering::AcqRel);
         self.state.opened_ids.lock().unwrap().push(id.into());
+        let failed = Arc::new(AtomicBool::new(false));
+        *self.state.stream_failed.lock().unwrap() = failed.clone();
         if let Some(hook) = &mut self.on_open {
             hook();
         }
@@ -75,7 +86,7 @@ impl Backend for FakeBackend {
         });
         let outputs = Arc::new(Mutex::new(outputs));
         *self.state.outputs.lock().unwrap() = Some(outputs.clone());
-        Ok((FakeConnection(outputs), queues))
+        Ok((FakeConnection { outputs, failed }, queues))
     }
 }
 
@@ -412,6 +423,82 @@ fn unrelated_endpoint_event_keeps_active_speech() {
     assert_eq!(control.pending(StreamType::Speech), 1);
     drop(runtime);
     assert_eq!(ticket.wait(), PlaybackStatus::Cancelled);
+}
+
+#[test]
+fn failed_stream_on_present_device_reopens_and_cancels_interrupted_audio() {
+    let state = state();
+    let native = state.clone();
+    let (runtime, control) = DeviceRuntime::start_with_selection(
+        [8, 8, 8],
+        DeviceSelection::Device {
+            id: "headset".into(),
+        },
+        move |_| {
+            Ok(FakeBackend {
+                state: native,
+                on_open: None,
+            })
+        },
+    )
+    .unwrap();
+    let old = control
+        .queue_tracked(StreamType::Speech, &audio(0.1))
+        .unwrap()
+        .unwrap();
+    let original = state.outputs.lock().unwrap().clone().unwrap();
+    assert_eq!(original.lock().unwrap()[0].next(), Some(0.1));
+    // The endpoint remains discoverable and no MMDevice event is delivered.
+    let failed = state.stream_failed.lock().unwrap().clone();
+    failed.store(true, Ordering::Release);
+    runtime.signals.sender.try_send(Event::Retry).unwrap();
+    until(|| {
+        state.opens.load(Ordering::Acquire) == 2
+            && control.pending(StreamType::Speech) == 0
+            && control.audio_device_state().unwrap().connected.is_some()
+    });
+    assert_eq!(old.wait(), PlaybackStatus::Cancelled);
+    assert_eq!(*state.opened_ids.lock().unwrap(), ["headset", "headset"]);
+    let fresh = control
+        .queue_tracked(StreamType::Speech, &audio(0.2))
+        .unwrap()
+        .unwrap();
+    let outputs = state.outputs.lock().unwrap().clone().unwrap();
+    let samples: Vec<_> = outputs.lock().unwrap()[0].by_ref().take(1024).collect();
+    assert_eq!(&samples[..100], &[0.2; 100]);
+    assert!(samples[100..].iter().all(|&sample| sample == 0.0));
+    assert_eq!(fresh.wait(), PlaybackStatus::Completed);
+}
+
+#[test]
+fn stream_failure_during_apply_preserves_active_audio() {
+    use omnivox_core::audio_device::DeviceOutcome;
+    let (mut owner, state) = owner();
+    let active = owner
+        .control
+        .queue_tracked(StreamType::Speech, &audio(0.1))
+        .unwrap()
+        .unwrap();
+    owner.backend.on_open = Some(Box::new(move || {
+        state
+            .stream_failed
+            .lock()
+            .unwrap()
+            .store(true, Ordering::Release);
+    }));
+    owner
+        .control
+        .begin_audio_device_change(change(1, 0, "wasapi:headset"));
+    owner.apply_pending();
+    let status = owner.control.audio_device_state().unwrap();
+    assert_eq!(
+        status.last_operation.unwrap().outcome,
+        DeviceOutcome::Rejected
+    );
+    assert_eq!(status.connected.as_deref(), Some("speakers"));
+    assert_eq!(owner.control.pending(StreamType::Speech), 1);
+    drop(owner);
+    assert_eq!(active.wait(), PlaybackStatus::Cancelled);
 }
 
 #[test]

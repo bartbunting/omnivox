@@ -599,7 +599,11 @@ replayed. Native open/close operations run outside admission and stop locks.
 Initial connection failure remains a startup error. Later failure leaves the
 worker alive but rejects fresh audio until a bounded retry, device event or
 new request recovers output. Duplicate defaults and unrelated endpoint events
-retain a healthy connection. macOS uses CoreAudio default/device-list listeners
+retain a healthy connection. On Windows, a fatal WASAPI stream error wakes
+the owner even when the endpoint is still present. Each opened stream carries
+its own failure flag, so a failed candidate can be rejected before Apply and
+delayed callbacks from a retired stream cannot interrupt its successor.
+macOS uses CoreAudio default/device-list listeners
 and CPAL stream invalidation, with exact UID lookup and pinned HAL outputs.
 Follow-default replaces queues through the same owner instead of permitting
 CoreAudio to move an in-flight stream automatically. Native Mac builds, tests

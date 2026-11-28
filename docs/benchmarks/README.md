@@ -31,6 +31,7 @@ acceptance on every platform.
 
 | Concern | Retained comparison / reproduction source | Measurement boundary |
 | --- | --- | --- |
+| Windows stream recovery | [WASAPI recovery checks](2026-11-21-windows-stream-recovery.md) | Injected stream failure on an available endpoint, failed Apply and real Windows silent playback after endpoint replacement. |
 | Windows device and channel listening | [Listening acceptance](2026-11-13-audio-device-listening.md) | Repeated Left/Right switching and different main/notification devices accepted on the development candidate; no physical disconnect or acoustic timing claim. |
 | Live notification channels | [Notification routing qualification](2026-11-13-live-notification-routing.md) | Native Windows and WSL-to-Windows Eloquence/DECtalk route, Reset, recovery and Save checks; compiled menus and worker identity, not acoustic panning acceptance. |
 | Physical output selection | [Windows and client qualification](2026-11-13-audio-device-selection.md) | Full development payload, independent endpoint connections, live Apply, saved startup and retained recovery with Eloquence/DECtalk; source completion, not acoustic acceptance. |

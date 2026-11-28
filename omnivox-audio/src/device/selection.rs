@@ -98,7 +98,7 @@ impl<B: Backend> Owner<B> {
             };
             op.change.clone()
         };
-        if self.selection == change.selection && self.connection.is_some() {
+        if self.selection == change.selection && self.has_healthy_stream() {
             self.finish_change(&change, DeviceOutcome::Unchanged, None);
             return;
         }
@@ -153,6 +153,7 @@ impl<B: Backend> Owner<B> {
             || {
                 !self.signals.closed.load(Ordering::Acquire)
                     && self.signals.revision.load(Ordering::Acquire) == revision
+                    && !B::stream_failed(&connection)
             },
             || {
                 for (sink, queue) in self.sinks.iter().zip(queues) {

@@ -12,6 +12,12 @@ Versioning for published releases.
   pauses in ordinary prose. Set `speech.max_chunk_words` to 15 to keep the
   previous limit.
 
+### Fixed
+
+- Recover Windows playback when the audio stream fails while its endpoint is
+  still present. Interrupted speech is cancelled and fresh speech can use the
+  recovered output.
+
 ## [1.19.0-pre.2] - 2026-11-14
 
 This testing release includes the features listed for the `pre.1` candidate

@@ -243,6 +243,10 @@ impl DeviceSink {
 
 trait Backend {
     type Connection;
+    /// A stream can stop consuming PCM while the selected endpoint still exists.
+    fn stream_failed(_connection: &Self::Connection) -> bool {
+        false
+    }
     fn default_device(&mut self) -> Result<Option<String>, AudioError>;
     fn resolve(&mut self, selection: &DeviceSelection) -> Result<Option<String>, AudioError> {
         match selection {
@@ -264,6 +268,12 @@ struct Owner<B: Backend> {
 }
 
 impl<B: Backend> Owner<B> {
+    fn has_healthy_stream(&self) -> bool {
+        self.connection
+            .as_ref()
+            .is_some_and(|stream| !B::stream_failed(stream))
+    }
+
     fn retire(&mut self) {
         self.control.interrupt_output(|| {
             for sink in &self.sinks {
@@ -279,7 +289,7 @@ impl<B: Backend> Owner<B> {
     fn reconcile(&mut self, force: bool) -> Result<bool, AudioError> {
         let revision = self.signals.revision.load(Ordering::Acquire);
         let target = self.backend.resolve(&self.selection);
-        if !force && self.connection.is_some() && target.as_ref().ok() == Some(&self.device) {
+        if !force && self.has_healthy_stream() && target.as_ref().ok() == Some(&self.device) {
             return Ok(true);
         }
         self.retire();
@@ -297,20 +307,24 @@ impl<B: Backend> Owner<B> {
             drop(connection);
             return Ok(false);
         }
-        let mut published = false;
-        self.control.interrupt_output(|| {
-            // The gates may have been busy since the native checks above.
-            if self.signals.closed.load(Ordering::Acquire)
-                || self.signals.revision.load(Ordering::Acquire) != revision
-            {
-                return;
-            }
-            for (sink, queue) in self.sinks.iter().zip(queues) {
-                sink.replace(Some(queue));
-            }
-            published = true;
-        });
+        let published = self.control.interrupt_output_if(
+            || {
+                !self.signals.closed.load(Ordering::Acquire)
+                    && self.signals.revision.load(Ordering::Acquire) == revision
+                    && !B::stream_failed(&connection)
+            },
+            || {
+                for (sink, queue) in self.sinks.iter().zip(queues) {
+                    sink.replace(Some(queue));
+                }
+            },
+        );
         if !published {
+            if B::stream_failed(&connection) {
+                return Err(AudioError::PlaybackError(
+                    "selected output stream failed while opening".into(),
+                ));
+            }
             return Ok(false);
         }
         self.connection = Some(connection);
@@ -353,6 +367,9 @@ impl<B: Backend> Owner<B> {
                 }
             }
             fresh |= self.signals.retry_requested.swap(false, Ordering::AcqRel);
+            // A stream callback only wakes the owner. A late callback from an
+            // old connection must never force a healthy replacement to reopen.
+            fresh |= self.connection.as_ref().is_some_and(B::stream_failed);
             if fresh {
                 retries = AUTOMATIC_ATTEMPTS;
             }
