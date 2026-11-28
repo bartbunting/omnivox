@@ -19,7 +19,7 @@ publication copy describe the sanitised bytes.
 
 The [macOS audio-device implementation checks](2026-11-13-macos-audio-devices.md)
 record local shared/cross-target verification. The
-[1.19 prerelease report](2026-11-14-1.19-prerelease-publication.md) records native
+[1.19.0-pre.5 publication report](2026-11-28-1.19-pre.5-publication.md) records native
 Mac build, test and synthesis coverage; physical device use and listening remain
 pending.
 
@@ -103,7 +103,11 @@ Earlier baselines remain available:
 
 ### Omnivox 1.19 testing prerelease
 
-The [publication report](2026-11-14-1.19-prerelease-publication.md) records
+The [pre.5 publication report](2026-11-28-1.19-pre.5-publication.md) records
+public downloads, the Eloquence phrase prediction comparison and the verified
+Homebrew formula.
+
+The [pre.2 publication report](2026-11-14-1.19-prerelease-publication.md) records
 `v1.19.0-pre.2`, all 74 release jobs, exact public asset verification and the
 separate Homebrew testing channel. It retains the unpublished first draft's
 filename failure and the native Mac listening limits.
