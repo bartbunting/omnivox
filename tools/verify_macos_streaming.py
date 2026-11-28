@@ -10,6 +10,39 @@ import re
 import subprocess
 import sys
 
+from benchmark_server import ServerSession
+
+
+def check_legacy_selection(server: Path, voice_id: str) -> None:
+    session = ServerSession([str(server), "--engine", "macos", "--audio-output", "null"], "macos", 30)
+    try:
+        session.negotiate(1)
+        selections = (
+            f"tts_set_voice {voice_id}",
+            "tts_set_voice espeak:gmw/en-GB-x-rp",
+            "c [{voice espeak:gmw/en-GB-x-rp}]",
+            None,
+        )
+        for dispatch, selection in enumerate(selections, start=1):
+            if selection:
+                session.send_line(selection)
+            session.send_line("q Test voice")
+            session.send_line(f"emacsvox_marker_dispatch {dispatch}")
+            result = session.wait_for_dispatches({dispatch})[dispatch]
+            if result["status"] != "completed" or result["actual_voice"] != {
+                "engine_id": "macos", "voice_id": voice_id,
+            }:
+                raise RuntimeError(f"legacy selection changed on dispatch {dispatch}: {result}")
+    finally:
+        session.close()
+    warnings = [
+        line for line in session.stderr_lines
+        if "Legacy voice unavailable" in line and "espeak:gmw/en-GB-x-rp" in line
+    ]
+    if len(warnings) != 2:
+        raise RuntimeError(f"expected one warning per rejected selection, found {len(warnings)}")
+    print(f"PASS legacy selection: retained {voice_id} after direct and inline requests", flush=True)
+
 
 def main() -> None:
     server, probe_log, output = map(Path, sys.argv[1:])
@@ -28,6 +61,7 @@ def main() -> None:
         "audio_output": "null",
     }
     (output / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
+    check_legacy_selection(server, voices[-1])
 
     def lane(name: str) -> None:
         common = [str(server), "--engine", "macos", "--expected-engine-id", "macos",

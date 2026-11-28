@@ -112,13 +112,20 @@ value remains in effect.
 | `tts_set_character_scale` | float | Set the multiplier applied to the current speech rate for `l`. |
 | `tts_split_caps` | flag | Enable CamelCase splitting only when the argument is exactly `1`; other direct values disable it. |
 | `tts_set_capitalization_presentation` | `none`, `spoken`, `tone`, `spoken-tone`, or `custom` | Select legacy isolated-capital presentation. Structured clients supply explicit timeline actions instead. |
-| `tts_set_voice` | physical voice ID | Set the startup-engine voice used by the legacy route. Use an exact ID from `--list-voices`. |
+| `tts_set_voice` | physical voice ID | Select a voice on the active legacy engine. Use an exact ID from that engine's `--list-voices` output. |
 | `tts_set_pitch_multiplier` | float | Set the pitch multiplier; adapters conventionally use `0.5..2.0`. |
 | `tts_set_voice_volume` | float | Set speech gain; adapters conventionally use `0.0..1.0`. |
 | `tts_set_tone_volume` | float | Set tone gain; adapters conventionally use `0.0..1.0`. |
 | `tts_set_sound_volume` | float | Set sound/icon gain; adapters conventionally use `0.0..1.0`. |
 | `tts_set_speech_channel` | `left`, `right`, or `both` | Route the speech stream only. Process startup routing applies to all three streams. |
 | `tts_reset` | none | Perform a hard stop, restore saved speech defaults (or built-in values where omitted) and the effective startup channel, clear temporary delays and the pending batch. Retain the host chunk limit and capital-pitch policy. |
+
+With the native macOS engine active, an unavailable `tts_set_voice` selection
+keeps the previous voice. The same applies to an explicit physical voice code
+in a queued line. The server logs the requested voice, the engine and the
+retained selector once per rejected selection. To use an eSpeak voice in
+Emacspeak, start Omnivox with `OMNIVOX_ENGINE=espeak` and select an ID from
+the eSpeak inventory.
 
 Saved defaults come from the worker's frozen startup configuration; reset does
 not reread files. CLI speech overrides apply at startup, while reset restores

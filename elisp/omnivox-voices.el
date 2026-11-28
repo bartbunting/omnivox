@@ -215,8 +215,9 @@ higher is faster and lower is slower."
                (omnivox--send (format "tts_set_speech_rate %s" rate))))))
 
 (defcustom omnivox-voice-id ""
-  "Default voice for Omnivox.
-Use an exact ID reported by `omnivox-list-voices'.
+  "Default physical voice for the active Omnivox engine in Emacspeak.
+Use an exact ID from that engine's inventory in `omnivox-list-voices'.
+For eSpeak on a Mac, start the server with OMNIVOX_ENGINE=espeak.
 An empty string means use the server default.
 An explicit eSpeak ID enables Emacspeak's ACSS voice styles.
 Use `omnivox-select-voice' to interactively choose from available voices."
@@ -424,7 +425,7 @@ Float from 0.0 (silent) to 1.0 (full)."
     (when voice-id
       (omnivox--send (format "tts_set_voice %s" voice-id))
       (setq omnivox-voice-id voice-id)
-      (message "Voice set to %s" voice-id))))
+      (message "Requested Omnivox voice %s" voice-id))))
 
 ;;;###autoload
 (defun omnivox-set-pitch (pitch)
@@ -497,7 +498,7 @@ Float from 0.0 (silent) to 1.0 (full)."
   "Show current Omnivox settings."
   (interactive)
   (cl-declare (special dtk-speech-rate))
-  (message "Voice: %s | Rate: %s | Pitch: %s | Volumes: voice=%s tone=%s sound=%s"
+  (message "Requested voice: %s | Rate: %s | Pitch: %s | Volumes: voice=%s tone=%s sound=%s"
            (if (string-empty-p omnivox-voice-id) "default" omnivox-voice-id)
            dtk-speech-rate
            omnivox-pitch

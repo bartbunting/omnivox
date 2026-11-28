@@ -257,17 +257,8 @@ impl LogicalVoiceRoutingSnapshot {
         engine_registry: &EngineRegistry,
         default: &Arc<dyn TtsEngine>,
     ) -> Arc<dyn TtsEngine> {
-        self.fallback_policy
-            .preferred_engines
-            .iter()
-            .chain(self.fallback_policy.fallback_engines.iter())
-            .find_map(|engine_id| {
-                self.inventory
-                    .iter()
-                    .find(|descriptor| descriptor.id == *engine_id)
-                    .filter(|descriptor| descriptor.can_synthesize())
-                    .and_then(|_| engine_registry.engine(engine_id))
-            })
+        preferred_legacy_target(&self.fallback_policy, &self.inventory, engine_registry)
+            .map(|(_, engine)| engine)
             .unwrap_or_else(|| Arc::clone(default))
     }
 
@@ -598,20 +589,51 @@ fn string_vec_payload_bytes(values: &[String]) -> usize {
     )
 }
 
-/// Resolve legacy, engine-neutral voice state against the selected engine.
-///
-/// Legacy protocol state carries one unscoped selector, so changing the
-/// preferred engine can leave a WinRT language or voice ID in front of a
-/// helper which only accepts its own native IDs.  Preserve selectors the
-/// selected engine advertises, canonicalize name/language matches to a
-/// physical ID, and otherwise degrade to that engine's advertised default.
-pub(crate) fn legacy_voice_for_engine(engine: &dyn TtsEngine, requested: &str) -> String {
-    let descriptor = engine.descriptor();
+fn preferred_legacy_target<'a>(
+    policy: &FallbackPolicy,
+    inventory: &'a [EngineDescriptor],
+    registry: &EngineRegistry,
+) -> Option<(&'a EngineDescriptor, Arc<dyn TtsEngine>)> {
+    policy
+        .preferred_engines
+        .iter()
+        .chain(&policy.fallback_engines)
+        .find_map(|id| {
+            let descriptor = inventory
+                .iter()
+                .find(|d| d.id == *id && d.can_synthesize())?;
+            Some((descriptor, registry.engine(id)?))
+        })
+}
+
+/// Check an explicit macOS selection against the cached inventory before
+/// replacing the legacy state. Other engines retain their existing selectors.
+pub(crate) fn accepts_legacy_voice(
+    requested: &str,
+    retained: &str,
+    startup_engine_id: &str,
+    registry: &EngineRegistry,
+    health: &RuntimeEngineHealth,
+    routing: &RoutingPolicyRegistry,
+    fallback: &FallbackPolicy,
+) -> bool {
+    if registry.engine("macos").is_none() {
+        return true;
+    }
+    let inventory = routing.project_inventory(health.registry_snapshot(registry).engines);
+    let policy = routing.effective_fallback_policy(fallback);
+    let active = preferred_legacy_target(&policy, &inventory, registry)
+        .map(|(descriptor, _)| descriptor)
+        .or_else(|| inventory.iter().find(|d| d.id == startup_engine_id));
+    active.is_none_or(|d| d.id != "macos" || checked_macos_voice(d, requested, retained).is_some())
+}
+
+fn matching_legacy_voice(descriptor: &EngineDescriptor, requested: &str) -> Option<String> {
     if let Some(voice) = descriptor
         .voice(requested)
         .filter(|v| v.availability.is_available())
     {
-        return voice.id.voice_id;
+        return Some(voice.id.voice_id);
     }
     let engine_prefix = format!("{}:", descriptor.id);
     let requested_without_prefix = requested.strip_prefix(&engine_prefix);
@@ -628,21 +650,67 @@ pub(crate) fn legacy_voice_for_engine(engine: &dyn TtsEngine, requested: &str) -
                     .is_some_and(|voice_id| voice_id == requested)
                 || requested_without_prefix.is_some_and(|requested| requested == voice.id.voice_id)
         });
-    let named = exact.or_else(|| {
-        descriptor
-            .voices
-            .iter()
-            .filter(|voice| matches!(&voice.availability, Availability::Available))
-            .find(|voice| {
-                voice.display_name == requested
-                    || voice
-                        .language
-                        .as_deref()
-                        .is_some_and(|language| language.eq_ignore_ascii_case(requested))
-            })
-    });
-    let selected = named
+    // Native macOS also accepts the legacy language:name spelling.
+    let macos_name = requested
+        .split_once(':')
+        .filter(|_| descriptor.id == "macos");
+    exact
+        .or_else(|| {
+            descriptor
+                .voices
+                .iter()
+                .filter(|voice| matches!(&voice.availability, Availability::Available))
+                .find(|voice| {
+                    voice.display_name == requested
+                        || macos_name.is_some_and(|(language, name)| {
+                            voice.display_name == name
+                                && voice.language.as_deref() == Some(language)
+                        })
+                        || voice
+                            .language
+                            .as_deref()
+                            .is_some_and(|language| language.eq_ignore_ascii_case(requested))
+                })
+        })
         .map(|voice| voice.id.voice_id.clone())
+}
+
+/// Legacy state can outlive a change of engine. Fall back to the selected
+/// engine's default when a selector inherited from another engine is unusable.
+pub(crate) fn legacy_voice_for_engine(engine: &dyn TtsEngine, requested: &str) -> String {
+    legacy_voice_or_default(engine.descriptor(), requested)
+}
+
+fn checked_macos_voice(
+    descriptor: &EngineDescriptor,
+    requested: &str,
+    retained: &str,
+) -> Option<String> {
+    let found = matching_legacy_voice(descriptor, requested);
+    if found.is_none() {
+        warn!(
+            requested_voice = ?requested, engine_id = %descriptor.id, retained_selector = ?retained,
+            "Legacy voice unavailable on the active engine. Keeping current voice."
+        );
+    }
+    found
+}
+
+pub(crate) fn inline_legacy_voice(
+    engine: &dyn TtsEngine,
+    requested: &str,
+    retained: &str,
+) -> Option<String> {
+    let descriptor = engine.descriptor();
+    if descriptor.id == "macos" {
+        checked_macos_voice(&descriptor, requested, retained)
+    } else {
+        Some(legacy_voice_or_default(descriptor, requested))
+    }
+}
+
+fn legacy_voice_or_default(descriptor: EngineDescriptor, requested: &str) -> String {
+    let selected = matching_legacy_voice(&descriptor, requested)
         .or_else(|| {
             descriptor
                 .default_voice_id

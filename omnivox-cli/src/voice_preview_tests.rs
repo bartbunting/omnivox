@@ -82,6 +82,95 @@ impl PreviewEngine {
     }
 }
 
+#[test]
+fn legacy_macos_selection_keeps_reed_when_an_espeak_voice_is_requested() {
+    let reed = "com.apple.eloquence.en-US.Reed";
+    let rp = "espeak:gmw/en-GB-x-rp";
+    let mut mac = PreviewEngine::new("macos", reed, Behavior::Buffered);
+    let desc = &mut Arc::get_mut(&mut mac).unwrap().descriptor;
+    desc.default_voice_id = None;
+    desc.voices[0].display_name = "Reed".into();
+    desc.voices[0].language = Some("en-US".into());
+    let mut eddy = desc.voices[0].clone();
+    eddy.id.voice_id = "com.apple.eloquence.de-DE.Eddy".into();
+    eddy.display_name = "Eddy".into();
+    eddy.language = Some("de-DE".into());
+    desc.voices.insert(0, eddy);
+    let mut engines = EngineRegistry::new();
+    engines.register(mac.clone()).unwrap();
+    engines
+        .register(PreviewEngine::new("espeak", rp, Behavior::Buffered))
+        .unwrap();
+
+    let streams = AudioStreams::new_with_backend(8, 8, 8, AudioBackend::Null).unwrap();
+    let (tx, rx) = synthesis_channel();
+    let gen_counter = Arc::new(AtomicU64::new(1));
+    let health = Arc::new(RuntimeEngineHealth::new());
+    let mut generation = 1;
+    let mut pending = PendingBatch::default();
+    let mut state = TtsState::default();
+    let mut send = |line: &str, preferred: &str| {
+        handle_command(
+            parse_command(line).unwrap(),
+            &mut state,
+            &mut pending,
+            &mut generation,
+            &gen_counter,
+            &engines,
+            &health,
+            "macos",
+            &mut RoutingPolicyRegistry::new(preferred),
+            &mut LogicalVoiceRegistry::default(),
+            &crate::parameter_queries::ParameterQueries::new(),
+            &streams.control(),
+            &tx,
+        );
+        state.current_voice.clone()
+    };
+    assert_eq!(send(&format!("tts_set_voice {rp}"), "espeak"), rp);
+    assert_eq!(send(&format!("tts_set_voice {reed}"), "macos"), reed);
+    assert_eq!(send(&format!("tts_set_voice {rp}"), "macos"), reed);
+    assert_eq!(send("tts_set_voice com.apple.missing", "macos"), reed);
+    for alias in ["Reed", "en-US", "en-US:Reed"] {
+        let selector = send(&format!("tts_set_voice {alias}"), "macos");
+        assert_eq!(selector, alias);
+        assert_eq!(
+            crate::routing::legacy_voice_for_engine(&*mac, &selector),
+            reed
+        );
+    }
+    send("q Before", "macos");
+    send(&format!("c [{{voice {rp}}}]"), "macos");
+    send("q After", "macos");
+    send("d", "macos");
+    drop(tx);
+    let (output, writer) =
+        crate::marker_events::spawn_marker_event_reporter_with_writer(std::io::sink());
+    let (sender, tracker) = spawn_tracked_playback_reporter(output.clone());
+    synthesis_worker(
+        rx,
+        gen_counter,
+        mac.clone(),
+        Arc::new(engines),
+        health,
+        streams.control(),
+        AudioFileLoader::with_cache(),
+        sender,
+        output,
+        Arc::new(crate::native_plans::NativePlanReferences::default()),
+    );
+    tracker.join().unwrap();
+    writer.join().unwrap();
+    let requests = mac.requests.lock().unwrap();
+    assert_eq!(
+        requests
+            .iter()
+            .map(|r| (r.text.as_str(), r.settings.voice.as_str()))
+            .collect::<Vec<_>>(),
+        [("Before", reed), ("After", reed)]
+    );
+}
+
 impl TtsEngine for PreviewEngine {
     fn descriptor(&self) -> EngineDescriptor {
         self.descriptor.clone()

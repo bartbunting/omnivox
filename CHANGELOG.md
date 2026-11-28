@@ -6,6 +6,12 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+### Fixed
+
+- The native macOS engine keeps the current voice when a legacy voice selection
+  requests an unavailable voice. The server logs the rejected selection once
+  so that a mistyped ID or an eSpeak ID sent to macOS can be diagnosed.
+
 ## [1.19.0-pre.5] - 2026-11-28
 
 This candidate defaults to 30 words per speech chunk and turns Eloquence phrase

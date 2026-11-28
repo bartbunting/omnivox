@@ -3685,8 +3685,18 @@ fn handle_command(
 
         CommandId::TtsSetVoice => {
             if let Some(voice) = command.args {
-                debug!("Voice: {}", voice);
-                state.current_voice = voice;
+                if crate::routing::accepts_legacy_voice(
+                    &voice,
+                    &state.current_voice,
+                    preferred_engine_id,
+                    engine_registry,
+                    runtime_health,
+                    routing_policy,
+                    logical_voices.fallback_policy(),
+                ) {
+                    debug!("Voice: {}", voice);
+                    state.current_voice = voice;
+                }
             }
         }
 

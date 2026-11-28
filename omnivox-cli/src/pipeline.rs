@@ -3394,8 +3394,14 @@ pub fn process_batch(
             }
 
             QueueItem::Code(codes) => {
-                if let Some(voice) = extract_voice(&codes) {
-                    state.current_voice = legacy_voice_for_engine(ctx.engine, &voice);
+                if let Some(voice) = extract_voice(&codes).and_then(|requested| {
+                    crate::routing::inline_legacy_voice(
+                        ctx.engine,
+                        &requested,
+                        &state.current_voice,
+                    )
+                }) {
+                    state.current_voice = voice;
                     logical_route = initial_legacy_route(
                         &state,
                         ctx,
