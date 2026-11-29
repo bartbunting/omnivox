@@ -1,16 +1,15 @@
 # Omnivox Project Status
 
-**Release candidate and workspace version:** 1.19.0 (30 November 2026).
-The published stable release is 1.18.0 and the testing release is 1.19.0-pre.6.
-The [changelog](../CHANGELOG.md) lists the changes
-in each version. See the [stable release evidence](benchmarks/README.md#omnivox-1180-release-evidence)
-and [pre.6 publication report](benchmarks/2026-11-29-1.19-pre.6-publication.md)
-for the builds and checks behind each release.
+**Stable release and workspace version:** 1.19.0 (30 November 2026).
+The opt-in testing formula provides 1.19.0-pre.6. The
+[changelog](../CHANGELOG.md) lists the changes since 1.18.0, and the
+[1.19.0 publication report](benchmarks/2026-11-30-1.19-publication.md)
+records the release checks.
 
-In pre.6, the native Mac engine keeps your selected voice if a legacy client
-asks for an unavailable one. Intel and Apple Silicon runners verified the
-voice used for synthesis. Listening with Reed and physical headset recovery
-remain open tests. [Mac listening checklist](guides/macos-audio-devices.md#listening-checklist)
+On macOS, 1.19.0 keeps your selected voice if a legacy client requests
+an unavailable one. Intel and Apple Silicon runners verified voice selection
+using null audio on the pre.6 candidate. Listening with Reed and physical
+headset recovery remain open. [Mac listening checklist](guides/macos-audio-devices.md#listening-checklist)
 
 [Architecture](ARCHITECTURE.md) explains how the server works. The
 [roadmap](ROADMAP.md) tracks proposed work and remaining acceptance checks.
@@ -50,7 +49,7 @@ Concurrent client bridge preparation now also applies to ordinary startup.
 The expanded timing probes leave a Flite replacement penalty and a foreground
 handover gap unresolved; functional engine coverage is not performance acceptance.
 The [delivery plan](plans/lightweight-preference-reload.md) lists the remaining
-engine, listening and native macOS checks. The 1.19 testing releases include
+engine, listening and native macOS checks. Omnivox 1.19 includes
 independent preference reload.
 The qualified personal Windows and WSL development launchers are separate
 deployments. Updating an installed server requires staging the new executable.
@@ -87,7 +86,7 @@ release identity, all 64 passing jobs and verification of the 28 public assets.
 The [candidate report](benchmarks/2026-09-28-1.15-candidate.md) records Linux
 and native Windows checks for punctuation configuration/editor support and the
 streaming onset fix. The `most` punctuation level remains deferred. Named profiles arrived in
-1.17.0, and the 1.19 testing release supports local preference reload. The earlier
+1.17.0, and 1.19 supports local preference reload. The earlier
 [1.14.0 candidate](benchmarks/2026-09-28-1.14-candidate.md) retains the successful
 physical Windows headphone-switching follow-up.
 
@@ -112,7 +111,7 @@ physical Windows headphone-switching follow-up.
 | Native validation | Disposable bounded native probes, before/after evidence, ownership journals and recorded-cleanup recovery. | [Validation](guides/native-voice-validation.md) |
 | Synthesis | Buffered and bounded progressive PCM, source-mapped anchors, actual-attempt settings and no replay after audio commitment. | [Helper protocol](protocols/helper.md), [prepared synthesis](reference/prepared-synthesis.md) |
 | Presentation | Canonical stereo 44.1 kHz PCM, trimming, effects, inserted/overlaid resources, independent speech/tone/sound streams and tracked source completion. | [Architecture](ARCHITECTURE.md#audio-and-presentation-ownership) |
-| Output | Default device output, explicit null diagnostics, and opt-in native PulseAudio on Linux. Development Windows and macOS output support exact-ID devices and independent live Apply without fallback or replay. The [1.19 testing prerelease](benchmarks/2026-11-14-1.19-prerelease-publication.md) passes native Mac build and synthesis gates; physical CoreAudio switching and listening await the [Mac test checklist](guides/macos-audio-devices.md). Linux device selection remains unimplemented. | [Configuration](guides/configuration.md), [device contract](protocols/audio-devices.md), [selection plan](plans/audio-device-selection.md), [ADR 0005](adr/0005-native-pulseaudio-output.md) |
+| Output | Default device output, explicit null diagnostics, and opt-in native PulseAudio on Linux. Windows and macOS output in 1.19 support exact-ID devices and independent live Apply without fallback or replay. The [1.19 testing prerelease](benchmarks/2026-11-14-1.19-prerelease-publication.md) passes native Mac build and synthesis gates; physical CoreAudio switching and listening await the [Mac test checklist](guides/macos-audio-devices.md). Linux device selection remains unimplemented. | [Configuration](guides/configuration.md), [device contract](protocols/audio-devices.md), [selection plan](plans/audio-device-selection.md), [ADR 0005](adr/0005-native-pulseaudio-output.md) |
 | Live local channels | Negotiated temporary speech/tone/sound routing with no worker restart. Emacsvox retains the notification override through Reset and recovery, with separate Save. Native Windows and WSL-to-Windows Eloquence/DECtalk checks pass. Windows Left/Right and independent-device listening are accepted; acoustic timing remains unmeasured. | [Contract](protocols/control.md#local-output-channel-selection), [qualification](benchmarks/2026-11-13-live-notification-routing.md), [listening](benchmarks/2026-11-13-audio-device-listening.md) |
 | Remote speech | Preview authenticated loopback service over SSH forwarding; independent foreground/notification workers and reconnect without replay. | [Remote setup](guides/remote-speech.md) |
 | Diagnostics | Correlated admission/synthesis/playback records, sensitive text opt-in and optional Windows crash dumps. | [Diagnostics](guides/diagnostics.md) |

@@ -17,6 +17,9 @@ still use the timing samples for comparisons. Replaying a withheld recording
 or binary requires the original capture. Checksums for files included in a
 publication copy describe the sanitised bytes.
 
+The [Omnivox 1.19.0 publication report](2026-11-30-1.19-publication.md)
+records the stable release checks and Homebrew verification.
+
 The [macOS audio-device implementation checks](2026-11-13-macos-audio-devices.md)
 record local shared/cross-target verification. The
 [1.19.0-pre.6 publication report](2026-11-29-1.19-pre.6-publication.md) records native
