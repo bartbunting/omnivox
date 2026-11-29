@@ -1,9 +1,15 @@
 # Omnivox Documentation
 
-Start with the repository [README](../README.md) for installation and first use.
-This index separates current instructions, exact contracts, proposed work and
-retained evidence. The [documentation guide](DOCUMENTATION-GUIDE.md) defines
-document responsibilities and maintenance rules.
+If you are setting up Omnivox, start by [installing it and checking that
+you can hear speech](../README.md#binary-releases). Once that works, choose the
+[integration for your Emacs client](../README.md#integration-choices).
+
+- To change your reading voice, follow the instructions for
+  [Emacsvox](guides/configuration.md#emacsvox-adapter) or
+  [Emacspeak](guides/configuration.md#upstream-emacspeak-adapter).
+- If long lines pause in awkward places, check the
+  [speech chunk size](guides/configuration.md#change-the-speech-chunk-size).
+- If speech goes silent, start with the [diagnostic checks](guides/diagnostics.md).
 
 ## Current behavior and design
 
@@ -12,6 +18,7 @@ document responsibilities and maintenance rules.
 - [Status](STATUS.md): implemented capabilities, platform qualification and limits.
 - [Roadmap](ROADMAP.md): outstanding work and links to active proposals.
 - [Licensing](LICENSING.md): component supply and distribution boundaries.
+- [Documentation guide](DOCUMENTATION-GUIDE.md): how to write for readers using speech and where to maintain each kind of document.
 
 ## Architecture decision records
 
@@ -41,8 +48,8 @@ Published history remains in the [changelog](../CHANGELOG.md).
 
 ## Engine guides
 
-Keep one guide per engine or distinct native feature. Each identifies runtime
-supply, configuration, verification and platform limits.
+Use these guides to find out which voices come with an engine, what you need
+to install separately, and how to check synthesis on your platform.
 
 | Engine | Guide |
 | --- | --- |

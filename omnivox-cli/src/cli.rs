@@ -284,7 +284,7 @@ pub fn print_help() {
     println!("    --tone-volume F  Tone volume 0.0-1.0");
     println!("    --sound-volume F Sound/icon volume 0.0-1.0");
     println!("    --audio-target T Channel routing (left, right, both)");
-    println!("    --audio-device D Physical output: default or a Windows device ID from discovery");
+    println!("    --audio-device D Physical output on Windows or macOS (default or a listed ID)");
     println!(
         "    --audio-output M Output backend (device, pulse (Linux), or null; default device)"
     );

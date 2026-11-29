@@ -1,21 +1,25 @@
 # Managed voices: installation, activation and removal
 
-These local commands implement the installed-state part of
-[ADR 0007](../adr/0007-managed-voice-lifecycle.md) and the
-[voice-library contract](../reference/voice-library.org). They register validated
-local Piper models and external Flite voices, persist desired enablement, and
-prepare immutable generations for the client's explicit Apply operation. The
-local service also acquires reviewed downloads for Piper, Flite, MBROLA and
-RHVoice; runtime availability and platform support remain provider-specific.
+Installing a voice makes its files available on the computer running
+Omnivox. A newly imported or downloaded voice starts disabled. Enable the
+voice you want, then review and Apply the change to make it available to
+main and notification speech. Until Apply, the running workers keep their
+previous selection. To hear the new voice during ordinary reading, choose
+it in your active Emacsvox palette. The [Emacsvox speech server guide](https://github.com/bartbunting/emacsvox/blob/master/docs/manual/chapters/speech-backends.org)
+describes the catalogue, enablement and Apply controls.
 
-Installation does not restart speech. New imports start disabled. Enabling a
-voice changes desired state; the existing active pointer and speech processes
-retain their previous configuration. Emacsvox supplies reviewed download
-catalogues; Omnivox handles acquisition, managed storage and native validation.
-Package updates and implicit legacy voice-ID adoption remain separate work.
-The local provider supplies owned speech workers, retained Apply
-leases and active-pointer publication for Emacsvox's two-lane controller.
-Speech connections advertise `voice_library_v1` when status is available.
+Emacsvox supplies the reviewed download catalogues. Omnivox stores and
+validates downloads for Piper, Flite, MBROLA and RHVoice. It can also
+register validated local Piper models and external Flite voices. Available
+runtimes and platform support vary by engine. For removing a download, see
+[managed voice uninstallation](#managed-voice-uninstallation).
+
+The local service prepares immutable generations and retains an Apply lease
+while the client activates both workers. Speech connections advertise
+`voice_library_v1` when status is available. Package updates and automatic
+adoption of legacy voice IDs remain separate work.
+[Managed voice lifecycle](../adr/0007-managed-voice-lifecycle.md) ·
+[Voice-library contract](../reference/voice-library.org)
 
 ## Local provider
 

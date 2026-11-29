@@ -2,13 +2,11 @@
 
 ## Published artifacts
 
-The updated release workflow also produces `omnivox_VERSION-1_amd64.deb` for
-Ubuntu 24.04 and 26.04. This core package is built on Ubuntu 24.04, covered by
-the unified checksum manifest, and tested again after download from the draft
-release. See the [Debian guide](../docs/guides/debian-packages.md) for installation and its
-matching corresponding-source archive. Earlier releases do not gain this asset.
-
-The checked-in GitHub Actions workflow publishes these release archives:
+Choose the generic archive for your operating system and processor. On
+Ubuntu 24.04 or 26.04 amd64, you can install the Debian package instead.
+The release includes a checksum manifest for both kinds of download.
+[Archive installation](#installing-an-archive) ·
+[Debian package installation and corresponding source](../docs/guides/debian-packages.md#release-packages)
 
 | Platform | Target | Archive |
 |---|---|---|
@@ -328,7 +326,8 @@ contains the complete procedure.
 
 ## Installing an archive
 
-Use this manual route on Linux and Windows, or on macOS when not using Homebrew.
+Use an empty directory for the archive and checksum file. The archive extracts
+its files directly into the current directory on Linux and macOS.
 
 Download one archive and `sha256sums.txt` from the same GitHub release. Verify
 the archive before extracting it. Replace `VERSION` in these examples with the
@@ -338,16 +337,14 @@ On Linux:
 
 ```sh
 archive=omnivox-VERSION-linux-x64.tar.gz
-grep -F "  $archive" sha256sums.txt | sha256sum --check
-tar -xzf "$archive"
+grep -F "  $archive" sha256sums.txt | sha256sum --check && tar -xzf "$archive"
 ```
 
 On macOS, select the archive matching Apple Silicon or Intel:
 
 ```sh
 archive=omnivox-VERSION-macos-arm64.tar.gz # or ...-macos-x64.tar.gz
-grep -F "  $archive" sha256sums.txt | shasum -a 256 --check
-tar -xzf "$archive"
+grep -F "  $archive" sha256sums.txt | shasum -a 256 --check && tar -xzf "$archive"
 ```
 
 On Windows PowerShell, select the archive matching x64 or ARM64:
@@ -364,49 +361,41 @@ Set-Location omnivox-release
 ```
 
 An empty checksum lookup is an error: confirm that the archive and checksum
-file came from the same release. After extraction, keep the binary,
-`espeak-ng-data`, `third-party-licenses`, and `rhvoice` together. Keep the
-matching adapter from the same release as well. `LICENSE` and `LICENSING.md`
-document the source and combined-binary distribution terms; preserve them with
-redistributed copies.
+file came from the same release. After extraction, run `./omnivox --version`
+and `./omnivox --check` on Linux or macOS. In PowerShell, use
+`.\omnivox.exe --version` and `.\omnivox.exe --check`. With device output,
+listen for a tone and speech. Keep the binary, data, helpers and matching
+Emacspeak adapter from the same release when moving the installation. Keep
+`LICENSE`, `LICENSING.md` and the third-party notices with redistributed copies.
 
-On Linux or macOS, place `omnivox` in a directory on `PATH` and make it
-executable. Linux also requires compatible system C++, GCC, glibc, and ALSA
-runtime libraries:
+On Linux or macOS, you can keep using the extracted directory. To install
+elsewhere, give this version its own directory so its data and notices stay
+together. Replace `VERSION` with the release version. Linux also requires
+compatible system C++, GCC, glibc and ALSA runtime libraries.
 
 ```sh
-binary_directory="$HOME/.local/bin"
+binary_directory="$HOME/.local/opt/omnivox-VERSION"
 adapter_directory="$HOME/.emacs.d/lisp/omnivox"
-mkdir -p "$binary_directory/espeak-ng-data" \
-  "$binary_directory/third-party-licenses" \
-  "$binary_directory/rhvoice" "$adapter_directory"
+mkdir -p "$binary_directory" "$adapter_directory"
 install -m 755 omnivox "$binary_directory/omnivox"
 install -m 644 omnivox-voices.el "$adapter_directory/omnivox-voices.el"
-cp -R espeak-ng-data/. "$binary_directory/espeak-ng-data/"
-cp -R third-party-licenses/. "$binary_directory/third-party-licenses/"
-cp -R rhvoice/. "$binary_directory/rhvoice/"
+cp -R espeak-ng-data third-party-licenses rhvoice tgspeechbox "$binary_directory/"
+install -m 644 LICENSE LICENSING.md "$binary_directory/"
+export PATH="$binary_directory:$PATH"
 ```
 
-On Windows, copy the extracted payload together into the Emacspeak
-speech-server directory or another configured executable location. Release
+Set your Emacs launcher to the installed executable's absolute path if it uses
+a different `PATH` from this shell. On Windows, you can point it at the
+extracted `omnivox.exe` or copy the payload to another directory first. Release
 archives use WinRT as the native Windows engine; the adjacent packaged data
 makes eSpeak available as a fallback without a separate installation:
 
 ```powershell
-$destination = "$env:USERPROFILE\.emacspeak\servers"
-$directories = @(
-  $destination,
-  "$destination\espeak-ng-data",
-  "$destination\third-party-licenses",
-  "$destination\rhvoice"
-)
-New-Item -ItemType Directory -Force $directories | Out-Null
-Copy-Item -Force omnivox.exe, omnivox-voices.el $destination
+$destination = "$env:LOCALAPPDATA\Omnivox\VERSION"
+New-Item -ItemType Directory -Force $destination | Out-Null
+Copy-Item -Force omnivox.exe, omnivox-voices.el, LICENSE, LICENSING.md $destination
 Copy-Item -Force OmnivoxEloquenceHelper32.exe, OmnivoxDectalkHelper32.exe, WINDOWS-HELPERS-COPYING $destination
-Copy-Item -Recurse -Force espeak-ng-data\* "$destination\espeak-ng-data"
-Copy-Item -Recurse -Force third-party-licenses\* "$destination\third-party-licenses"
-Copy-Item -Recurse -Force rhvoice\* "$destination\rhvoice"
-Copy-Item -Recurse -Force windows-helpers-source "$destination\windows-helpers-source"
+Copy-Item -Recurse -Force espeak-ng-data, third-party-licenses, rhvoice, tgspeechbox, windows-helpers-source $destination
 ```
 
 For a release that lists Piper, verify and extract the matching companion into

@@ -3,7 +3,8 @@
 ## Current behavior
 
 Omnivox prepares speech text and then divides long text into bounded synthesis
-chunks. The default limit is 30 whitespace-delimited words. Within each configured
+chunks. The default limit is 15 whitespace-delimited words in Omnivox 1.18
+and 1.19.0-pre.2, and 30 in pre.5 and pre.6. Within each configured
 window it prefers the latest useful boundary in this order:
 
 1. sentence terminator or line break;
@@ -73,7 +74,9 @@ their order. Subsequent CamelCase splitting and chunking retain these mappings.
   cannot become an unbounded synthesis call.
 
 Set `speech.max_chunk_words` in [configuration version 2](engine-configuration.md#configuration-version-2)
-to an integer from 1 through 100, or omit it to use 30. Both speech lanes use
+to an integer from 1 through 100, or omit it to use your version's default.
+The [configuration guide](../guides/configuration.md#change-the-speech-chunk-size)
+shows how to try a limit and restore the default. Both speech lanes use
 this host setting for all engines. Recovery and client resets retain the installed
 value. A restart or an explicit
 [host preference reload](../protocols/control.md#independent-local-punctuation-reload)

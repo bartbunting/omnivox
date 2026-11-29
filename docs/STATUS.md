@@ -1,13 +1,18 @@
 # Omnivox Project Status
 
-**Documentation reviewed:** 2026-10-23. **Workspace version:** 1.18.0.
-**Latest published release:** 1.18.0. Published changes belong to the
-[changelog](../CHANGELOG.md); current implementation may include unreleased work.
-The [release evidence](benchmarks/README.md#omnivox-1180-release-evidence)
-records publication and platform acceptance separately.
-[Architecture](ARCHITECTURE.md) explains behavior, [the roadmap](ROADMAP.md)
-tracks outstanding work, and [retained evidence](benchmarks/README.md) records
-actual runs and their limits.
+**Stable release:** 1.18.0. **Testing release and workspace version:** 1.19.0-pre.6
+(as of 29 November 2026). The [changelog](../CHANGELOG.md) lists the changes
+in each version. See the [stable release evidence](benchmarks/README.md#omnivox-1180-release-evidence)
+and [pre.6 publication report](benchmarks/2026-11-29-1.19-pre.6-publication.md)
+for the builds and checks behind each release.
+
+In pre.6, the native Mac engine keeps your selected voice if a legacy client
+asks for an unavailable one. Intel and Apple Silicon runners verified the
+voice used for synthesis. Listening with Reed and physical headset recovery
+remain open tests. [Mac listening checklist](guides/macos-audio-devices.md#listening-checklist)
+
+[Architecture](ARCHITECTURE.md) explains how the server works. The
+[roadmap](ROADMAP.md) tracks proposed work and remaining acceptance checks.
 
 Development `main` includes independent ordinary-worker preferences under
 [ADR 0017](adr/0017-independent-host-preference-reload.md). The
@@ -43,11 +48,12 @@ It remains opt-in; unsupported engines use ordinary launch and lightweight reloa
 Concurrent client bridge preparation now also applies to ordinary startup.
 The expanded timing probes leave a Flite replacement penalty and a foreground
 handover gap unresolved; functional engine coverage is not performance acceptance.
-Remaining engine coverage, acoustic/listening acceptance and native macOS remain in the
-[plan](plans/lightweight-preference-reload.md). These changes are not in a
-published release. The qualified personal Windows and WSL development launchers
-are separate deployments; merging source does not update installed speech or
-enable the experimental guard and early-discovery switches by default.
+The [delivery plan](plans/lightweight-preference-reload.md) lists the remaining
+engine, listening and native macOS checks. The 1.19 testing releases include
+independent preference reload.
+The qualified personal Windows and WSL development launchers are separate
+deployments. Updating an installed server requires staging the new executable.
+The experimental guard and early-discovery switches remain opt-in.
 
 [Omnivox 1.18.0 is published](https://github.com/bartbunting/omnivox/releases/tag/v1.18.0).
 It adds individual tone gain, waveforms, Pulse width, pitch sweeps and shaped
@@ -79,8 +85,8 @@ The [publication checks](benchmarks/2026-09-28-1.15-publication.md) retain the
 release identity, all 64 passing jobs and verification of the 28 public assets.
 The [candidate report](benchmarks/2026-09-28-1.15-candidate.md) records Linux
 and native Windows checks for punctuation configuration/editor support and the
-streaming onset fix. The `most` punctuation level and live configuration reload
-remain deferred; named profiles are implemented in 1.17.0. The earlier
+streaming onset fix. The `most` punctuation level remains deferred. Named profiles arrived in
+1.17.0, and the 1.19 testing release supports local preference reload. The earlier
 [1.14.0 candidate](benchmarks/2026-09-28-1.14-candidate.md) retains the successful
 physical Windows headphone-switching follow-up.
 
@@ -95,7 +101,7 @@ physical Windows headphone-switching follow-up.
 | Character feedback (1.16.0) | Negotiated palette-aware isolated characters retain actual-choice tuning, character rate, cancellation and configured capital pitch. Linux and native Windows client checks pass. | [Protocol](protocols/presentation-timeline.md#palette-aware-isolated-characters), [candidate checks](benchmarks/2026-09-30-1.16-candidate.md) |
 | Discovery | Concurrent helper initialization before initial inventory, verified bounded caches and on-demand exact eSpeak variants. | [Architecture](ARCHITECTURE.md#configuration-and-engine-discovery), [variants](engines/espeak-variants.md) |
 | Engine configuration v1 | Strict local `config.json`/helper manifests, immutable launch snapshots, local permissions, paired startup/Apply acknowledgements and remote session retention. Blocked startup retains ownership without delaying admission; the first implementation slice passes its development acceptance checks. | [Configuration](guides/configuration.md), [acceptance audit](benchmarks/2026-09-28-engine-framework-audit.md) |
-| Speech configuration v2 (1.14.0) | Configurable 1–100-word synthesis windows shared across lanes and retained on reset/recovery. The default was 15 in 1.14.0 and is 30 on development main. Linux and native Windows process checks pass. | [Contract](reference/engine-configuration.md#configuration-version-2), [acceptance](benchmarks/2026-09-28-host-chunk-configuration.md) |
+| Speech configuration v2 (1.14.0) | Configurable 1–100-word synthesis windows shared across lanes and retained on reset/recovery. Stable 1.18 defaults to 15 words, and the published 1.19.0-pre.6 defaults to 30. Linux and native Windows process checks pass. | [Contract](reference/engine-configuration.md#configuration-version-2), [acceptance](benchmarks/2026-09-28-host-chunk-configuration.md) |
 | Punctuation configuration v3 (1.15.0) | Sparse names/preservation for none/some/all, unchanged ASCII defaults and common Unicode coverage. Local review/edit service and Emacs interface implemented. Linux/Windows configuration and recovery, graphical checks and the WSL-to-Windows editor pass; native macOS editor and listening acceptance remain open. | [Contract](reference/engine-configuration.md#punctuation-tables), [candidate checks](benchmarks/2026-09-28-1.15-candidate.md), [editor acceptance](benchmarks/2026-09-28-punctuation-editor.md), [two-stage plan](plans/punctuation-configuration.md) |
 | Named punctuation profiles v4 (1.17.0) | Built-in inheritance and sparse overrides, immutable startup tables, negotiated discovery/selection and atomic local editing. Emacsvox retains built-in fallbacks for missing or disagreeing worker catalogues. Audible acceptance remains separate. | [Contract](reference/engine-configuration.md#configuration-version-4-named-punctuation-profiles), [plan](plans/punctuation-configuration.md) |
 | Local engine configuration editor (1.17.0) | Review and revision-checked atomic saving of routing and overrides, preserving unrelated fields. Saving requires a separate speech restart for activation. | [Contract](reference/engine-configuration.md#local-engine-settings-editor) |

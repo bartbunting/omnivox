@@ -1,5 +1,19 @@
 # Omnivox failure diagnostics
 
+If Emacs goes silent, run `omnivox --check` from a terminal using the same
+executable as Emacs. On Windows, use `.\omnivox.exe --check` from the archive
+directory. Read the engine, synthesis and audio results. With device output,
+listen for both the tone and the speech. If the check reports a failure,
+the first failed stage helps locate it.
+
+To check synthesis without opening an output device, run
+`omnivox --engine espeak --audio-output null --check`. A successful result
+shows that the bundled engine generated audio and Omnivox processed it.
+If device output is silent, check the selected output and its volume. If
+terminal speech works but Emacs is silent, check which executable and output
+the client launched. For an intermittent failure, [collect the session
+logs](#collecting-a-diagnostic-bundle) before restarting speech.
+
 The Emacsvox WSL launcher writes each Omnivox session under
 `$XDG_STATE_HOME/emacsvox/omnivox`, or
 `~/.local/state/emacsvox/omnivox` when `XDG_STATE_HOME` is unset. A session
@@ -26,12 +40,12 @@ startup warning whenever this sensitive mode is active. Ordinary Omnivox
 logging remains at info level because existing debug messages can contain
 protocol text.
 
-Full synthesis-text logs can contain passwords, private messages, document
-contents, and other sensitive material. Even without full text, a collected
-archive includes usernames and source paths, command lines, process inventory,
-Git status, runtime identity, and relevant Windows events. Keep logs private,
-inspect diagnostic archives before sharing them, and unset
-`OMNIVOX_LOG_SYNTHESIS_TEXT` when the capture is no longer needed.
+When reproducing a problem with synthesis-text logging enabled, use sample
+text you can share. The local log can contain anything Emacs sends for speech,
+including messages or passwords. Unset `OMNIVOX_LOG_SYNTHESIS_TEXT` and restart
+the speech worker when you finish. The collector removes synthesis-text records
+and records process names and IDs. Review the resulting archive before sharing
+it, since paths and native error messages can still identify you.
 
 ## Latency and lifecycle records
 
@@ -234,7 +248,9 @@ and per-executable resource samples plus full-run and steady-state summaries;
 they retain basenames and process IDs but omit executable paths. Resource
 sampling is disabled by default because process inspection can perturb latency.
 
-If speech stops, collect evidence before manually restarting it:
+## Collecting a diagnostic bundle
+
+If speech stops in an Emacsvox WSL session, collect evidence before restarting it:
 
 ```sh
 cd /path/to/omnivox

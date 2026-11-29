@@ -1,23 +1,48 @@
 # Omnivox
 
-Omnivox is a cross-platform speech server written in Rust. It implements the
-[legacy Emacspeak line protocol](docs/protocols/legacy.md) and the
-capability-gated
-structured protocols used by Emacsvox for logical voices, tracked playback,
-marker events, and Aural presentation timelines.
+Omnivox speaks text from Emacsvox or Emacspeak on macOS, Windows and Linux.
+It also plays tones and auditory icons. It runs as a separate process, so you
+can check speech from a terminal before configuring Emacs.
+
+## Binary releases
+
+- **macOS (Apple Silicon or Intel).** With Homebrew installed, run
+  `brew install bartbunting/omnivox/omnivox`, then
+  `"$(brew --prefix omnivox)/bin/omnivox" --check`.
+  To upgrade, run `brew update` and `brew upgrade omnivox`, then restart
+  speech in Emacs. [Homebrew setup and removal](.github/DEPLOYMENT.md#macos-with-homebrew)
+- **Ubuntu 24.04 or 26.04 on amd64.** Install the release's Debian package,
+  then run `omnivox --check` as your usual desktop user.
+  [Debian package installation](docs/guides/debian-packages.md#release-packages)
+- **Windows x64 or ARM64, Linux x64, or macOS without Homebrew.** Download
+  the archive for your platform and its checksum manifest from the same
+  release. Verify the checksum, then extract the whole archive into its own
+  directory. From there, run
+  `.\omnivox.exe --check` in PowerShell or `./omnivox --check` in a shell.
+  [Stable release downloads](https://github.com/bartbunting/omnivox/releases/latest) ·
+  [Verify and install an archive](.github/DEPLOYMENT.md#installing-an-archive)
+
+With device output, you should hear a tone and speech. If either is missing,
+check the printed results before starting Emacs. [Speech diagnostics](docs/guides/diagnostics.md)
+
+To try a testing release alongside the stable Mac installation, use the separate
+`omnivox-pre` formula. [Prerelease installation](.github/DEPLOYMENT.md#prereleases)
+The deployment guide lists the [platforms, optional companions and corresponding
+source](.github/DEPLOYMENT.md#published-artifacts) for each distribution.
+For changes between versions, see the [changelog](CHANGELOG.md).
 
 ## Integration choices
 
-There are two supported consumers with deliberately different Lisp adapters:
+**Emacsvox** comes with its own Omnivox launcher and Lisp adapter. It uses
+structured speech for voice palettes, the Voice Workbench, tracked playback
+and timed actions. Follow the [Emacsvox speech server guide](https://github.com/bartbunting/emacsvox/blob/master/docs/manual/chapters/speech-backends.org).
+For a Windows server built from WSL, use the
+[Emacsvox staging procedure](#emacsvox-on-windows-under-wsl).
 
-- **Emacsvox** uses its bundled `lisp/omnivox-voices.el`. This is the complete
-  integration: capability negotiation, logical-voice routing, structured
-  timelines, replacement domains, playback events, and the Voice Workbench.
-  On Windows under WSL, build and stage Omnivox from the Emacsvox repository.
-- **Upstream Emacspeak** can use this repository's
-  `elisp/omnivox-voices.el`. That adapter uses Emacspeak's established `dtk-*`
-  API names and the compatible line protocol. Do not copy its configuration
-  variable names into an Emacsvox setup.
+**Upstream Emacspeak** uses the `omnivox-voices.el` supplied with the Omnivox
+release or in this repository's `elisp/` directory. It sends the
+[Emacspeak line protocol](docs/protocols/legacy.md) through Emacspeak's
+`dtk-*` interfaces. [Set up the Emacspeak adapter](#standalone-emacspeak-integration)
 
 ## Current engines
 
@@ -114,51 +139,6 @@ release path independently stages and records its pinned runtime inputs.
 See [STATUS.md](docs/STATUS.md) for current limitations and
 [ARCHITECTURE.md](docs/ARCHITECTURE.md)
 for ownership and data flow.
-
-## Binary releases
-
-On macOS (Apple Silicon or Intel), install [Homebrew](https://brew.sh), then run:
-
-```sh
-brew install bartbunting/omnivox/omnivox
-"$(brew --prefix omnivox)/bin/omnivox" --version
-"$(brew --prefix omnivox)/bin/omnivox" --check
-```
-
-The check should play a tone and speak a confirmation. The
-[official tap](https://github.com/bartbunting/homebrew-omnivox) selects and
-checksum-verifies the matching published Mac archive, including its eSpeak data
-and notices. It supplies Apple system speech and eSpeak without a Rust build.
-Emacs and Emacsvox or Emacspeak are installed separately.
-
-Upgrade with `brew update` followed by `brew upgrade omnivox`, then restart your
-speech server. See [macOS installation](.github/DEPLOYMENT.md#macos-with-homebrew)
-for stable executable paths, Emacs setup, optional engines, and removal.
-
-[GitHub Releases](https://github.com/bartbunting/omnivox/releases) provides
-native archives for Linux x64, macOS Apple Silicon and Intel, and Windows x64
-and ARM64. Archives produced by the current workflow contain the executable,
-the matching generated `espeak-ng-data`, project and third-party licensing
-files, TGSpeechBox with its packs and data, the portable RHVoice helper
-(without its runtime or voices), and the
-upstream Emacspeak adapter. Beginning with v1.6.4, separate Flite and RuTTS
-companion archives cover Linux x64/ARM64, macOS Intel/Apple Silicon, and
-Windows x64/ARM64; Piper companion archives cover Linux x64, macOS
-Intel/Apple Silicon, and Windows x64. TGSpeechBox is included by default;
-matching standalone companions cover all six targets. Each source-built
-engine has a corresponding-source artifact. A `sha256sums.txt` file is
-published alongside release assets. Beginning with v1.7.1, both Windows
-archives also contain the Eloquence and DECtalk bridge helpers, their GPL
-notice, and corresponding source, but no proprietary runtimes or data.
-Published release `v1.4.1` predates the root `LICENSE` and `LICENSING.md`
-archive entries; those files are included beginning with v1.5.0. Linux ARM64
-generic archives are not currently published or CI-verified.
-
-Follow the [release and deployment guide](.github/DEPLOYMENT.md) for archive
-selection, checksum commands, installation, unsigned-binary warnings, and the
-separate Emacsvox Windows deployment contract. Keep the data and notices beside
-the executable after extraction. User-visible release changes are recorded in
-[CHANGELOG.md](CHANGELOG.md).
 
 ## Prerequisites
 
@@ -338,10 +318,9 @@ The full release contract is in the Emacsvox document
 
 ## Standalone Emacspeak integration
 
-Build and install the binary:
+If you built Omnivox from source, install the binary and its runtime files:
 
 ```sh
-make build
 make install
 ```
 
@@ -382,31 +361,40 @@ Emacs or Emacspeak version, so test it with the checkout you intend to deploy.
 
 ### eSpeak NG face voices
 
-The Omnivox Espeak adapter can use Emacspeak's ACSS voice styles. To make it work, set the voice ID before loading emacspeak-setup, e.g. for English.
+To hear Emacspeak face changes with eSpeak NG, select the engine and an
+explicit eSpeak voice before loading `emacspeak-setup`. For example, this
+selects American English on a Mac or Linux host:
 
 ```elisp
 (setenv "OMNIVOX_ENGINE" "espeak")
 (setq omnivox-voice-id "espeak:gmw/en-US")
 ```
 
-Manual definitions made with `omnivox-define-voice` take
-precedence over default styles.
-
+Restart the speech server after changing its startup engine. Use a voice ID
+from that engine's inventory on your host. Manual definitions made with
+`omnivox-define-voice` take precedence over the default ACSS styles.
 
 ## Command-line use
 
-Run `omnivox --help` for the authoritative list. Common commands include:
+To try a voice without changing your Emacs session, list the voices for the
+engine you want, then run a one-off speech check. For example, on macOS or
+Linux with the bundled eSpeak data:
 
 ```sh
-omnivox --check
-omnivox --list-voices
-omnivox --engine espeak --rate 0.6
-omnivox --voice-volume 1.0 --tone-volume 0.1 --sound-volume 0.5
-omnivox --audio-target left
-omnivox --audio-output null
-omnivox --engine espeak --rate 0.6 \
-  --dump-wav VOICE output.wav "Text to synthesize"
+omnivox --engine espeak --list-voices
+omnivox --engine espeak --voice espeak:gmw/en-GB-x-rp --rate 0.6 --check
 ```
+
+The check prints the voice used for synthesis. With device output you can
+listen to it. To inspect a recording instead, run this in a writable directory:
+
+```sh
+omnivox --engine espeak --rate 0.6 --dump-wav espeak:gmw/en-GB-x-rp sample.wav "Test voice selection."
+```
+
+This writes `sample.wav` and the engine output before processing in
+`sample_raw.wav`. On Windows, copy the exact ID from the Windows voice list.
+Run `omnivox --help` for other startup options, including channel and volume.
 
 Piper additionally uses `--engine piper --piper-model /path/to/model.onnx`,
 with the matching JSON configuration beside the model. Diagnostic actions

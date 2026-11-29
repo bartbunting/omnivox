@@ -2,11 +2,10 @@
 
 TGSpeechBox is a bundled formant-synthesis engine with a compact,
 DECtalk-like sound and direct rate, pitch, inflection, volume, and profile
-controls. Omnivox pins the exact upstream `v-310` branch snapshot
-`v-310@25b0e1a` at commit `25b0e1ae65fb87705f0870c724dc8c91f3abbeba`
-and keeps its C++ frontend and DSP inside a separate helper process. This
-snapshot is the `v-310` head captured on 2026-10-09; it is not presented as
-an upstream release tag.
+controls. To hear Adam speaking US English, run
+`omnivox --engine tgspeechbox --voice en-us/adam --check`. With device
+output, you should hear the test tone followed by speech. The synthesis
+result identifies the engine and voice.
 
 The standard build, generic release archives and Debian package include the
 helper, profiles and language data. Separate companion archives remain
@@ -108,6 +107,11 @@ phoneme, or native-index markers: the TGSpeechBox frontend does not map those
 generated frames back to truthful source-text ranges.
 
 ## Build and verify
+
+Omnivox uses upstream `v-310` commit
+`25b0e1ae65fb87705f0870c724dc8c91f3abbeba`, the branch head captured on
+9 October 2026. The separate helper contains its C++ frontend and digital
+signal processing code.
 
 `make build` and `make dev` include the native helper. On a clean source tree,
 `make verify-tgspeechbox` builds, packages and checks the native companion.

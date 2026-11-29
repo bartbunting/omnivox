@@ -1,9 +1,9 @@
 # Omnivox Configuration
 
-The command line configures a standalone server process. Runtime protocol
-commands configure a process already launched by Emacs. Emacsvox and upstream
-Emacspeak use different Lisp adapters; their variable names are documented
-separately below.
+To try a voice or output once, run Omnivox from a terminal. To keep a speech
+setting across sessions, use the [host configuration](#local-engine-configuration).
+For the voice you hear when reading in Emacs, see the instructions for
+[Emacsvox](#emacsvox-adapter) or [Emacspeak](#upstream-emacspeak-adapter).
 
 ## Command-line options
 
@@ -18,6 +18,7 @@ the selected backend.
 | `--version`, `-V` | Print the workspace version. |
 | `--check` | Run the diagnostic self-test; inspect each printed status and, with device output, confirm that its tone and speech are audible. |
 | `--list-voices` | Print voices for the selected startup engine. |
+| `--list-audio-devices` | In the 1.19 prerelease, list local outputs as JSON. On an unsupported platform the list is empty and `supported` is false. |
 | `--list-voices-alist` | Print the same list as Emacs-readable data. |
 | `--engine NAME` | Prefer a registered external ID or `native`, `espeak`, `piper`, `rhvoice`, `flite`, `rutts`, `tgspeechbox`, or experimental `mbrola`; Windows also accepts `winrt`, Windows/Linux accept configured `eloquence` and `dectalk` helpers, and macOS accepts `macos`. Diagnostic actions select an explicit name exactly. |
 | `--list-espeak-variants` | Silently list base voices and bundled variants from the selected speech host as JSON; see [eSpeak variants](../engines/espeak-variants.md). |
@@ -28,6 +29,7 @@ the selected backend.
 | `--tone-volume FLOAT` | Set tone gain from 0.0 through 1.0. |
 | `--sound-volume FLOAT` | Set sound/icon gain from 0.0 through 1.0. |
 | `--audio-target TARGET` | Route to `left`, `right`, or `both`. |
+| `--audio-device SELECTION` | In the 1.19 prerelease, use `default` to follow the system output, or copy an exact device ID from discovery on Windows or macOS. Physical device selection requires the `device` backend. |
 | `--audio-output MODE` | Use `device` (the default), opt-in `pulse` on Linux, or `null`; null consumes audio without opening a device or waiting for real-time playback. |
 | `--piper-model PATH` | Supply a Piper `.onnx` model for the server or diagnostic actions. |
 | `--config-dir PATH` | Select one absolute native directory containing optional `config.json` and `helpers.d/` manifests. |
@@ -114,8 +116,9 @@ is separate from framework tests.
 
 ### Change the speech chunk size
 
-Omnivox normally sends at most 30 words to an engine at a time. To use the
-previous 15-word limit, set `speech.max_chunk_words` in `config.json`.
+Omnivox 1.18 and the 1.19.0-pre.2 testing release default to 15 words per
+synthesis request. The pre.5 and pre.6 releases default to 30. To keep 15 words, set
+`speech.max_chunk_words` in `config.json`. For a new file:
 
 ```json
 {
@@ -130,14 +133,21 @@ introduce more breaks. Larger chunks can improve phrasing but increase the wait
 for a result. Omnivox prefers sentence and clause boundaries within the chosen
 limit. Requested silence has a separate 15-second cap.
 
-Restart speech deliberately to apply an edit. Both lanes use the same value,
-and a worker recovering after failure keeps its previous value. A normal client
-speech reset also keeps it. This setting does not divide `--dump-wav` output.
-See the [exact rules](../reference/engine-configuration.md#configuration-version-2).
+On 1.18, restart speech after saving the file. With the 1.19 prerelease and a
+supporting local Emacsvox session, run `M-x omnivox-reload-preferences`.
+Check the result for each worker. Main and notification speech reload
+independently, and a line already in progress can finish. Read a new long
+line to hear the change. After recovery from an older startup configuration,
+reload again or restart speech. A normal speech reset retains the installed
+chunk limit. Remove the setting and reload or restart to restore your
+version's default. Direct `--dump-wav` synthesis uses the whole text.
+[Chunking rules](../reference/text-chunking.md)
 
 ### Change Eloquence phrase prediction
 
-Eloquence on Windows and Linux leaves phrase prediction off by default.
+In 1.19.0-pre.5 and pre.6, the Eloquence helper on Windows and Linux
+leaves phrase prediction off by default. Apple’s built-in macOS voices use
+a separate engine.
 Punctuation still affects pauses. To let Eloquence infer additional pauses
 from sentence structure, add this override to the same `config.json` you use
 for the chunk size.
@@ -149,8 +159,9 @@ for the chunk size.
 }
 ```
 
-Keep your existing schema and other settings. Restart speech to apply the
-change. Set the value to `false` or remove it to return to the default.
+Keep your existing schema and other settings. Restart speech after changing
+this engine option. Set it to `false` or remove it and restart to return to
+the prerelease default.
 
 ### Save your usual speech settings
 
@@ -178,7 +189,9 @@ Rate uses Omnivox's `0.0`–`2.0` scale: write `0.7`, not `70`.
 Restart speech to load the file. Command-line settings can override it at startup,
 and Emacs can change settings during the session. When Emacs resets speech,
 Omnivox returns to your saved speech defaults. Later Emacs commands can change
-them again. Editing the file alone does not change active or recovering workers.
+them again. On the 1.19 prerelease, `M-x omnivox-reload-preferences` in a supporting
+local Emacsvox session also updates the values used on the next Reset.
+Your current voice, rate and volume stay in effect until you change or reset them.
 Omitted settings retain their built-in values. Output choices have their own
 `audio` section below.
 
@@ -186,13 +199,15 @@ Omitted settings retain their built-in values. Output choices have their own
 
 In a supporting Emacsvox checkout, run `M-x omnivox-punctuation`, or choose
 **Punctuation** in Aural Home's **Voices and speech** group. Choose a level with
-`l`; `RET` edits a pronunciation, `a` adds a character, and `d` restores its
-default. The host supplies the table, so the editor shows the defaults of the
-selected executable. `s` saves all draft levels; `r` separately asks to restart
-both speech workers. `q` retains your draft for later. File conflicts leave
-edits available for review. This uses the existing bundled local management
-provider; remote/native-direct editing is unavailable. The screen describes
-saved settings, which may differ from active workers.
+`l`. Press `RET` to edit a pronunciation, `a` to add a character or `d` to
+restore its default. The editor shows the defaults of the selected Omnivox
+executable. Press `s` to save your edits, or `q` to keep the draft for later.
+If the file has changed since you opened it, your draft is available for review.
+
+On the 1.19 prerelease, press uppercase `R` after saving to reload punctuation
+on each supporting local worker. Check both results, then read text containing
+the character you changed. Lowercase `r` asks you to confirm a restart of both
+workers and also works with 1.18. This editor requires the bundled local launcher.
 
 The punctuation extension uses version 3 of the same `config.json`.
 Merge the following into your existing file, preserving any other settings:
@@ -218,17 +233,18 @@ to the engine, use null, for example `"$": null`. Omitted characters keep their
 defaults, so you need only list changes. Each level is independent.
 
 Edit the file on the machine running Omnivox. A Windows worker launched from WSL
-uses the Windows configuration root. Restart both speech workers deliberately,
-or use the existing coordinated Apply operation, to capture edits. Reset and
-failure recovery keep the captured tables. Omnivox 1.14.0 and earlier do not
+uses the Windows configuration root. After editing the file directly, run
+`M-x omnivox-reload-punctuation` on the 1.19 prerelease with a supporting local
+client, or restart speech. Reset keeps the active tables. If recovery restores
+an older startup configuration, reload the saved file again. Omnivox 1.14.0 and earlier do not
 support this format. See the [complete tables and rules](../reference/engine-configuration.md#punctuation-tables).
 Omnivox 1.17.0 adds [named profiles](../reference/engine-configuration.md#configuration-version-4-named-punctuation-profiles)
 in schema 4. Each profile inherits a built-in level and supplies sparse overrides.
-Emacsvox can edit profiles and select them per mode or buffer after discovering
-matching catalogues from both workers. Saved selections retain a built-in
-fallback for older or disagreeing workers. Activation still requires a separate
-restart or Apply. The fourth built-in level `most` remains deferred;
-the [delivery plan](../plans/punctuation-configuration.md) tracks remaining acceptance.
+Emacsvox can select profiles per mode or buffer. With independent reload, the
+main worker supplies the choices and each worker uses its own definition.
+Older workers require matching catalogues. Save and activate profile edits
+the same way as edits to a built-in level. The built-in levels are `none`,
+`some` and `all`. [Punctuation delivery plan](../plans/punctuation-configuration.md)
 
 ### Adjust the capital-letter cue
 
@@ -252,9 +268,11 @@ pitch directly; they do not multiply your ordinary pitch. Use `"off"` to keep
 ordinary pitch for capitals too. An engine without an override uses `default`.
 User-added engines can have overrides under their registered IDs.
 
-Keep this alongside existing settings in the same file, then restart speech.
-Reset and recovery retain it. This controls character navigation; capitalization
-announcements and tones within words or sentences keep their separate controls.
+Save the file. On the 1.19 prerelease with a supporting local Emacsvox session,
+run `M-x omnivox-reload-preferences`. On 1.18, restart speech. Read a capital
+one character at a time to hear the change. To undo it, remove the override
+and repeat the reload or restart. Announcements and tones within words or
+sentences have separate controls.
 See the [exact rules](../reference/engine-configuration.md#capital-letter-pitch).
 
 ### Save audio output choices
@@ -552,7 +570,10 @@ profiles, controls, and limitations.
 
 `OMNIVOX_AUDIO_OUTPUT`
 
-- `device` uses the default operating-system audio device and is the default.
+- `device` is the default backend. It follows the system output unless you
+  select a physical device. On the 1.19 prerelease, `--audio-device` takes
+  precedence over `OMNIVOX_AUDIO_DEVICE` and the saved choice for that worker.
+  See [local output selection](../protocols/audio-devices.md#scope-and-startup).
 - `pulse` uses native PulseAudio on Linux, with independent speech/tone/sound
   streams. It needs system `libpulse.so.0` and a reachable PulseAudio-compatible
   server. Other platforms reject this selection. See [wsl-audio-comparison.md](wsl-audio-comparison.md).
@@ -695,12 +716,15 @@ fallback and report their failure through inventory and exact diagnostics.
 
 ## Emacsvox adapter
 
-Emacsvox provides its client settings, voice editor, saved palettes and launcher
-configuration. Use its [speech-backend manual](https://github.com/bartbunting/emacsvox/blob/master/docs/manual/chapters/speech-backends.org)
-for the current interface. The Omnivox CLI/environment options above configure
-the speech host; client preferences are applied through negotiated runtime
-operations. Do not copy the upstream Emacspeak adapter's variable names into
-Emacsvox configuration.
+For ordinary reading, open Voice Palettes with `C-e H v p`, open the active
+palette and edit its `default` entry. Choose an exact primary voice, such as
+eSpeak British RP, if you want a particular accent. Choosing only the engine
+lets it select its own voice. The Emacsvox setting `omnivox-default-voice-id`
+and `M-x omnivox-select-voice` request a physical voice for legacy speech.
+See the [Emacsvox voice palette manual](https://github.com/bartbunting/emacsvox/blob/master/docs/manual/chapters/aural-presentation.org)
+for previewing and saving palette edits, or the
+[speech server guide](https://github.com/bartbunting/emacsvox/blob/master/docs/manual/chapters/speech-backends.org)
+for launcher settings.
 
 ## Upstream Emacspeak adapter
 
@@ -710,7 +734,7 @@ for upstream Emacspeak. Its common customizations are:
 | Variable | Default | Meaning |
 |---|---:|---|
 | `omnivox-speech-rate` | `60` | Initial integer rate on the 0--100 scale. |
-| `omnivox-voice-id` | `""` | Empty means the engine default. |
+| `omnivox-voice-id` | `""` | Request a physical voice on the active engine. An empty setting leaves the choice to that engine. |
 | `omnivox-pitch` | `1.0` | Pitch multiplier. |
 | `omnivox-voice-volume` | `1.0` | Speech gain. |
 | `omnivox-tone-volume` | `0.1` | Tone gain. |

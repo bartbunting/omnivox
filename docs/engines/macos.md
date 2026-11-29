@@ -1,8 +1,24 @@
 # macOS native voice streaming
 
-The development AVSpeechSynthesizer adapter implements ADR 0003's existing
-progressive synthesis contract. It remains built in under ADR 0001, uses the
-existing playback pipeline and requires no new dependency or wire protocol.
+Omnivox uses Apple's AVSpeechSynthesizer for native speech on a Mac. To try
+an installed voice, run `omnivox --engine macos --list-voices`, copy its
+identifier, and substitute it for `VOICE_ID` below:
+
+```sh
+omnivox --engine macos --voice "VOICE_ID" --check
+```
+
+Read the synthesis result to see which voice spoke. With device output, you
+should also hear a tone and speech. In 1.19.0-pre.6, if Emacspeak asks for
+an unavailable voice while native Mac speech is active, Omnivox keeps the
+current voice and logs the rejected request. To hear an eSpeak voice, select
+the eSpeak engine when starting the server.
+[Emacspeak voice setup](../../README.md#espeak-ng-face-voices)
+
+The native adapter is built in and streams audio through Omnivox's existing
+playback pipeline. See [engine distribution](../adr/0001-engine-isolation-and-distribution.md)
+and [progressive audio](../adr/0003-progressive-audio-and-markers.md) for
+the design constraints.
 
 ## Ownership and bounds
 

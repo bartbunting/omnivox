@@ -1,9 +1,10 @@
 # Piper Companion Guide
 
-Piper is an optional out-of-process engine. Beginning with v1.6.4, Omnivox
-publishes companion archives for Linux x64, Windows x64, macOS Apple Silicon,
-and macOS Intel. Releases through v1.5.1 do not contain a Piper companion, so
-use v1.6.4 or later, or build the current source.
+To use a Piper voice, you need the companion for your platform and a voice
+model with its matching JSON configuration. Omnivox releases from v1.6.4
+supply companions for Linux x64, Windows x64, Apple Silicon and Intel Macs.
+[Install the companion](#install-a-companion-archive), then
+[configure and test your model](#configure-and-test-a-model).
 
 ## Payload boundary
 
@@ -63,7 +64,7 @@ A published archive is named for its platform:
 - `omnivox-VERSION-piper-macos-arm64.tar.gz`; or
 - `omnivox-VERSION-piper-macos-x64.tar.gz`.
 
-Verify it against the accompanying `piper-sha256sums.txt`. Extract it into the
+Verify it against `sha256sums.txt` from the same GitHub release. Extract it into the
 directory that already contains the matching Piper-enabled `omnivox`
 executable. The archive has one top-level `piper/` directory, so extraction
 creates the layout shown above. Do not combine a companion with a main
@@ -167,8 +168,9 @@ to `--model MODEL.onnx`. The generation uses the accepted
 `--voice-library GENERATION.json` or `OMNIVOX_VOICE_LIBRARY`, verifies selected
 assets, and pins the generation digest in managed helper startup. Explicit
 Piper model settings retain precedence and their legacy loading behavior;
-global physical-ID exclusions still apply. Activation and download management
-remain pending, and `voice_library_v1` is not advertised yet.
+global physical-ID exclusions still apply. The
+[voice management guide](../guides/voice-management.md) covers downloads,
+validation and activation on supporting local installations.
 
 The development [native validation command](../guides/native-voice-validation.md) checks each
 model and its enabled speakers in a disposable process, without playback.

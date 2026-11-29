@@ -9,6 +9,27 @@ specifies a contract, a guide explains setup, and a component provides a service
 Reserve ownership terms for specific technical relationships, such as resource
 lifetimes, process supervision, exclusive access and file ownership.
 
+## Writing for someone using speech
+
+For setup and troubleshooting, start with what the reader wants to do. Write
+to the reader as “you”. Name the program that performs each action, especially
+where Emacsvox, Emacspeak and the Omnivox server have different settings.
+Use Australian English in explanatory prose. Keep command names, UI labels,
+quoted messages and protocol fields in their original spelling.
+
+Give a short example the reader can try. Say where to run it, what they
+should hear or see, and how to recover if the result differs. When a setting
+changes, explain when it takes effect, whether it survives a restart and how
+to restore the previous choice. A null-output run can verify synthesis and
+processing. A listening instruction needs a physical output.
+
+Read a revised section in order, including headings and link labels, as
+someone listening to a screen reader would. Keep exact syntax in its
+reference and link there from the task. Check commands against the matching
+binary, and client keys against the relevant adapter or manual. The
+[Emacsvox editorial standard](https://github.com/bartbunting/emacsvox/blob/master/docs/manual/EDITORIAL_STYLE.org)
+explains these principles in detail.
+
 ## Choose the document
 
 | Document | Required when | Contents |

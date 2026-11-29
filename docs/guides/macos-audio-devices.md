@@ -1,11 +1,15 @@
 # Test macOS audio-device selection
 
-The development implementation follows [ADR 0020](../adr/0020-audio-output-device-selection.md):
-main speech and notifications can use separate physical outputs, Apply preserves
-speech engines, and a disconnected explicit device never falls back to speakers.
-Native Intel/Apple Silicon builds, tests and WAV synthesis passed for the
-[testing release](../benchmarks/2026-11-29-1.19-pre.6-publication.md).
-Physical device switching, recovery and listening remain tester checks.
+Use a Mac with two independently selectable outputs, such as speakers and a
+USB headset. You will send reading speech to one output and notifications
+to the other, then disconnect the headset and check what you hear.
+Keep another way to read the screen available during the disconnection test.
+
+The [testing release](../benchmarks/2026-11-29-1.19-pre.6-publication.md)
+passed native build, synthesis and voice-selection checks on both Intel and
+Apple Silicon. This procedure checks physical switching and recovery. The
+[device-selection decision](../adr/0020-audio-output-device-selection.md)
+specifies how each worker handles its selected output.
 
 ## Install the testing release
 
@@ -16,25 +20,34 @@ not a separately versioned Emacsvox release.
 
 Follow the
 [prerelease installation instructions](../../.github/DEPLOYMENT.md#prereleases).
-Set `OMNIVOX_PROGRAM` to `$(brew --prefix omnivox-pre)/bin/omnivox` in the isolated
-session below instead of the source-build path. The source build and ignored
-hardware smoke test remain optional additional checks for binary testers.
+For Homebrew, set the executable once in the shell you will use for the test:
+
+```sh
+export OMNIVOX_PROGRAM="$(brew --prefix omnivox-pre)/bin/omnivox"
+"$OMNIVOX_PROGRAM" --version
+"$OMNIVOX_PROGRAM" --list-audio-devices
+```
+
+Check the version and look for both outputs in the list.
+If you downloaded the archive, set `OMNIVOX_PROGRAM` to the absolute path of
+its extracted executable and run the same checks.
 
 ## Prepare the candidate
 
-Use the paired reviewed Omnivox and Emacsvox candidate checkouts. This feature is
-not in the pinned Omnivox 1.18.0 release. Record each checkout's `git rev-parse HEAD`
-and `git status --short`, macOS version (`sw_vers`), architecture (`uname -m`),
-Emacs version, and output models/connections (built-in, USB or Bluetooth).
-Test on Apple Silicon and Intel separately where available.
+Record the Omnivox version, Emacs version, macOS version (`sw_vers`),
+architecture (`uname -m`), and the model and connection type of each output.
+For any source checkout you use, also record `git rev-parse HEAD` and
+`git status --short`. Report Apple Silicon and Intel results separately.
 
-From Omnivox, use the normal build wrapper so the executable has its eSpeak data,
-companions and license notices. The repository selects Rust 1.97.1. Native source
-build prerequisites are described in the [deployment guide](../../.github/DEPLOYMENT.md).
+For a packaged executable, continue at [Start a test Emacs session](#start-a-test-emacs-session).
+For a source build, run the following from the Omnivox checkout. The build
+wrapper stages the matching eSpeak data, companions and licence notices.
+The repository selects Rust 1.97.1. [Native build prerequisites](../../README.md#prerequisites)
 
 ```sh
 make build
-target/release/omnivox --list-audio-devices > macos-devices.json
+export OMNIVOX_PROGRAM="$PWD/target/release/omnivox"
+"$OMNIVOX_PROGRAM" --list-audio-devices > macos-devices.json
 cargo test --locked -p omnivox-audio
 cargo test --locked -p omnivox-audio \
   native_default_explicit_default_preserves_the_output_owner \
@@ -47,18 +60,17 @@ then closes them. It does not play speech or establish acoustic correctness.
 The JSON should say `supported: true`, with a `macos:coreaudio:` host scope and
 `coreaudio:` device IDs. Duplicate labels must remain separate choices.
 
-From Emacsvox, select your Emacs 30.2 or newer executable through `EMACS` or
-`local.mk`, then run `make bytecode-rebuild` and `make bytecode-check`. Launch the
-candidate with `OMNIVOX_PROGRAM` set to the absolute path of this built Omnivox.
-Use a disposable Emacs profile and Customize file for Save/restart checks, so
-they do not change your everyday preferences. Keep a working reader available
-while testing an intentional output outage.
+## Start a test Emacs session
 
-For an isolated source-checkout session, adapt these two absolute paths, keeping
-the same test directory when restarting:
+From the Emacsvox checkout, select Emacs 30.2 or newer through `EMACS` or
+`local.mk`, then run `make bytecode-rebuild` and `make bytecode-check`.
+Keep the `OMNIVOX_PROGRAM` you selected above. Use a disposable Emacs profile
+and Customize file to try Save and restart with separate settings.
+
+Set `EMACSVOX_DIR` to your client checkout. Run the following in the same
+shell as the executable check. Reuse the test directory when restarting:
 
 ```sh
-export OMNIVOX_PROGRAM=/absolute/path/to/omnivox/target/release/omnivox
 export EMACSVOX_DIR=/absolute/path/to/emacsvox
 export OMNIVOX_MAC_TEST_DIR="$(mktemp -d /tmp/omnivox-mac-test.XXXXXX)"
 export XDG_STATE_HOME="$OMNIVOX_MAC_TEST_DIR/state"
@@ -91,7 +103,8 @@ does not change the normal installation.
 
 Use two independently selectable outputs, for example speakers and a USB headset.
 Start with the native macOS voice, then repeat ordinary speech with bundled eSpeak.
-This feature does not implement macOS Eloquence or DECtalk adapters.
+An Apple voice such as Reed uses the native Mac engine. Omnivox’s separate
+Eloquence and DECtalk helpers run on Windows and Linux.
 
 1. Open `C-e H o n`. Set notification routing to Automatic, Left, Right or Both
    so notifications have their own worker. `D` opens main output devices; `M`
@@ -129,7 +142,7 @@ This feature does not implement macOS Eloquence or DECtalk adapters.
 
 Report each checklist item as pass, fail or not tested, the engine/voice used,
 device names/connection types, and exactly what you heard. Include source
-revisions, catalogue JSON, the native smoke-test output, and the test session's
+revisions for source checkouts, catalogue JSON, any native smoke-test output, and the test session's
 logs from `$XDG_STATE_HOME/emacsvox/omnivox`. Note whether the other lane kept
 working, whether worker IDs changed, and whether old audio replayed. An Apply
 timeout is an unknown result; refresh it before trying another change.

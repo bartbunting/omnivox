@@ -1,9 +1,6 @@
 #+title: Omnivox
 
-Omnivox is a cross-platform speech server for Emacsvox and Emacspeak.  The
-canonical project overview, build instructions, integration choices, and
-documentation index are maintained in [[file:README.md][README.md]].
-
-This Org file is retained only for tools and links that expect =Readme.org=.
-Do not duplicate status or setup instructions here; update =README.md= and the
-linked reference documents instead.
+Omnivox speaks text from Emacsvox and Emacspeak on macOS, Windows and Linux.
+Start with [[file:README.md][installing Omnivox and checking speech]].
+To change a voice, adjust pauses or diagnose missing speech, use the
+[[file:docs/README.md][Omnivox documentation index]].

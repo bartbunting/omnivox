@@ -55,6 +55,8 @@
 
 ## Documentation and evidence
 
+- For maintained user documentation, follow the
+  [editorial guidance for readers using speech](docs/DOCUMENTATION-GUIDE.md#writing-for-someone-using-speech).
 - Keep decisions, current architecture, delivery plans, exact contracts and
   observations in their designated documents. Keep the roadmap as the entry to
   future work and the ADR index as the entry to decisions. Do not append

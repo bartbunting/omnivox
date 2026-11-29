@@ -1,16 +1,9 @@
 # Flite Companion Guide
 
-Omnivox ships Flite as a separate, source-built companion process. The
-companion statically contains Flite v2.2 and exactly one voice,
-`cmu_us_slt`. Users do not need a system Flite installation and the helper does
-not download voices. Reviewed acquisition is a separate local service; see
-[voice management](../guides/voice-management.md).
-
-The build is pinned to upstream commit
-`e9e2e37c329dbe98bfeb27a1828ef9a71fa84f88`. Omnivox verifies the release
-archive and complete extracted source tree before compiling it. The native
-build uses the target C compiler selected by Cargo, so GCC, Clang, and MSVC
-follow the same source list without Autotools.
+The Flite companion gives you one English voice, `cmu_us_slt`. It includes
+Flite v2.2 and the voice data. To try SLT, install the companion from the
+same Omnivox release as your executable. For additional voices, see
+[managed voice installation](../guides/voice-management.md).
 
 ## Install a release companion
 
@@ -33,6 +26,10 @@ installation-directory/
 The main server discovers that layout automatically. An explicit helper path
 can instead be set with `OMNIVOX_FLITE_HELPER`.
 
+Run `omnivox --engine flite --voice cmu_us_slt --check`. With device
+output, you should hear a tone and the test sentence. Look for `flite` and
+`cmu_us_slt` in the synthesis result.
+
 The companion target matrix is:
 
 | Platform | Architecture | Rust target |
@@ -54,6 +51,12 @@ development and reproducible source-build runtime; companion provenance names
 that distinct build `windows-x64-gnu`.
 
 ## Build locally
+
+The build is pinned to upstream commit
+`e9e2e37c329dbe98bfeb27a1828ef9a71fa84f88`. Omnivox verifies the release
+archive and complete extracted source tree before compiling it. The native
+build uses the target C compiler selected by Cargo, so GCC, Clang, and MSVC
+follow the same source list without Autotools.
 
 Install the general Omnivox prerequisites plus a C compiler for the target.
 Python downloads the checksum-locked source on the first build; preparation
@@ -151,10 +154,10 @@ False `builtin_slt` with an empty file list initializes no native voices and
 has no default. Main-server library startup omits that helper entirely and
 reports it as excluded by configuration. The development
 [native validation command](../guides/native-voice-validation.md) checks external voices one at a
-time with SLT omitted. Installation provenance and coordinated activation remain
-separate implementation work; the helper expects a trusted parent to provide
-verified immutable inputs. Rehashing cannot make a user-owned file immutable
-during concurrent writes. `voice_library_v1` is not advertised yet.
+time with SLT omitted. The helper expects the parent to supply verified
+immutable inputs. Rehashing a file cannot prevent concurrent writes.
+The [voice management guide](../guides/voice-management.md) describes how
+the local service records installation and the client activates a generation.
 
 Run the native adapter and owned helper checks without playback:
 

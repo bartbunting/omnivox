@@ -9,21 +9,25 @@ from a package.
 
 ## Release packages
 
-The release workflow builds `omnivox_VERSION-1_amd64.deb` on Ubuntu 24.04 and
-checks installation, speech synthesis, upgrades, and removal in clean Ubuntu
-24.04 and 26.04 containers. The package is included in `sha256sums.txt` and
-uploaded to the draft GitHub release alongside the portable archives. Both
-Ubuntu checks repeat against the downloaded draft package before publication.
-They verify the binary version and recorded source commit against the release
-tag, as well as the package checksum and installed files.
-
-Download the package and `sha256sums.txt` from the same release. Verify it before
-installing (replace `VERSION` with the release version):
+Download the amd64 package and `sha256sums.txt` from the same
+[Omnivox release](https://github.com/bartbunting/omnivox/releases). In the
+download directory, replace `VERSION` with the version shown in the asset
+name. This checks the specific package before installing it:
 
 ```sh
-sha256sum --ignore-missing --check sha256sums.txt
-sudo apt install ./omnivox_VERSION-1_amd64.deb
+package=omnivox_VERSION-1_amd64.deb
+grep -F "  $package" sha256sums.txt | sha256sum --check && sudo apt install "./$package"
 ```
+
+Run `omnivox --version` and `omnivox --check` as your usual desktop user.
+You should hear a tone and speech. To upgrade, repeat the installation with
+the newer package. To uninstall, run `sudo apt remove omnivox`. Your personal
+configuration stays in place. Installation leaves speech startup to the client.
+
+The release build runs on Ubuntu 24.04. Before publication, clean 24.04 and
+26.04 containers install the downloaded draft package, check its checksum,
+installed files, version and source commit, and exercise synthesis, upgrades
+and removal.
 
 The release also includes `omnivox-VERSION-piper-source.tar.gz`. Despite its
 historical name, this archive contains the complete tagged Omnivox source tree,
@@ -35,7 +39,9 @@ The [licensing policy](../LICENSING.md) describes the component boundaries.
 
 `make package-deb-release` (or `python3 tools/package_deb.py --release`) builds
 the release candidate locally. It requires a clean source tree at the exact
-`vVERSION` tag, a stable workspace version, and Debian revision `1`. In CI,
+`vVERSION` tag, a matching stable or numbered prerelease workspace version, and Debian revision
+`1`. For example, a `-pre.6` release has `~pre.6` in the internal Debian
+version so a stable release sorts after its prereleases. In CI,
 `GITHUB_REF` must also name that tag. It never creates a tag or uploads anything.
 Normal branch and pull-request CI builds exercise development packaging and
 both Ubuntu installation checks without producing release-labelled packages.
@@ -55,18 +61,14 @@ claim that development changes shipped in the published workspace version.
 The checksum covers the finished `.deb`. For the same source, build environment,
 and payload, packaging uses stable timestamps and root ownership.
 
-Install a downloaded package with:
+To install a local development build, use its actual filename from
+`target/debian/` in place of `PACKAGE.deb`:
 
 ```sh
-sudo apt install ./omnivox_VERSION_amd64.deb
+sudo apt install ./target/debian/PACKAGE.deb
 omnivox --version
 omnivox --engine espeak --list-voices
 ```
-
-Use `sudo apt remove omnivox` to uninstall it. A newer package can be installed
-with the same `apt install ./...deb` command. No service is enabled, no token
-is generated, and no user configuration is modified during installation.
-Run speech as your ordinary desktop user so it can access the audio session.
 
 The executable, RHVoice helper and self-contained `tgspeechbox/` payload live under `/usr/lib/omnivox`, with
 `/usr/bin/omnivox` as the command. Matching eSpeak data lives under
@@ -92,7 +94,7 @@ For an intentional packaging revision, use
 Verify a built package using Docker:
 
 ```sh
-python3 tools/test_deb_install.py target/debian/omnivox_VERSION_amd64.deb
+python3 tools/test_deb_install.py target/debian/PACKAGE.deb
 ```
 
 The verifier checks the checksum, payload boundaries, ownership and permissions,

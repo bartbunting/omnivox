@@ -7,7 +7,8 @@ tracked separately in the [delivery plan](../plans/audio-device-selection.md).
 ## Scope and startup
 
 `audio_device_selection_v1` is advertised by ordinary local Windows and macOS
-workers using the `device` backend. macOS native qualification is pending. It is
+workers using the `device` backend. On macOS, physical switching and reconnect
+still need [listening tests with two outputs](../guides/macos-audio-devices.md#listening-checklist). The capability is
 absent for remote workers, emergency workers, null, native PulseAudio and other
 platforms. Negotiate it separately on each worker;
 unsupported peers reject the operations without changing output.
