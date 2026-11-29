@@ -3,8 +3,8 @@
 ## Current behavior
 
 Omnivox prepares speech text and then divides long text into bounded synthesis
-chunks. The default limit is 15 whitespace-delimited words in Omnivox 1.18
-and 1.19.0-pre.2, and 30 in pre.5 and pre.6. Within each configured
+chunks. The default limit is 30 whitespace-delimited words in Omnivox 1.19
+and 15 in Omnivox 1.18. Within each configured
 window it prefers the latest useful boundary in this order:
 
 1. sentence terminator or line break;

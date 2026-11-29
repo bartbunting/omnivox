@@ -9,7 +9,7 @@ omnivox --engine macos --voice "VOICE_ID" --check
 ```
 
 Read the synthesis result to see which voice spoke. With device output, you
-should also hear a tone and speech. In 1.19.0-pre.6, if Emacspeak asks for
+should also hear a tone and speech. In Omnivox 1.19, if Emacspeak asks for
 an unavailable voice while native Mac speech is active, Omnivox keeps the
 current voice and logs the rejected request. To hear an eSpeak voice, select
 the eSpeak engine when starting the server.

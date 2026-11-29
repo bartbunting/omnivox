@@ -6,6 +6,23 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-11-30
+
+- Select separate reading and notification outputs on Windows and macOS. Apply
+  device and channel changes during a session and save output choices for the
+  next launch. Listening with Reed on macOS and physical headset recovery
+  remain open checks.
+- Reload local punctuation, capital pitch, chunk size and saved Reset defaults
+  while preserving current speech and temporary preferences.
+- The default speech chunk grows from 15 to 30 words. Eloquence phrase
+  prediction defaults to off on Windows and Linux. To restore the earlier
+  settings, use `speech.max_chunk_words = 15` and
+  `engine_overrides.eloquence.phrase_prediction = true`.
+- Windows playback can recover from a failed stream while the output device
+  is still connected. On macOS, an unavailable legacy voice request preserves
+  your selected voice. Stop and helper recovery now bound writes to stalled
+  speech helpers.
+
 ## [1.19.0-pre.6] - 2026-11-29
 
 ### Fixed
@@ -887,7 +904,8 @@ superseded by `v1.4.1` and its assets should not be used.
 - Added recovery for a draft release whose native verification needs to be
   rerun without rebuilding or replacing its uploaded assets.
 
-[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.0-pre.6...HEAD
+[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.0...HEAD
+[1.19.0]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0
 [1.19.0-pre.6]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.6
 [1.19.0-pre.5]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.5
 [1.19.0-pre.4]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.4

@@ -18,7 +18,7 @@ the selected backend.
 | `--version`, `-V` | Print the workspace version. |
 | `--check` | Run the diagnostic self-test; inspect each printed status and, with device output, confirm that its tone and speech are audible. |
 | `--list-voices` | Print voices for the selected startup engine. |
-| `--list-audio-devices` | In the 1.19 prerelease, list local outputs as JSON. On an unsupported platform the list is empty and `supported` is false. |
+| `--list-audio-devices` | In Omnivox 1.19, list local outputs as JSON. On an unsupported platform the list is empty and `supported` is false. |
 | `--list-voices-alist` | Print the same list as Emacs-readable data. |
 | `--engine NAME` | Prefer a registered external ID or `native`, `espeak`, `piper`, `rhvoice`, `flite`, `rutts`, `tgspeechbox`, or experimental `mbrola`; Windows also accepts `winrt`, Windows/Linux accept configured `eloquence` and `dectalk` helpers, and macOS accepts `macos`. Diagnostic actions select an explicit name exactly. |
 | `--list-espeak-variants` | Silently list base voices and bundled variants from the selected speech host as JSON; see [eSpeak variants](../engines/espeak-variants.md). |
@@ -29,7 +29,7 @@ the selected backend.
 | `--tone-volume FLOAT` | Set tone gain from 0.0 through 1.0. |
 | `--sound-volume FLOAT` | Set sound/icon gain from 0.0 through 1.0. |
 | `--audio-target TARGET` | Route to `left`, `right`, or `both`. |
-| `--audio-device SELECTION` | In the 1.19 prerelease, use `default` to follow the system output, or copy an exact device ID from discovery on Windows or macOS. Physical device selection requires the `device` backend. |
+| `--audio-device SELECTION` | In Omnivox 1.19, use `default` to follow the system output, or copy an exact device ID from discovery on Windows or macOS. Physical device selection requires the `device` backend. |
 | `--audio-output MODE` | Use `device` (the default), opt-in `pulse` on Linux, or `null`; null consumes audio without opening a device or waiting for real-time playback. |
 | `--piper-model PATH` | Supply a Piper `.onnx` model for the server or diagnostic actions. |
 | `--config-dir PATH` | Select one absolute native directory containing optional `config.json` and `helpers.d/` manifests. |
@@ -116,8 +116,8 @@ is separate from framework tests.
 
 ### Change the speech chunk size
 
-Omnivox 1.18 and the 1.19.0-pre.2 testing release default to 15 words per
-synthesis request. The pre.5 and pre.6 releases default to 30. To keep 15 words, set
+Omnivox 1.19 defaults to 30 words per synthesis request. To keep the
+1.18 default of 15 words, set
 `speech.max_chunk_words` in `config.json`. For a new file:
 
 ```json
@@ -133,7 +133,7 @@ introduce more breaks. Larger chunks can improve phrasing but increase the wait
 for a result. Omnivox prefers sentence and clause boundaries within the chosen
 limit. Requested silence has a separate 15-second cap.
 
-On 1.18, restart speech after saving the file. With the 1.19 prerelease and a
+On 1.18, restart speech after saving the file. With Omnivox 1.19 and a
 supporting local Emacsvox session, run `M-x omnivox-reload-preferences`.
 Check the result for each worker. Main and notification speech reload
 independently, and a line already in progress can finish. Read a new long
@@ -145,7 +145,7 @@ version's default. Direct `--dump-wav` synthesis uses the whole text.
 
 ### Change Eloquence phrase prediction
 
-In 1.19.0-pre.5 and pre.6, the Eloquence helper on Windows and Linux
+In Omnivox 1.19, the Eloquence helper on Windows and Linux
 leaves phrase prediction off by default. Apple’s built-in macOS voices use
 a separate engine.
 Punctuation still affects pauses. To let Eloquence infer additional pauses
@@ -189,7 +189,7 @@ Rate uses Omnivox's `0.0`–`2.0` scale: write `0.7`, not `70`.
 Restart speech to load the file. Command-line settings can override it at startup,
 and Emacs can change settings during the session. When Emacs resets speech,
 Omnivox returns to your saved speech defaults. Later Emacs commands can change
-them again. On the 1.19 prerelease, `M-x omnivox-reload-preferences` in a supporting
+them again. On Omnivox 1.19, `M-x omnivox-reload-preferences` in a supporting
 local Emacsvox session also updates the values used on the next Reset.
 Your current voice, rate and volume stay in effect until you change or reset them.
 Omitted settings retain their built-in values. Output choices have their own
@@ -204,7 +204,7 @@ restore its default. The editor shows the defaults of the selected Omnivox
 executable. Press `s` to save your edits, or `q` to keep the draft for later.
 If the file has changed since you opened it, your draft is available for review.
 
-On the 1.19 prerelease, press uppercase `R` after saving to reload punctuation
+On Omnivox 1.19, press uppercase `R` after saving to reload punctuation
 on each supporting local worker. Check both results, then read text containing
 the character you changed. Lowercase `r` asks you to confirm a restart of both
 workers and also works with 1.18. This editor requires the bundled local launcher.
@@ -234,7 +234,7 @@ defaults, so you need only list changes. Each level is independent.
 
 Edit the file on the machine running Omnivox. A Windows worker launched from WSL
 uses the Windows configuration root. After editing the file directly, run
-`M-x omnivox-reload-punctuation` on the 1.19 prerelease with a supporting local
+`M-x omnivox-reload-punctuation` on Omnivox 1.19 with a supporting local
 client, or restart speech. Reset keeps the active tables. If recovery restores
 an older startup configuration, reload the saved file again. Omnivox 1.14.0 and earlier do not
 support this format. See the [complete tables and rules](../reference/engine-configuration.md#punctuation-tables).
@@ -268,7 +268,7 @@ pitch directly; they do not multiply your ordinary pitch. Use `"off"` to keep
 ordinary pitch for capitals too. An engine without an override uses `default`.
 User-added engines can have overrides under their registered IDs.
 
-Save the file. On the 1.19 prerelease with a supporting local Emacsvox session,
+Save the file. On Omnivox 1.19 with a supporting local Emacsvox session,
 run `M-x omnivox-reload-preferences`. On 1.18, restart speech. Read a capital
 one character at a time to hear the change. To undo it, remove the override
 and repeat the reload or restart. Announcements and tones within words or
@@ -571,7 +571,7 @@ profiles, controls, and limitations.
 `OMNIVOX_AUDIO_OUTPUT`
 
 - `device` is the default backend. It follows the system output unless you
-  select a physical device. On the 1.19 prerelease, `--audio-device` takes
+  select a physical device. On Omnivox 1.19, `--audio-device` takes
   precedence over `OMNIVOX_AUDIO_DEVICE` and the saved choice for that worker.
   See [local output selection](../protocols/audio-devices.md#scope-and-startup).
 - `pulse` uses native PulseAudio on Linux, with independent speech/tone/sound
