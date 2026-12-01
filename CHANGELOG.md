@@ -6,6 +6,12 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+## [1.19.1] - 2026-12-01
+
+- eSpeak reads through empty Markdown checkboxes. Timing marks on a span of
+  whitespace could previously cut off the line and leave eSpeak unavailable
+  for several seconds.
+
 ## [1.19.0] - 2026-11-30
 
 - Select separate reading and notification outputs on Windows and macOS. Apply
@@ -904,7 +910,8 @@ superseded by `v1.4.1` and its assets should not be used.
 - Added recovery for a draft release whose native verification needs to be
   rerun without rebuilding or replacing its uploaded assets.
 
-[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.0...HEAD
+[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.1...HEAD
+[1.19.1]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.1
 [1.19.0]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0
 [1.19.0-pre.6]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.6
 [1.19.0-pre.5]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.5

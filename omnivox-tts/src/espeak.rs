@@ -1248,6 +1248,12 @@ impl EspeakTtsEngine {
     }
 }
 
+// eSpeak can omit every SSML mark when the whole span is whitespace.
+// Treat marked blanks as zero-duration spans. Unmarked whitespace keeps its native timing.
+fn is_silent_span(request: &SynthesisRequest) -> bool {
+    request.text.is_empty() || (!request.anchors.is_empty() && request.text.trim().is_empty())
+}
+
 impl TtsEngine for EspeakTtsEngine {
     fn descriptor(&self) -> EngineDescriptor {
         self.descriptor.clone()
@@ -1266,8 +1272,22 @@ impl TtsEngine for EspeakTtsEngine {
                 "espeak synthesis was cancelled".to_owned(),
             ));
         }
-        if text.is_empty() {
-            let mut result = SynthesisResult::audio("espeak", None, AudioBuffer::empty());
+        if is_silent_span(request) {
+            let actual_voice = if text.is_empty() && request.requested_voice.is_none() {
+                None
+            } else {
+                let state = ESPEAK_LOCK.get().ok_or(TtsError::NotAvailable)?;
+                let _guard = state.lock().map_err(|error| {
+                    TtsError::SynthesisFailed(format!("espeak-ng lock poisoned: {error}"))
+                })?;
+                self.select_native_voice(request.voice_id_for_engine("espeak")?)?
+            };
+            let mut result = SynthesisResult::audio("espeak", actual_voice, AudioBuffer::empty());
+            result.degraded_acss = request
+                .normalized_acss
+                .clone()
+                .degrade_for(&Self::capabilities().acss)
+                .omitted;
             result.anchors = request
                 .anchors
                 .iter()
@@ -1443,31 +1463,13 @@ impl TtsEngine for EspeakTtsEngine {
                 "espeak synthesis was cancelled".to_owned(),
             ));
         }
-        if request.text.is_empty() {
-            sink.start(SynthesisStreamStart {
-                engine_id: "espeak".to_owned(),
-                actual_voice: None,
-                degraded_acss: request
-                    .normalized_acss
-                    .clone()
-                    .degrade_for(&Self::capabilities().acss)
-                    .omitted,
-            })?;
-            if !request.anchors.is_empty() {
-                sink.markers(
-                    Vec::new(),
-                    request
-                        .anchors
-                        .iter()
-                        .map(|anchor| ResolvedAnchor {
-                            id: anchor.id.clone(),
-                            frame_offset: Some(0),
-                            resolution: AnchorResolution::Exact,
-                        })
-                        .collect(),
-                )?;
-            }
-            return Ok(SynthesisStreamCompletion { frame_count: 0 });
+        if is_silent_span(request) {
+            return crate::synthesis::stream_buffered_result(
+                request,
+                AnchorSupport::Exact,
+                self.synthesize(request)?,
+                sink,
+            );
         }
         let input = EspeakInput::for_request(request)?;
 
@@ -1796,6 +1798,7 @@ mod tests {
     #[derive(Default)]
     struct RecordingStreamSink {
         started: bool,
+        actual_voice: Option<PhysicalVoiceId>,
         audio_windows: usize,
         frames: u64,
         markers: Vec<SynthesisMarker>,
@@ -1807,6 +1810,7 @@ mod tests {
             assert!(!self.started);
             assert_eq!(start.engine_id, "espeak");
             self.started = true;
+            self.actual_voice = start.actual_voice;
             Ok(())
         }
 
@@ -2479,6 +2483,42 @@ mod tests {
             .expect("Synthesis should succeed for empty text");
 
         assert!(result.audio.is_empty());
+    }
+
+    #[test]
+    fn whitespace_spans_resolve_anchors_without_audio() {
+        let engine = EspeakTtsEngine::new().unwrap();
+        let voice = PhysicalVoiceId::new("espeak", engine.descriptor().default_voice_id.unwrap());
+        for text in ["   ", " \t\u{a0}"] {
+            let request = SynthesisRequest::new(text, TtsSettings::default())
+                .with_route("annotate", voice.clone())
+                .with_anchors(vec![
+                    crate::RequestedAnchor::new("start", 0, crate::AnchorAffinity::Before),
+                    crate::RequestedAnchor::new("inside", 1, crate::AnchorAffinity::After),
+                    crate::RequestedAnchor::new(
+                        "end",
+                        text.len() as u32,
+                        crate::AnchorAffinity::After,
+                    ),
+                ])
+                .unwrap();
+
+            let buffered = engine.synthesize(&request).unwrap();
+            buffered.validate(&request).unwrap();
+            assert_eq!(buffered.actual_voice.as_ref(), Some(&voice));
+            assert!(buffered.audio.is_empty());
+            assert!(buffered.anchors.iter().all(|anchor| {
+                anchor.frame_offset == Some(0) && anchor.resolution == AnchorResolution::Exact
+            }));
+
+            let mut sink = RecordingStreamSink::default();
+            let completion = engine.synthesize_stream(&request, &mut sink).unwrap();
+            assert!(sink.started);
+            assert_eq!(sink.actual_voice.as_ref(), Some(&voice));
+            assert_eq!(completion.frame_count, 0);
+            assert_eq!(sink.frames, 0);
+            assert_eq!(sink.anchors, buffered.anchors);
+        }
     }
 
     #[test]

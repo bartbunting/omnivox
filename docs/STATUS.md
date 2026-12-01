@@ -1,6 +1,6 @@
 # Omnivox Project Status
 
-**Stable release and workspace version:** 1.19.0 (30 November 2026).
+**Workspace version:** 1.19.1. The current stable release is 1.19.0 (30 November 2026).
 The opt-in testing formula provides 1.19.0-pre.6. The
 [changelog](../CHANGELOG.md) lists the changes since 1.18.0, and the
 [1.19.0 publication report](benchmarks/2026-11-30-1.19-publication.md)
