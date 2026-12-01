@@ -1,6 +1,6 @@
 # Omnivox Project Status
 
-The current stable release is **1.19.1** (2 December 2026, Sydney). It fixes
+The workspace version is **1.19.2**. The current stable release is **1.19.1** (2 December 2026, Sydney). It fixes
 eSpeak cutting off Markdown checkbox lines. The opt-in testing formula
 provides 1.19.0-pre.6. [Changelog](../CHANGELOG.md) ·
 [1.19.1 publication report](benchmarks/2026-12-02-1.19.1-publication.md)

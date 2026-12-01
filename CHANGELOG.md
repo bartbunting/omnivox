@@ -6,6 +6,8 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+## [1.19.2] - 2026-12-02
+
 - eSpeak keeps reading capitalized headings such as `YOUR CHARACTER'S SCOPE`.
   Timing marks after the apostrophe could interrupt speech and trigger a
   temporary switch to a fallback voice.
@@ -914,7 +916,8 @@ superseded by `v1.4.1` and its assets should not be used.
 - Added recovery for a draft release whose native verification needs to be
   rerun without rebuilding or replacing its uploaded assets.
 
-[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.1...HEAD
+[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.2...HEAD
+[1.19.2]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.2
 [1.19.1]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.1
 [1.19.0]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0
 [1.19.0-pre.6]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0-pre.6
