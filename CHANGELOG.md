@@ -6,6 +6,10 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+- eSpeak keeps reading capitalized headings such as `YOUR CHARACTER'S SCOPE`.
+  Timing marks after the apostrophe could interrupt speech and trigger a
+  temporary switch to a fallback voice.
+
 ## [1.19.1] - 2026-12-01
 
 - eSpeak reads through empty Markdown checkboxes. Timing marks on a span of

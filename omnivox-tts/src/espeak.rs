@@ -102,7 +102,7 @@ enum EspeakNativeMarkerKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct EspeakNativeMarker {
     kind: EspeakNativeMarkerKind,
-    /// One-based Unicode character position supplied by eSpeak.
+    /// One-based Unicode position for word and sentence events. Unused for named marks.
     text_position: usize,
     /// Unicode character count; eSpeak supplies this only for words.
     text_length: usize,
@@ -448,12 +448,16 @@ unsafe fn native_markers_from_callback(
             }
             _ => continue,
         };
-        if event.text_position <= 0 || event.audio_position < 0 {
+        // Named marks identify a requested offset by name. eSpeak can give them
+        // a valid audio time and no text position, for example after an apostrophe.
+        if event.audio_position < 0
+            || (event.text_position <= 0 && !matches!(kind, EspeakNativeMarkerKind::Anchor(_)))
+        {
             continue;
         }
         markers.push(EspeakNativeMarker {
             kind,
-            text_position: event.text_position as usize,
+            text_position: event.text_position.max(0) as usize,
             text_length: event.length.max(0) as usize,
             audio_position_ms: event.audio_position as u64,
         });
@@ -2209,6 +2213,42 @@ mod tests {
             .anchors
             .iter()
             .all(|anchor| anchor.resolution == AnchorResolution::Exact));
+    }
+
+    #[test]
+    fn possessive_heading_preserves_capitalization_marks() {
+        let engine = EspeakTtsEngine::new().unwrap();
+        let offsets = [0, 0, 5, 5, 15, 15, 17, 17];
+        let anchors = offsets.into_iter().enumerate().map(|(index, offset)| {
+            crate::RequestedAnchor::new(index.to_string(), offset, crate::AnchorAffinity::Before)
+        });
+        let request = SynthesisRequest::new("YOUR CHARACTER'S SCOPE", TtsSettings::default())
+            .with_route(
+                "heading-3",
+                PhysicalVoiceId::new("espeak", "espeak:gmw/en-US"),
+            )
+            .with_anchors(anchors.collect())
+            .unwrap();
+        let buffered = engine.synthesize(&request).unwrap();
+        buffered.validate(&request).unwrap();
+        let mut sink = RecordingStreamSink::default();
+        let streamed = engine.synthesize_stream(&request, &mut sink).unwrap();
+        assert!(streamed.frame_count > 0);
+        for resolved in [&buffered.anchors, &sink.anchors] {
+            assert_eq!(resolved.len(), offsets.len());
+            for (pair, expected) in resolved
+                .chunks_exact(2)
+                .zip(request.anchors.chunks_exact(2))
+            {
+                assert_eq!(pair[0].id, expected[0].id);
+                assert_eq!(pair[1].id, expected[1].id);
+                assert_eq!(pair[0].resolution, AnchorResolution::Exact);
+                assert_eq!(pair[1].resolution, AnchorResolution::Exact);
+                assert_eq!(pair[0].frame_offset, pair[1].frame_offset);
+            }
+            assert!(resolved[4].frame_offset.unwrap() > resolved[2].frame_offset.unwrap());
+            assert!(resolved[4].frame_offset.unwrap() < resolved[6].frame_offset.unwrap());
+        }
     }
 
     #[test]
