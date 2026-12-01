@@ -1,10 +1,9 @@
 # Omnivox Project Status
 
-**Workspace version:** 1.19.1. The current stable release is 1.19.0 (30 November 2026).
-The opt-in testing formula provides 1.19.0-pre.6. The
-[changelog](../CHANGELOG.md) lists the changes since 1.18.0, and the
-[1.19.0 publication report](benchmarks/2026-11-30-1.19-publication.md)
-records the release checks.
+The current stable release is **1.19.1** (2 December 2026, Sydney). It fixes
+eSpeak cutting off Markdown checkbox lines. The opt-in testing formula
+provides 1.19.0-pre.6. [Changelog](../CHANGELOG.md) ·
+[1.19.1 publication report](benchmarks/2026-12-02-1.19.1-publication.md)
 
 On macOS, 1.19.0 keeps your selected voice if a legacy client requests
 an unavailable one. Intel and Apple Silicon runners verified voice selection
