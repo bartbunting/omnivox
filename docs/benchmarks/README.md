@@ -17,6 +17,8 @@ still use the timing samples for comparisons. Replaying a withheld recording
 or binary requires the original capture. Checksums for files included in a
 publication copy describe the sanitised bytes.
 
+The [Omnivox 1.19.2 publication report](2026-12-02-1.19.2-publication.md)
+records the eSpeak heading fix, public downloads and native Homebrew checks.
 The [Omnivox 1.19.1 publication report](2026-12-02-1.19.1-publication.md)
 records the Markdown checkbox regression, release checks and Homebrew verification.
 The [1.19.0 report](2026-11-30-1.19-publication.md) covers the previous stable release.
