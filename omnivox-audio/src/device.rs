@@ -1,23 +1,25 @@
-//! Replaceable Windows and macOS device output. Native calls stay on one owned thread;
+//! Replaceable local device output. Native calls stay on one owned thread;
 //! admission uses short queue locks and never waits for a device to consume PCM.
 
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(any(target_os = "macos", test))]
 mod notifications;
+#[cfg(target_os = "linux")]
+mod pulse;
 mod selection;
 #[cfg(windows)]
 mod windows;
 
 use crate::cancellation::OutputLifetime;
 use crate::output::AudioControl;
-use crate::rodio_output::CanonicalQueue;
-use crate::{AudioError, CancellationToken};
+use crate::AudioError;
+#[cfg(any(windows, target_os = "macos", test))]
+use crate::CancellationToken;
 use omnivox_core::audio_device::{DeviceSelection, DeviceState};
-use rodio::queue::SourcesQueueInput;
-use rodio::{ChannelCount, SampleRate, Source};
+use rodio::Source;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, Condvar, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -27,7 +29,9 @@ const AUTOMATIC_ATTEMPTS: usize = 4;
 
 #[derive(Debug)]
 enum Event {
+    #[cfg(any(windows, target_os = "macos", test))]
     DefaultChanged,
+    #[cfg(any(windows, target_os = "macos", test))]
     EndpointChanged(String),
     Rescan,
     Retry,
@@ -42,6 +46,8 @@ struct Signals {
     retry_requested: AtomicBool,
     closed: AtomicBool,
     routing: Mutex<DeviceState>,
+    #[cfg(target_os = "linux")]
+    pulse_scope: std::sync::OnceLock<String>,
 }
 
 impl Signals {
@@ -65,109 +71,151 @@ impl Signals {
     }
 }
 
-#[derive(Default)]
-struct Pending {
-    count: Mutex<usize>,
-    changed: Condvar,
-}
+#[cfg(any(windows, target_os = "macos", test))]
+mod rodio_queue {
+    use super::*;
+    use crate::rodio_output::CanonicalQueue;
+    use rodio::queue::SourcesQueueInput;
+    use rodio::{ChannelCount, SampleRate};
+    use std::sync::Condvar;
+    #[derive(Default)]
+    pub(super) struct Pending {
+        count: Mutex<usize>,
+        changed: Condvar,
+    }
 
-impl Pending {
-    fn wait(&self) {
-        let mut count = self.count.lock().unwrap();
-        while *count != 0 {
-            count = self.changed.wait(count).unwrap();
+    impl Pending {
+        pub(super) fn wait(&self) {
+            let mut count = self.count.lock().unwrap();
+            while *count != 0 {
+                count = self.changed.wait(count).unwrap();
+            }
+        }
+    }
+
+    struct CountedSource {
+        inner: Box<dyn Source<Item = f32> + Send>,
+        lifetime: OutputLifetime,
+        pending: Arc<Pending>,
+    }
+
+    impl Iterator for CountedSource {
+        type Item = f32;
+        fn next(&mut self) -> Option<f32> {
+            if self.lifetime.is_cancelled() {
+                return None;
+            }
+            let sample = self.inner.next();
+            if self.lifetime.is_cancelled() {
+                None
+            } else {
+                sample
+            }
+        }
+    }
+
+    impl Source for CountedSource {
+        fn current_span_len(&self) -> Option<usize> {
+            self.inner.current_span_len()
+        }
+        fn channels(&self) -> ChannelCount {
+            self.inner.channels()
+        }
+        fn sample_rate(&self) -> SampleRate {
+            self.inner.sample_rate()
+        }
+        fn total_duration(&self) -> Option<Duration> {
+            self.inner.total_duration()
+        }
+    }
+
+    impl Drop for CountedSource {
+        fn drop(&mut self) {
+            // Source Drop publishes its playback ticket before drain is released.
+            let source = std::mem::replace(&mut self.inner, Box::new(rodio::source::Empty::new()));
+            drop(source);
+            let mut count = self.pending.count.lock().unwrap();
+            *count -= 1;
+            self.pending.changed.notify_all();
+        }
+    }
+
+    pub(super) struct RodioQueue {
+        input: Arc<SourcesQueueInput>,
+        generation: Arc<AtomicU64>,
+        closed: CancellationToken,
+        pending: Arc<Pending>,
+    }
+
+    impl RodioQueue {
+        pub(super) fn new() -> (Self, CanonicalQueue) {
+            let (input, output) = rodio::queue::queue(true);
+            (
+                Self {
+                    input,
+                    generation: Arc::new(AtomicU64::new(0)),
+                    closed: CancellationToken::new(),
+                    pending: Arc::new(Pending::default()),
+                },
+                CanonicalQueue::new(output),
+            )
+        }
+
+        pub(super) fn append(
+            &self,
+            make_source: impl FnOnce(OutputLifetime) -> Box<dyn Source<Item = f32> + Send>,
+        ) {
+            let lifetime = self.lifetime();
+            let source = make_source(lifetime.clone());
+            *self.pending.count.lock().unwrap() += 1;
+            self.input.append(CountedSource {
+                inner: source,
+                lifetime,
+                pending: self.pending.clone(),
+            });
+        }
+        pub(super) fn len(&self) -> usize {
+            *self.pending.count.lock().unwrap()
+        }
+        pub(super) fn drain(&self) -> Arc<Pending> {
+            self.pending.clone()
+        }
+        fn lifetime(&self) -> OutputLifetime {
+            OutputLifetime {
+                generation: self.generation.clone(),
+                expected: self.generation.load(Ordering::Acquire),
+                closed: self.closed.clone(),
+            }
+        }
+
+        pub(super) fn clear(&mut self) {
+            self.generation.fetch_add(1, Ordering::AcqRel);
+            self.input.clear();
+            self.pending = Arc::new(Pending::default());
+        }
+    }
+
+    impl Drop for RodioQueue {
+        fn drop(&mut self) {
+            self.closed.cancel();
+            self.input.set_keep_alive_if_empty(false);
+            self.input.clear();
         }
     }
 }
 
-struct CountedSource {
-    inner: Box<dyn Source<Item = f32> + Send>,
-    lifetime: OutputLifetime,
-    pending: Arc<Pending>,
+enum QueueConnection {
+    #[cfg(any(windows, target_os = "macos", test))]
+    Rodio(rodio_queue::RodioQueue),
+    #[cfg(target_os = "linux")]
+    Pulse(Arc<crate::pulse::PulseSink>),
 }
 
-impl Iterator for CountedSource {
-    type Item = f32;
-    fn next(&mut self) -> Option<f32> {
-        if self.lifetime.is_cancelled() {
-            return None;
-        }
-        let sample = self.inner.next();
-        if self.lifetime.is_cancelled() {
-            None
-        } else {
-            sample
-        }
-    }
-}
-
-impl Source for CountedSource {
-    fn current_span_len(&self) -> Option<usize> {
-        self.inner.current_span_len()
-    }
-    fn channels(&self) -> ChannelCount {
-        self.inner.channels()
-    }
-    fn sample_rate(&self) -> SampleRate {
-        self.inner.sample_rate()
-    }
-    fn total_duration(&self) -> Option<Duration> {
-        self.inner.total_duration()
-    }
-}
-
-impl Drop for CountedSource {
-    fn drop(&mut self) {
-        // Source Drop publishes its playback ticket before drain is released.
-        let source = std::mem::replace(&mut self.inner, Box::new(rodio::source::Empty::new()));
-        drop(source);
-        let mut count = self.pending.count.lock().unwrap();
-        *count -= 1;
-        self.pending.changed.notify_all();
-    }
-}
-
-struct QueueConnection {
-    input: Arc<SourcesQueueInput>,
-    generation: Arc<AtomicU64>,
-    closed: CancellationToken,
-    pending: Arc<Pending>,
-}
-
+#[cfg(any(windows, target_os = "macos", test))]
 impl QueueConnection {
-    fn new() -> (Self, CanonicalQueue) {
-        let (input, output) = rodio::queue::queue(true);
-        (
-            Self {
-                input,
-                generation: Arc::new(AtomicU64::new(0)),
-                closed: CancellationToken::new(),
-                pending: Arc::new(Pending::default()),
-            },
-            CanonicalQueue::new(output),
-        )
-    }
-
-    fn lifetime(&self) -> OutputLifetime {
-        OutputLifetime {
-            generation: self.generation.clone(),
-            expected: self.generation.load(Ordering::Acquire),
-            closed: self.closed.clone(),
-        }
-    }
-
-    fn clear(&mut self) {
-        self.generation.fetch_add(1, Ordering::AcqRel);
-        self.input.clear();
-        self.pending = Arc::new(Pending::default());
-    }
-}
-
-impl Drop for QueueConnection {
-    fn drop(&mut self) {
-        self.closed.cancel();
-        self.input.set_keep_alive_if_empty(false);
-        self.input.clear();
+    fn new() -> (Self, crate::rodio_output::CanonicalQueue) {
+        let (queue, source) = rodio_queue::RodioQueue::new();
+        (Self::Rodio(queue), source)
     }
 }
 
@@ -177,6 +225,10 @@ pub(crate) struct DeviceSink {
 }
 
 impl DeviceSink {
+    #[cfg(target_os = "linux")]
+    pub(crate) fn pulse_scope(&self) -> Option<&str> {
+        self.signals.pulse_scope.get().map(String::as_str)
+    }
     pub(crate) fn append<S: Source<Item = f32> + Send + 'static>(
         &self,
         source: S,
@@ -198,45 +250,62 @@ impl DeviceSink {
                 "selected output is unavailable; this audio was discarded".into(),
             ));
         };
-        let lifetime = queue.lifetime();
-        let source = make_source(lifetime.clone());
-        *queue.pending.count.lock().unwrap() += 1;
-        queue.input.append(CountedSource {
-            inner: source,
-            lifetime,
-            pending: queue.pending.clone(),
-        });
-        Ok(())
+        match queue {
+            #[cfg(any(windows, target_os = "macos", test))]
+            QueueConnection::Rodio(queue) => {
+                queue.append(make_source);
+                Ok(())
+            }
+            #[cfg(target_os = "linux")]
+            QueueConnection::Pulse(sink) => sink.append(make_source(sink.lifetime())),
+        }
     }
 
     pub(crate) fn clear(&self) {
-        if let Some(queue) = self.connection.lock().unwrap().as_mut() {
-            queue.clear();
+        match self.connection.lock().unwrap().as_mut() {
+            #[cfg(any(windows, target_os = "macos", test))]
+            Some(QueueConnection::Rodio(queue)) => queue.clear(),
+            #[cfg(target_os = "linux")]
+            Some(QueueConnection::Pulse(sink)) => sink.clear(),
+            None => {}
         }
     }
 
     pub(crate) fn len(&self) -> usize {
-        self.connection
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map_or(0, |queue| *queue.pending.count.lock().unwrap())
+        match self.connection.lock().unwrap().as_ref() {
+            #[cfg(any(windows, target_os = "macos", test))]
+            Some(QueueConnection::Rodio(queue)) => queue.len(),
+            #[cfg(target_os = "linux")]
+            Some(QueueConnection::Pulse(sink)) => sink.len(),
+            None => 0,
+        }
     }
 
     pub(crate) fn drain(&self) {
-        let pending = self
-            .connection
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map(|queue| queue.pending.clone());
-        if let Some(pending) = pending {
-            pending.wait();
+        let slot = self.connection.lock().unwrap();
+        match slot.as_ref() {
+            #[cfg(any(windows, target_os = "macos", test))]
+            Some(QueueConnection::Rodio(queue)) => {
+                let pending = queue.drain();
+                drop(slot);
+                pending.wait();
+            }
+            #[cfg(target_os = "linux")]
+            Some(QueueConnection::Pulse(sink)) => {
+                let sink = sink.clone();
+                drop(slot);
+                sink.drain();
+            }
+            None => {}
         }
     }
 
     fn replace(&self, connection: Option<QueueConnection>) {
         let old = std::mem::replace(&mut *self.connection.lock().unwrap(), connection);
+        #[cfg(target_os = "linux")]
+        if let Some(QueueConnection::Pulse(sink)) = &old {
+            sink.begin_shutdown();
+        }
         drop(old);
     }
 }
@@ -358,7 +427,10 @@ impl<B: Backend> Owner<B> {
             for event in std::iter::once(event).chain(receiver.try_iter().take(EVENT_CAPACITY)) {
                 match event {
                     Event::Shutdown => return,
-                    Event::DefaultChanged | Event::Rescan => fresh = true,
+                    #[cfg(any(windows, target_os = "macos", test))]
+                    Event::DefaultChanged => fresh = true,
+                    Event::Rescan => fresh = true,
+                    #[cfg(any(windows, target_os = "macos", test))]
                     Event::EndpointChanged(id) => {
                         force |= self.device.as_ref() == Some(&id);
                         fresh = true;
@@ -411,6 +483,18 @@ pub(crate) struct DeviceRuntime {
 }
 
 impl DeviceRuntime {
+    #[cfg(target_os = "linux")]
+    pub(crate) fn pulse(
+        depths: [usize; 3],
+        selection: DeviceSelection,
+        latency: u32,
+        scope: String,
+    ) -> Result<(Self, Arc<AudioControl>), AudioError> {
+        Self::start_with_selection(depths, selection, move |signals| {
+            pulse::PulseBackend::new(signals, latency, scope)
+        })
+    }
+
     #[cfg(target_os = "macos")]
     pub(crate) fn new(
         depths: [usize; 3],
@@ -453,6 +537,8 @@ impl DeviceRuntime {
             retry_requested: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             routing: Mutex::new(DeviceState::new(selection.clone())),
+            #[cfg(target_os = "linux")]
+            pulse_scope: Default::default(),
         });
         let sinks = std::array::from_fn(|_| {
             Arc::new(DeviceSink {

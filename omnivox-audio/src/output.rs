@@ -467,9 +467,9 @@ impl NullSink {
 enum ManagedSink {
     #[cfg(any(not(any(windows, target_os = "macos")), test))]
     Device(Arc<Player>),
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
     FollowingDevice(Arc<crate::device::DeviceSink>),
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", test))]
     Pulse(Arc<crate::pulse::PulseSink>),
     Null(Arc<NullSink>),
 }
@@ -482,24 +482,24 @@ impl ManagedSink {
         match self {
             #[cfg(any(not(any(windows, target_os = "macos")), test))]
             Self::Device(sink) => sink.append(source),
-            #[cfg(any(windows, target_os = "macos", test))]
+            #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
             Self::FollowingDevice(sink) => return sink.append(source),
             Self::Null(sink) => sink.append(source),
-            #[cfg(target_os = "linux")]
+            #[cfg(all(target_os = "linux", test))]
             Self::Pulse(sink) => return sink.append(source),
         }
         Ok(())
     }
 
     fn append_progressive(&self, mut source: ProgressivePlaybackSource) -> Result<(), AudioError> {
-        #[cfg(any(windows, target_os = "macos", test))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
         if let Self::FollowingDevice(sink) = self {
             return sink.append_with(move |lifetime| {
                 source.output_lifetime = Some(lifetime);
                 Box::new(source)
             });
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", test))]
         if let Self::Pulse(sink) = self {
             source.output_lifetime = Some(sink.lifetime());
         }
@@ -512,10 +512,10 @@ impl ManagedSink {
         match self {
             #[cfg(any(not(any(windows, target_os = "macos")), test))]
             Self::Device(sink) => sink.clear(),
-            #[cfg(any(windows, target_os = "macos", test))]
+            #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
             Self::FollowingDevice(sink) => sink.clear(),
             Self::Null(sink) => sink.clear(),
-            #[cfg(target_os = "linux")]
+            #[cfg(all(target_os = "linux", test))]
             Self::Pulse(sink) => sink.clear(),
         }
     }
@@ -535,10 +535,10 @@ impl ManagedSink {
         match self {
             #[cfg(any(not(any(windows, target_os = "macos")), test))]
             Self::Device(sink) => sink.len(),
-            #[cfg(any(windows, target_os = "macos", test))]
+            #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
             Self::FollowingDevice(sink) => sink.len(),
             Self::Null(sink) => sink.pending.len(),
-            #[cfg(target_os = "linux")]
+            #[cfg(all(target_os = "linux", test))]
             Self::Pulse(sink) => sink.len(),
         }
     }
@@ -547,10 +547,10 @@ impl ManagedSink {
         match self {
             #[cfg(any(not(any(windows, target_os = "macos")), test))]
             Self::Device(sink) => sink.sleep_until_end(),
-            #[cfg(any(windows, target_os = "macos", test))]
+            #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
             Self::FollowingDevice(sink) => sink.drain(),
             Self::Null(sink) => sink.pending.wait(),
-            #[cfg(target_os = "linux")]
+            #[cfg(all(target_os = "linux", test))]
             Self::Pulse(sink) => sink.drain(),
         }
     }
@@ -658,7 +658,7 @@ impl AudioControl {
         *self.output_generation.lock().unwrap() = Some(generation);
     }
 
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
     pub(crate) fn following_device(
         sinks: [Arc<crate::device::DeviceSink>; 3],
         depths: [usize; 3],
@@ -676,12 +676,12 @@ impl AudioControl {
 
     /// Publish/retire queues atomically against all append, stop and overlay
     /// gates. REPLACE only changes local queues; native work happens outside.
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
     pub(crate) fn interrupt_output(&self, replace: impl FnOnce()) {
         self.interrupt_output_if(|| true, replace);
     }
 
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
     pub(crate) fn interrupt_output_if(
         &self,
         ready: impl FnOnce() -> bool,
@@ -706,9 +706,20 @@ impl AudioControl {
         true
     }
 
+    /// Discovery must describe the server to which the live output is pinned.
+    pub fn audio_device_host_scope(&self) -> Result<String, AudioError> {
+        #[cfg(target_os = "linux")]
+        if let ManagedSink::FollowingDevice(sink) = &self.speech_sink {
+            if let Some(scope) = sink.pulse_scope() {
+                return Ok(scope.to_owned());
+            }
+        }
+        crate::output_device_host_scope()
+    }
+
     /// Snapshot of the selected route; no native calls or speech-engine work.
     pub fn audio_device_state(&self) -> Option<DeviceState> {
-        #[cfg(any(windows, target_os = "macos", test))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
         if let ManagedSink::FollowingDevice(sink) = &self.speech_sink {
             return Some(sink.device_state());
         }
@@ -717,7 +728,7 @@ impl AudioControl {
 
     /// Begin a bounded, asynchronous output-only change on the native owner.
     pub fn begin_audio_device_change(&self, change: DeviceChange) -> Option<DeviceOutcome> {
-        #[cfg(any(windows, target_os = "macos", test))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
         if let ManagedSink::FollowingDevice(sink) = &self.speech_sink {
             return Some(sink.begin_device_change(change));
         }
@@ -726,7 +737,7 @@ impl AudioControl {
     }
 
     pub fn cancel_audio_device_change(&self, sequence: u64) -> Option<DeviceOutcome> {
-        #[cfg(any(windows, target_os = "macos", test))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
         if let ManagedSink::FollowingDevice(sink) = &self.speech_sink {
             return Some(sink.cancel_device_change(sequence));
         }
@@ -1279,6 +1290,12 @@ impl AudioControl {
             sink.clear();
         }
         #[cfg(target_os = "linux")]
+        if smooth_stop.is_some() {
+            if let ManagedSink::FollowingDevice(sink) = sink {
+                sink.clear();
+            }
+        }
+        #[cfg(all(target_os = "linux", test))]
         if let ManagedSink::Pulse(sink) = sink {
             if smooth_stop.is_some() {
                 sink.clear();
@@ -1329,13 +1346,13 @@ pub struct AudioStreams {
 }
 
 enum AudioStreamRuntime {
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", test))]
     Pulse {
         sinks: [Arc<crate::pulse::PulseSink>; 3],
     },
     #[cfg(not(any(windows, target_os = "macos")))]
     Device { _stream: MixerDeviceSink },
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     FollowingDevice {
         _runtime: crate::device::DeviceRuntime,
     },
@@ -1399,7 +1416,7 @@ impl AudioStreams {
     }
 
     /// Select a physical output independently of channel routing. Explicit IDs
-    /// require the Windows or macOS device backend; unsupported choices fail.
+    /// require a selectable native backend; unsupported choices fail.
     pub fn new_with_output_options(
         speech_max_depth: usize,
         tone_max_depth: usize,
@@ -1408,14 +1425,34 @@ impl AudioStreams {
         pulse_latency_ms: PulseLatencyMs,
         selection: DeviceSelection,
     ) -> Result<Self, AudioError> {
+        Self::new_with_scoped_output_options(
+            [speech_max_depth, tone_max_depth, sound_max_depth],
+            backend,
+            pulse_latency_ms,
+            selection,
+            None,
+        )
+    }
+
+    /// Bind a selection obtained from a saved host projection to that same
+    /// server throughout native preparation and subsequent reconnects.
+    pub fn new_with_scoped_output_options(
+        depths: [usize; 3],
+        backend: AudioBackend,
+        pulse_latency_ms: PulseLatencyMs,
+        selection: DeviceSelection,
+        scope: Option<String>,
+    ) -> Result<Self, AudioError> {
+        let [speech_max_depth, tone_max_depth, sound_max_depth] = depths;
         selection
             .validate()
             .map_err(|error| AudioError::InvalidFormat(error.into()))?;
         if selection != DeviceSelection::SystemDefault
-            && (!cfg!(any(windows, target_os = "macos")) || backend != AudioBackend::Device)
+            && !(cfg!(any(windows, target_os = "macos")) && backend == AudioBackend::Device
+                || cfg!(target_os = "linux") && backend == AudioBackend::Pulse)
         {
             return Err(AudioError::InvalidFormat(
-                "explicit audio devices require the Windows or macOS device backend".into(),
+                "explicit audio devices require Windows/macOS device or Linux pulse output".into(),
             ));
         }
         match backend {
@@ -1427,6 +1464,8 @@ impl AudioStreams {
                 tone_max_depth,
                 sound_max_depth,
                 pulse_latency_ms,
+                selection,
+                scope,
             ),
             AudioBackend::Null => Self::new_null(speech_max_depth, tone_max_depth, sound_max_depth),
         }
@@ -1480,40 +1519,34 @@ impl AudioStreams {
     }
 
     fn new_pulse(
-        speech_max_depth: usize,
-        tone_max_depth: usize,
-        sound_max_depth: usize,
-        pulse_latency_ms: PulseLatencyMs,
+        speech: usize,
+        tone: usize,
+        sound: usize,
+        latency: PulseLatencyMs,
+        selection: DeviceSelection,
+        scope: Option<String>,
     ) -> Result<Self, AudioError> {
         #[cfg(target_os = "linux")]
         {
-            let request = crate::pulse::configured_latency(pulse_latency_ms)?;
-            let sinks = [
-                crate::pulse::PulseSink::new("speech", request)?,
-                crate::pulse::PulseSink::new("tone", request)?,
-                crate::pulse::PulseSink::new("sound", request)?,
-            ];
-            let control = Arc::new(AudioControl::new(
-                ManagedSink::Pulse(sinks[0].clone()),
-                ManagedSink::Pulse(sinks[1].clone()),
-                ManagedSink::Pulse(sinks[2].clone()),
-                speech_max_depth,
-                tone_max_depth,
-                sound_max_depth,
-            ));
+            let latency = crate::pulse::configured_latency(latency)?;
+            let scope = match scope {
+                Some(scope) => scope,
+                None => crate::output_device_scope_for(AudioBackend::Pulse)?,
+            };
+            let (runtime, control) = crate::device::DeviceRuntime::pulse(
+                [speech, tone, sound],
+                selection,
+                latency,
+                scope,
+            )?;
             Ok(Self {
-                runtime: AudioStreamRuntime::Pulse { sinks },
+                runtime: AudioStreamRuntime::FollowingDevice { _runtime: runtime },
                 control,
             })
         }
         #[cfg(not(target_os = "linux"))]
         {
-            let _ = (
-                speech_max_depth,
-                tone_max_depth,
-                sound_max_depth,
-                pulse_latency_ms,
-            );
+            let _ = (speech, tone, sound, latency, selection, scope);
             Err(AudioError::DeviceNotFound(
                 "native PulseAudio output is only supported on Linux".into(),
             ))
@@ -1610,7 +1643,7 @@ impl AudioStreams {
 
 impl Drop for AudioStreams {
     fn drop(&mut self) {
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", test))]
         if let AudioStreamRuntime::Pulse { sinks } = &self.runtime {
             for sink in sinks {
                 sink.shutdown();

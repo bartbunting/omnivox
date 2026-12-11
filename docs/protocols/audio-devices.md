@@ -7,23 +7,26 @@ tracked separately in the [delivery plan](../plans/audio-device-selection.md).
 ## Scope and startup
 
 `audio_device_selection_v1` is advertised by ordinary local Windows and macOS
-workers using the `device` backend. On macOS, physical switching and reconnect
+workers using `device`, and Linux workers using `--audio-output pulse`.
+On macOS, physical switching and reconnect
 still need [listening tests with two outputs](../guides/macos-audio-devices.md#listening-checklist). The capability is
-absent for remote workers, emergency workers, null, native PulseAudio and other
-platforms. Negotiate it separately on each worker;
+absent for remote workers, emergency workers, null and Linux `device` output.
+Negotiate it separately on each worker;
 unsupported peers reject the operations without changing output.
 
 `--list-audio-devices` emits one JSON catalogue without constructing speech
 engines or reading engine configuration. Unsupported platforms return
 `supported: false` and an empty list. It enumerates WASAPI on Windows and CoreAudio
-on macOS; a Linux WSLg virtual output does not expose the Windows physical devices.
+on macOS. On Linux, `--audio-output pulse --list-audio-devices` lists the sinks
+published by the selected PulseAudio server. WSLg may expose only a virtual sink.
 
 `--audio-device default` follows the system default. Otherwise the value is an
 opaque backend-qualified ID returned by discovery. The CLI overrides
 `OMNIVOX_AUDIO_DEVICE`, then the matching saved client choice below; omission
 preserves follow-default behavior.
-Explicit IDs require Windows or macOS `device` output and never select a fallback
-device. The same selection applies to server output, `--check` and file playback.
+Explicit IDs select only their named output. Native PulseAudio also honors
+`PULSE_SINK` when no CLI, Omnivox environment or matching saved choice is set.
+The same selection applies to server output, `--check` and file playback.
 Device IDs are not new members of configuration version 2's `audio` object.
 Clients save host-scoped lane choices and supply their launch override explicitly.
 
@@ -123,6 +126,17 @@ Discovery has one working request and one queued request. Replies use a bounded
 Stop in these handlers. It must query the existing operation rather than infer an
 outcome or retry it with a new sequence. Existing synchronous operations have
 their own limits; this does not change every control-response path.
+
+## Linux PulseAudio output lifecycle
+
+The catalogue uses `pulse:` followed by the server's sink name. Friendly
+descriptions may be identical. The host scope includes the server host name,
+user name and connection address, so saved choices refer to that server.
+The worker opens its speech, tone and sound streams pinned to one sink.
+Sink and server notifications trigger discovery and route replacement. In
+follow-default mode a new server default replaces the previous route. In
+explicit mode the worker waits for the selected sink to return, discarding
+audio submitted during the outage. Other workers keep their own selections.
 
 ## macOS output lifecycle
 

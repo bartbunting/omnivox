@@ -6,7 +6,10 @@
 
 pub mod buffer;
 pub mod cancellation;
-#[cfg(all(not(target_os = "ios"), any(windows, target_os = "macos", test)))]
+#[cfg(all(
+    not(target_os = "ios"),
+    any(windows, target_os = "macos", target_os = "linux", test)
+))]
 mod device;
 #[cfg(not(target_os = "ios"))]
 mod device_catalogue;
@@ -27,7 +30,9 @@ pub mod tone;
 pub use buffer::AudioBuffer;
 pub use cancellation::CancellationToken;
 #[cfg(not(target_os = "ios"))]
-pub use device_catalogue::{output_device_host_scope, output_devices};
+pub use device_catalogue::{
+    output_device_host_scope, output_device_scope_for, output_devices, output_devices_for,
+};
 pub use effects::{
     ChannelRouter, ProgressiveSilenceTrimmer, SilenceTrimReport, SilenceTrimmer, VolumeAdjust,
 };

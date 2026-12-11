@@ -1647,8 +1647,7 @@ pub fn interrupt(
     stop_speech_only: bool,
     stop_engine: bool,
 ) {
-    *current_gen += 1;
-    gen_counter.store(*current_gen, Ordering::Release);
+    *current_gen = gen_counter.fetch_add(1, Ordering::AcqRel) + 1;
     if stop_speech_only {
         control.stop(StreamType::Speech);
     } else {
@@ -1768,7 +1767,6 @@ pub(crate) fn run_server(
         crate::parameter_queries::ParameterQueries::new().with_native_plans(native_plans);
     let device_management = crate::audio_devices::Runtime::start(control.clone())?;
     let mut pending = PendingBatch::default();
-    let mut current_gen: u64 = 0;
     let mut logical_voices = LogicalVoiceRegistry::with_engine_permissions(
         engine_registry.selection_permissions().clone(),
     );
@@ -1836,6 +1834,8 @@ pub(crate) fn run_server(
             Some(command) => command,
             None => break,
         };
+        // The output-device owner also advances this counter when a route changes.
+        let mut current_gen = gen_counter.load(Ordering::Acquire);
 
         if let Some(runtime) = &reload {
             runtime.install(&mut state, pending.is_empty());
@@ -1954,6 +1954,7 @@ pub(crate) fn run_server(
                             CommandId::EmacsvoxTimeline | CommandId::EmacsvoxTimelinePart
                         ) =>
                     {
+                        let candidate_gen = gen_counter.load(Ordering::Acquire);
                         match read_structured_submission(
                             &presentation_generations,
                             next,
@@ -2005,6 +2006,7 @@ pub(crate) fn run_server(
                                             burst_started = Instant::now();
                                         }
                                     }
+                                    current_gen = candidate_gen;
                                 }
                             }
                             StructuredSubmissionRead::Rejected(rejection) => {
@@ -2158,6 +2160,9 @@ pub(crate) fn run_server(
                     if let Some(candidate) =
                         prepare_presentation(&presentation_generations, &next, &state)
                     {
+                        if candidate.generation > selected.generation {
+                            current_gen = gen_counter.load(Ordering::Acquire);
+                        }
                         selected = prefer_newer(selected, candidate);
                     }
                 }
@@ -2252,6 +2257,7 @@ pub(crate) fn run_server(
     // A broker or local owner disappearing must not play its backlog.
     // Ordinary unowned stdio EOF still drains as before.
     if crate::remote::managed_worker() {
+        let mut current_gen = gen_counter.load(Ordering::Acquire);
         interrupt(
             &mut current_gen,
             &gen_counter,
@@ -4112,6 +4118,29 @@ mod tests {
             Err(PendingOverflow::ItemCount { .. })
         ));
         assert!(pending.is_empty());
+    }
+
+    #[test]
+    fn stop_after_output_changes_keeps_earlier_work_cancelled() {
+        let streams = omnivox_audio::AudioStreams::new_with_backend(
+            4,
+            4,
+            4,
+            omnivox_audio::AudioBackend::Null,
+        )
+        .unwrap();
+        let counter = AtomicU64::new(3);
+        let mut reader_generation = 0;
+        interrupt(
+            &mut reader_generation,
+            &counter,
+            &streams.control(),
+            &EngineRegistry::new(),
+            false,
+            true,
+        );
+        assert_eq!(reader_generation, 4);
+        assert_eq!(counter.load(Ordering::Acquire), 4);
     }
 
     #[test]

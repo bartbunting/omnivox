@@ -34,7 +34,8 @@ impl Runtime {
             return Ok(None);
         }
         let incarnation = omnivox_tts::voice_library::local::new_uuid()?;
-        let host_scope = omnivox_audio::output_device_host_scope()?;
+        let host_scope = control.audio_device_host_scope()?;
+        let discovery_scope = host_scope.clone();
         let closed = Arc::new(AtomicBool::new(false));
         let (reports, receiver) = mpsc::sync_channel(16);
         let stopped = closed.clone();
@@ -58,16 +59,31 @@ impl Runtime {
                     if stopped.load(Ordering::Acquire) {
                         break;
                     }
-                    let response = match omnivox_audio::output_devices() {
-                        Ok(devices) => ControlResponse::AudioDevicesV1(devices),
-                        Err(error) => {
-                            tracing::warn!(%error, "Audio-device discovery failed");
-                            ControlResponse::Error {
-                                code: ControlErrorCode::InvalidConfiguration,
-                                message: "Audio-device discovery failed; refresh to retry".into(),
-                            }
-                        }
+                    let backend = if cfg!(target_os = "linux") {
+                        omnivox_audio::AudioBackend::Pulse
+                    } else {
+                        omnivox_audio::AudioBackend::Device
                     };
+                    let response =
+                        match omnivox_audio::output_devices_for(backend).and_then(|devices| {
+                            if devices.host_scope == discovery_scope {
+                                Ok(devices)
+                            } else {
+                                Err(omnivox_audio::AudioError::DeviceNotFound(
+                                    "audio server identity changed".into(),
+                                ))
+                            }
+                        }) {
+                            Ok(devices) => ControlResponse::AudioDevicesV1(devices),
+                            Err(error) => {
+                                tracing::warn!(%error, "Audio-device discovery failed");
+                                ControlResponse::Error {
+                                    code: ControlErrorCode::InvalidConfiguration,
+                                    message: "Audio-device discovery failed; refresh to retry"
+                                        .into(),
+                                }
+                            }
+                        };
                     if !stopped.load(Ordering::Acquire) {
                         let _ = output.try_send(envelope(request_id, response));
                     }

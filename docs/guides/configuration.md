@@ -302,6 +302,11 @@ instead of playing later. Recovery retries are bounded, and a device change or
 fresh speech can trigger another attempt. Initial startup still requires a
 working output device. This behavior is available from Omnivox 1.14.0.
 
+On Linux, run `omnivox --audio-output pulse --list-audio-devices` to list
+sinks. Pass the returned ID with `--audio-device`, or choose an output for
+each lane in Emacsvox. Follow system default tracks the PulseAudio server's
+default sink. An explicitly selected sink resumes fresh speech when it returns.
+
 PulseAudio also accepts `"pulse_latency_ms": 20`, from 10 to 200 milliseconds.
 This requests buffering; it does not guarantee how soon sound reaches your ears.
 Keep the default unless you have a reason to change it.

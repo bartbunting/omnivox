@@ -43,6 +43,11 @@ struct SavedDevice {
 }
 
 pub fn saved_selection(json: &str, host_scope: &str) -> Result<DeviceSelection, &'static str> {
+    Ok(saved_choice(json, host_scope)?.unwrap_or_default())
+}
+
+/// A missing row allows the caller to respect a legacy per-lane output setting.
+pub fn saved_choice(json: &str, host_scope: &str) -> Result<Option<DeviceSelection>, &'static str> {
     if json.len() > 16_384 {
         return Err("saved audio-device choices exceed 16 KiB");
     }
@@ -54,7 +59,7 @@ pub fn saved_selection(json: &str, host_scope: &str) -> Result<DeviceSelection, 
         return Err("at most eight speech hosts may have saved device choices");
     }
     let mut hosts = std::collections::HashSet::new();
-    let mut selection = DeviceSelection::SystemDefault;
+    let mut selection = None;
     for choice in choices {
         if choice.host_scope.is_empty()
             || choice.host_scope.len() > 512
@@ -65,7 +70,7 @@ pub fn saved_selection(json: &str, host_scope: &str) -> Result<DeviceSelection, 
         }
         choice.selection.validate()?;
         if choice.host_scope == host_scope {
-            selection = choice.selection;
+            selection = Some(choice.selection);
         }
     }
     Ok(selection)

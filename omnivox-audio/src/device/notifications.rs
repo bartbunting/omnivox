@@ -74,6 +74,8 @@ mod tests {
                 overflow: AtomicBool::new(false),
                 retry_requested: AtomicBool::new(false),
                 closed: AtomicBool::new(false),
+                #[cfg(target_os = "linux")]
+                pulse_scope: Default::default(),
                 routing: Mutex::new(DeviceState::new(DeviceSelection::SystemDefault)),
             }),
             receiver,

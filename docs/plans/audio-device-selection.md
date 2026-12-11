@@ -43,10 +43,11 @@
    and WSL-to-Windows. Keep the ordinary development/desktop installations intact
    until the candidate is ready. Record actual payload/source identities and
    distinguish automated completion from listening acceptance.
-6. Extend selection and recovery to other device backends and native PulseAudio
-   with their own evidence. A Linux WSLg server may expose only its virtual output;
-   do not label that as enumeration of Windows physical devices. Mac qualification
-   requires a native Mac environment.
+6. Linux native PulseAudio now supports independent worker selection. A private
+   [server with two null sinks](../benchmarks/2026-12-12-linux-pulse-selection.md) exercised live Apply, default changes, active
+   disconnect, reconnect and saved startup. A Linux WSLg server may expose only
+   its virtual output. Physical listening and Mac qualification require their
+   respective native outputs.
 
 ## Compatibility and failure requirements
 

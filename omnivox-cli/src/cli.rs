@@ -162,20 +162,69 @@ pub fn audio_backend_override(cli: &CliArgs) -> Result<Option<AudioBackend>> {
     )
 }
 
-pub fn audio_device_selection(cli: &CliArgs) -> Result<DeviceSelection> {
+pub(crate) fn open_audio(
+    cli: &CliArgs,
+    backend: AudioBackend,
+    settings: &AudioOutputSettings,
+) -> Result<AudioStreams> {
     let environment = std::env::var_os("OMNIVOX_AUDIO_DEVICE");
-    if cli.audio_device.is_some() || environment.is_some() {
-        return resolve_audio_device(cli.audio_device.as_deref(), environment.as_deref());
+    let projection = std::env::var_os("OMNIVOX_AUDIO_DEVICE_PREFERENCES");
+    let pulse = cfg!(target_os = "linux") && backend == AudioBackend::Pulse;
+    let scope =
+        if pulse || (projection.is_some() && cli.audio_device.is_none() && environment.is_none()) {
+            Some(omnivox_audio::output_device_scope_for(backend)?)
+        } else {
+            None
+        };
+    if let Some(retained) = std::env::var_os("OMNIVOX_OWNED_AUDIO_DEVICE_HOST") {
+        if pulse
+            || retained
+                .to_str()
+                .is_some_and(|host| host.starts_with("linux:pulse:"))
+        {
+            anyhow::ensure!(
+                scope.as_deref() == retained.to_str() && scope.is_some(),
+                "retained audio device belongs to a different server"
+            );
+        }
     }
-    match std::env::var_os("OMNIVOX_AUDIO_DEVICE_PREFERENCES") {
-        Some(json) => omnivox_tts::audio_devices::saved_selection(
+    let explicit = if cli.audio_device.is_some() || environment.is_some() {
+        Some(resolve_audio_device(
+            cli.audio_device.as_deref(),
+            environment.as_deref(),
+        )?)
+    } else if let Some(json) = projection {
+        omnivox_tts::audio_devices::saved_choice(
             json.to_str()
                 .context("OMNIVOX_AUDIO_DEVICE_PREFERENCES is not UTF-8")?,
-            &omnivox_audio::output_device_host_scope()?,
+            scope.as_deref().unwrap_or_default(),
         )
-        .map_err(anyhow::Error::msg),
-        None => Ok(DeviceSelection::SystemDefault),
-    }
+        .map_err(anyhow::Error::msg)?
+    } else {
+        None
+    };
+    let selection = match (explicit, pulse) {
+        (Some(selection), _) => selection,
+        (None, true) => match std::env::var_os("PULSE_SINK") {
+            Some(name) if name != "@DEFAULT_SINK@" && !name.is_empty() => {
+                let name = name.to_str().context("PULSE_SINK is not UTF-8")?;
+                DeviceSelection::parse(&format!("pulse:{name}")).map_err(anyhow::Error::msg)?
+            }
+            _ => DeviceSelection::SystemDefault,
+        },
+        _ => DeviceSelection::SystemDefault,
+    };
+    Ok(AudioStreams::new_with_scoped_output_options(
+        [
+            crate::SPEECH_MAX_DEPTH,
+            crate::TONE_MAX_DEPTH,
+            crate::SOUND_MAX_DEPTH,
+        ],
+        backend,
+        settings.pulse_latency_ms,
+        selection,
+        scope,
+    )?)
 }
 
 fn resolve_audio_device(
@@ -284,7 +333,7 @@ pub fn print_help() {
     println!("    --tone-volume F  Tone volume 0.0-1.0");
     println!("    --sound-volume F Sound/icon volume 0.0-1.0");
     println!("    --audio-target T Channel routing (left, right, both)");
-    println!("    --audio-device D Physical output on Windows or macOS (default or a listed ID)");
+    println!("    --audio-device D Output selection: default or a listed ID (Windows/macOS device, Linux pulse)");
     println!(
         "    --audio-output M Output backend (device, pulse (Linux), or null; default device)"
     );
@@ -518,14 +567,7 @@ pub fn cmd_check(cli: &CliArgs) -> Result<()> {
             return Err(error);
         }
     };
-    match AudioStreams::new_with_output_options(
-        crate::SPEECH_MAX_DEPTH,
-        crate::TONE_MAX_DEPTH,
-        crate::SOUND_MAX_DEPTH,
-        audio_backend,
-        audio.pulse_latency_ms,
-        audio_device_selection(cli)?,
-    ) {
+    match open_audio(cli, audio_backend, &audio) {
         Ok(streams) => {
             match audio_backend {
                 AudioBackend::Device => println!("  Audio device: OK"),
@@ -790,13 +832,10 @@ pub fn cmd_play_wav(cli: &CliArgs, path: &str) -> Result<()> {
         warn!("{diagnostic}");
     }
     let audio = loaded.configuration.audio;
-    let streams = AudioStreams::new_with_output_options(
-        crate::SPEECH_MAX_DEPTH,
-        crate::TONE_MAX_DEPTH,
-        crate::SOUND_MAX_DEPTH,
+    let streams = open_audio(
+        cli,
         audio_backend_override(cli)?.unwrap_or(audio.backend),
-        audio.pulse_latency_ms,
-        audio_device_selection(cli)?,
+        &audio,
     )
     .context("Audio init failed")?;
     let mut state = TtsState::default();

@@ -25,7 +25,9 @@ Outstanding items are listed without a priority ranking:
 - **Voice selection and installation assistance:** extend native and fresh-client
   acceptance, interrupted-operation recovery and operating-system voice setup.
 - **Audio-device selection and recovery:** extend physical-device qualification
-  and qualify macOS selection/follow-default recovery; implement Linux selection.
+  and qualify macOS selection/follow-default recovery. Linux native PulseAudio
+  selection and reconnection pass with two independent virtual sinks. Physical
+  speaker and headset listening remains open.
   Windows discovery, exact-ID selection and independent live Apply are implemented
   under [ADR 0020](adr/0020-audio-output-device-selection.md), with a paired
   Emacsvox editor, separate Save and retained worker recovery.

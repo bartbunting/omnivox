@@ -612,99 +612,105 @@ fn owner(
     let mut configuration = None;
     let mut activation_id = None;
     let mut prepared = None;
-    let start = (|| -> Result<()> {
-        if let Some((output_backend, data)) = emergency_output {
-            let startup = crate::emergency::timed("prepare-emergency-startup", || {
-                crate::emergency::startup(output_backend, data)
-            })?;
+    let start =
+        (|| -> Result<()> {
+            if let Some((output_backend, data)) = emergency_output {
+                let startup = crate::emergency::timed("prepare-emergency-startup", || {
+                    crate::emergency::startup(output_backend, data)
+                })?;
+                activation_id = startup
+                    .engines
+                    .as_ref()
+                    .map(|snapshot| snapshot.activation_id().to_owned());
+                if deferred {
+                    // No native child or output connection exists during preparation.
+                    // Check the selected data before the client retires working speech.
+                    let parent = data
+                        .unwrap_or_else(|| Path::new(&startup.executable.path).parent().unwrap());
+                    anyhow::ensure!(
+                        parent.join("espeak-ng-data/phontab").is_file(),
+                        "emergency speech requires its selected bundled eSpeak data"
+                    );
+                    if guarded {
+                        Worker::prepare_guarded(&startup, &worker_id, &output, &mut worker)?;
+                    }
+                    prepared = Some(startup);
+                    return Ok(());
+                }
+                return Worker::spawn(&startup, &output, &mut worker);
+            }
+            let host = host
+                .as_ref()
+                .context("ordinary owner lacks management host")?;
+            anyhow::ensure!(
+                std::env::var_os("OMNIVOX_OWNED_ENGINE_STARTUP").is_none()
+                    || (std::env::var_os("OMNIVOX_OWNED_STARTUP").is_none()
+                        && std::env::var_os("OMNIVOX_OWNED_LIBRARY").is_none()),
+                "shared engine startup conflicts with another retained startup or generation"
+            );
+            let mut startup = if let Some(path) = std::env::var_os("OMNIVOX_OWNED_STARTUP") {
+                let retained = Startup::read(
+                    Path::new(&path),
+                    &std::env::var("OMNIVOX_OWNED_STARTUP_SHA256")
+                        .context("missing native startup digest")?,
+                )?;
+                anyhow::ensure!(
+                    retained.engines.is_some(),
+                    "retained startup predates engine snapshots; prepare a fresh activation"
+                );
+                retained
+            } else if let Some(path) = std::env::var_os("OMNIVOX_OWNED_ENGINE_STARTUP") {
+                shared_startup(
+                    Path::new(&path),
+                    &std::env::var("OMNIVOX_OWNED_ENGINE_STARTUP_SHA256")
+                        .context("missing shared engine startup digest")?,
+                )?
+            } else {
+                crate::emergency::timed("capture-startup", || Startup::capture(host))?
+            };
+            if let Some(path) = std::env::var_os("OMNIVOX_OWNED_LIBRARY") {
+                startup.candidate(Path::new(&path))?;
+            }
+            if let Some(device) = std::env::var_os("OMNIVOX_OWNED_AUDIO_DEVICE") {
+                let host = std::env::var("OMNIVOX_OWNED_AUDIO_DEVICE_HOST")
+                    .context("missing retained audio-device host")?;
+                if cfg!(target_os = "linux") && host.starts_with("linux:pulse:") {
+                    // Validate on the child that actually connects, using its retained
+                    // PulseAudio environment rather than the management process's.
+                    startup.environment = startup
+                        .environment
+                        .with_variable("OMNIVOX_OWNED_AUDIO_DEVICE_HOST", Some(host.into()));
+                } else {
+                    anyhow::ensure!(host == omnivox_audio::output_device_host_scope()?,
+                    "retained audio-device choice belongs to a different or unknown speech host");
+                }
+                startup = startup.with_audio_device(&device)?;
+            }
+            crate::emergency::timed("prepare-engine-snapshot", || prepare_engines(&mut startup))?;
+            (path, digest) =
+                crate::emergency::timed("save-startup", || startup.save(host, &worker_id))?;
+            configuration = startup.configuration.clone();
             activation_id = startup
                 .engines
                 .as_ref()
                 .map(|snapshot| snapshot.activation_id().to_owned());
-            if deferred {
-                // No native child or output connection exists during preparation.
-                // Check the selected data before the client retires working speech.
-                let parent =
-                    data.unwrap_or_else(|| Path::new(&startup.executable.path).parent().unwrap());
-                anyhow::ensure!(
-                    parent.join("espeak-ng-data/phontab").is_file(),
-                    "emergency speech requires its selected bundled eSpeak data"
-                );
-                if guarded {
-                    Worker::prepare_guarded(&startup, &worker_id, &output, &mut worker)?;
+            let result = if guarded {
+                let result = Worker::prepare_guarded(&startup, &worker_id, &output, &mut worker);
+                if result.is_ok() {
+                    prepared = Some(startup);
                 }
-                prepared = Some(startup);
-                return Ok(());
-            }
-            return Worker::spawn(&startup, &output, &mut worker);
-        }
-        let host = host
-            .as_ref()
-            .context("ordinary owner lacks management host")?;
-        anyhow::ensure!(
-            std::env::var_os("OMNIVOX_OWNED_ENGINE_STARTUP").is_none()
-                || (std::env::var_os("OMNIVOX_OWNED_STARTUP").is_none()
-                    && std::env::var_os("OMNIVOX_OWNED_LIBRARY").is_none()),
-            "shared engine startup conflicts with another retained startup or generation"
-        );
-        let mut startup = if let Some(path) = std::env::var_os("OMNIVOX_OWNED_STARTUP") {
-            let retained = Startup::read(
-                Path::new(&path),
-                &std::env::var("OMNIVOX_OWNED_STARTUP_SHA256")
-                    .context("missing native startup digest")?,
-            )?;
-            anyhow::ensure!(
-                retained.engines.is_some(),
-                "retained startup predates engine snapshots; prepare a fresh activation"
-            );
-            retained
-        } else if let Some(path) = std::env::var_os("OMNIVOX_OWNED_ENGINE_STARTUP") {
-            shared_startup(
-                Path::new(&path),
-                &std::env::var("OMNIVOX_OWNED_ENGINE_STARTUP_SHA256")
-                    .context("missing shared engine startup digest")?,
-            )?
-        } else {
-            crate::emergency::timed("capture-startup", || Startup::capture(host))?
-        };
-        if let Some(path) = std::env::var_os("OMNIVOX_OWNED_LIBRARY") {
-            startup.candidate(Path::new(&path))?;
-        }
-        if let Some(device) = std::env::var_os("OMNIVOX_OWNED_AUDIO_DEVICE") {
-            anyhow::ensure!(
-                std::env::var("OMNIVOX_OWNED_AUDIO_DEVICE_HOST")
-                    .ok()
-                    .as_deref()
-                    == Some(omnivox_audio::output_device_host_scope()?.as_str()),
-                "retained audio-device choice belongs to a different or unknown speech host"
-            );
-            startup = startup.with_audio_device(&device)?;
-        }
-        crate::emergency::timed("prepare-engine-snapshot", || prepare_engines(&mut startup))?;
-        (path, digest) =
-            crate::emergency::timed("save-startup", || startup.save(host, &worker_id))?;
-        configuration = startup.configuration.clone();
-        activation_id = startup
-            .engines
-            .as_ref()
-            .map(|snapshot| snapshot.activation_id().to_owned());
-        let result = if guarded {
-            let result = Worker::prepare_guarded(&startup, &worker_id, &output, &mut worker);
-            if result.is_ok() {
-                prepared = Some(startup);
+                result
+            } else {
+                Worker::spawn(&startup, &output, &mut worker)
+            };
+            if let Some(worker) = &mut worker {
+                worker.snapshot = Some((host.clone(), path.clone(), digest.clone()));
+            } else {
+                // No worker was created; this snapshot cannot own native assets.
+                omnivox_tts::voice_library::retention::retired(host, &path, &digest)?;
             }
             result
-        } else {
-            Worker::spawn(&startup, &output, &mut worker)
-        };
-        if let Some(worker) = &mut worker {
-            worker.snapshot = Some((host.clone(), path.clone(), digest.clone()));
-        } else {
-            // No worker was created; this snapshot cannot own native assets.
-            omnivox_tts::voice_library::retention::retired(host, &path, &digest)?;
-        }
-        result
-    })();
+        })();
     let mut startup_error = start.err().map(|error| format!("{error:#}"));
     if startup_error.is_some() {
         if let Err(error) = cleanup(&mut worker) {

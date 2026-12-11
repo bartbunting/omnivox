@@ -6,6 +6,10 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+- Linux workers using native PulseAudio can follow the server default or select
+  a sink independently for reading and notifications. An interrupted utterance
+  is discarded when its output disappears. Fresh speech resumes on reconnect.
+
 ## [1.19.2] - 2026-12-02
 
 - eSpeak keeps reading capitalized headings such as `YOUR CHARACTER'S SCOPE`.

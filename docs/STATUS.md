@@ -111,7 +111,7 @@ physical Windows headphone-switching follow-up.
 | Native validation | Disposable bounded native probes, before/after evidence, ownership journals and recorded-cleanup recovery. | [Validation](guides/native-voice-validation.md) |
 | Synthesis | Buffered and bounded progressive PCM, source-mapped anchors, actual-attempt settings and no replay after audio commitment. | [Helper protocol](protocols/helper.md), [prepared synthesis](reference/prepared-synthesis.md) |
 | Presentation | Canonical stereo 44.1 kHz PCM, trimming, effects, inserted/overlaid resources, independent speech/tone/sound streams and tracked source completion. | [Architecture](ARCHITECTURE.md#audio-and-presentation-ownership) |
-| Output | Default device output, explicit null diagnostics, and opt-in native PulseAudio on Linux. Windows and macOS output in 1.19 support exact-ID devices and independent live Apply without fallback or replay. The [1.19 testing prerelease](benchmarks/2026-11-14-1.19-prerelease-publication.md) passes native Mac build and synthesis gates; physical CoreAudio switching and listening await the [Mac test checklist](guides/macos-audio-devices.md). Linux device selection remains unimplemented. | [Configuration](guides/configuration.md), [device contract](protocols/audio-devices.md), [selection plan](plans/audio-device-selection.md), [ADR 0005](adr/0005-native-pulseaudio-output.md) |
+| Output | Default device output, explicit null diagnostics, and opt-in native PulseAudio on Linux. Windows and macOS output in 1.19 support exact-ID devices and independent live Apply without fallback or replay. The [1.19 testing prerelease](benchmarks/2026-11-14-1.19-prerelease-publication.md) passes native Mac build and synthesis gates; physical CoreAudio switching and listening await the [Mac test checklist](guides/macos-audio-devices.md). Linux native PulseAudio selection and active disconnect/reconnect pass with two virtual sinks. | [Configuration](guides/configuration.md), [device contract](protocols/audio-devices.md), [selection plan](plans/audio-device-selection.md), [ADR 0005](adr/0005-native-pulseaudio-output.md) |
 | Live local channels | Negotiated temporary speech/tone/sound routing with no worker restart. Emacsvox retains the notification override through Reset and recovery, with separate Save. Native Windows and WSL-to-Windows Eloquence/DECtalk checks pass. Windows Left/Right and independent-device listening are accepted; acoustic timing remains unmeasured. | [Contract](protocols/control.md#local-output-channel-selection), [qualification](benchmarks/2026-11-13-live-notification-routing.md), [listening](benchmarks/2026-11-13-audio-device-listening.md) |
 | Remote speech | Preview authenticated loopback service over SSH forwarding; independent foreground/notification workers and reconnect without replay. | [Remote setup](guides/remote-speech.md) |
 | Diagnostics | Correlated admission/synthesis/playback records, sensitive text opt-in and optional Windows crash dumps. | [Diagnostics](guides/diagnostics.md) |
@@ -177,9 +177,9 @@ include the source and CI identities; formula updates remain explicit.
 - Marker precision and cancellation strength vary by engine. Operations needing
   the whole waveform or unsupported anchors can remain buffered. Immediate legacy
   speech and letter commands use global policy rather than a named logical voice.
-- Device output uses the pinned Rodio/CPAL stack. Public device selection,
-  multi-device routing and native PipeWire output are not implemented. Channel
-  routing selects left/right/both within one device. Native PulseAudio remains
+- Device output uses the pinned Rodio/CPAL stack. Windows, macOS and Linux
+  native PulseAudio workers can select one output per process. Channel routing
+  selects left/right/both within that output. Native PulseAudio remains
   opt-in; it cannot repair a stalled shared WSLg/RDP server.
 - Remote speech remains single-session preview. Native TLS, automatic tunnels,
   shared multi-user output and arbitrary remote resource uploads are absent.

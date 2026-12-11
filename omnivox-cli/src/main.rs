@@ -53,7 +53,6 @@ mod worker_startup;
 
 use anyhow::Result;
 use omnivox_audio::AudioFileLoader;
-use omnivox_audio::AudioStreams;
 use omnivox_core::TtsState;
 use std::any::Any;
 use std::backtrace::Backtrace;
@@ -133,7 +132,9 @@ fn main() -> Result<()> {
             );
             println!(
                 "{}",
-                serde_json::to_string(&omnivox_audio::output_devices()?)?
+                serde_json::to_string(&omnivox_audio::output_devices_for(
+                    audio_backend_override(&cli)?.unwrap_or(omnivox_audio::AudioBackend::Device)
+                )?)?
             );
             return Ok(());
         }
@@ -278,15 +279,8 @@ fn main() -> Result<()> {
     info!("Found {} voices", voice_count);
 
     info!(?audio_backend, "Initializing audio output");
-    let streams = AudioStreams::new_with_output_options(
-        SPEECH_MAX_DEPTH,
-        TONE_MAX_DEPTH,
-        SOUND_MAX_DEPTH,
-        audio_backend,
-        created_engines.audio.pulse_latency_ms,
-        cli::audio_device_selection(&cli)?,
-    )
-    .map_err(|e| anyhow::anyhow!("Audio streams init failed: {}", e))?;
+    let streams = cli::open_audio(&cli, audio_backend, &created_engines.audio)
+        .map_err(|e| anyhow::anyhow!("Audio streams init failed: {}", e))?;
     let control = streams.control();
     control.bind_output_generation(gen_counter.clone());
 

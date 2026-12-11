@@ -132,3 +132,39 @@ fn macos_host_scope() -> Result<String, AudioError> {
     let _ = SCOPE.set(scope.clone());
     Ok(scope)
 }
+
+/// Discover only endpoints belonging to the selected backend. This path never
+/// loads engine settings or opens a playback stream.
+pub fn output_devices_for(backend: crate::AudioBackend) -> Result<DeviceCatalogue, AudioError> {
+    match backend {
+        crate::AudioBackend::Device => output_devices(),
+        #[cfg(target_os = "linux")]
+        crate::AudioBackend::Pulse => crate::pulse::Monitor::connect(None)
+            .and_then(|monitor| monitor.catalogue())
+            .map_err(AudioError::DeviceNotFound),
+        _ => Ok(DeviceCatalogue {
+            host_scope: std::env::consts::OS.into(),
+            backend: if backend == crate::AudioBackend::Null {
+                "null"
+            } else {
+                "pulse"
+            }
+            .into(),
+            supported: false,
+            default_device: None,
+            devices: Vec::new(),
+            truncated: false,
+        }),
+    }
+}
+
+pub fn output_device_scope_for(backend: crate::AudioBackend) -> Result<String, AudioError> {
+    #[cfg(target_os = "linux")]
+    if backend == crate::AudioBackend::Pulse {
+        return crate::pulse::Monitor::connect(None)
+            .map(|monitor| monitor.scope)
+            .map_err(AudioError::DeviceNotFound);
+    }
+    let _ = backend;
+    output_device_host_scope()
+}

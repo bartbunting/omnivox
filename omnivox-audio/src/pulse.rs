@@ -2,6 +2,7 @@
 //! stream and source consumer; libpulse mixes the lanes on the selected sink.
 
 mod native;
+pub(crate) use native::Monitor;
 
 use crate::buffer::{CHANNELS, SAMPLE_RATE};
 use crate::cancellation::OutputLifetime;
@@ -140,14 +141,41 @@ pub(crate) fn configured_latency(
 }
 
 impl PulseSink {
-    pub(crate) fn new(name: &'static str, request: u32) -> Result<Arc<Self>, AudioError> {
-        Self::start(name, move |closed| {
-            native::Client::open(name, request, closed)
+    pub(crate) fn pinned(
+        name: &'static str,
+        latency: u32,
+        scope: String,
+        sink: String,
+        failed: CancellationToken,
+        wake: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<Arc<Self>, AudioError> {
+        let notify = Arc::new(move || {
+            failed.cancel();
+            wake();
+        });
+        let native_notify = notify.clone();
+        Self::start_worker(name, Some(notify), move |closed| {
+            native::Client::open(
+                name,
+                latency,
+                closed,
+                Some((&scope, &sink)),
+                Some(native_notify.clone()),
+            )
         })
     }
 
+    #[cfg(test)]
     fn start<D: PlaybackDevice + 'static>(
         name: &'static str,
+        open: impl FnMut(CancellationToken) -> Result<D, String> + Send + 'static,
+    ) -> Result<Arc<Self>, AudioError> {
+        Self::start_worker(name, None, open)
+    }
+
+    fn start_worker<D: PlaybackDevice + 'static>(
+        name: &'static str,
+        on_failure: Option<Arc<dyn Fn() + Send + Sync>>,
         mut open: impl FnMut(CancellationToken) -> Result<D, String> + Send + 'static,
     ) -> Result<Arc<Self>, AudioError> {
         let state = State::new();
@@ -217,6 +245,16 @@ impl PulseSink {
                                 "Native PulseAudio output interrupted; fresh audio may reconnect"
                             );
                         }
+                    }
+                    if let Some(notify) = &on_failure {
+                        // The device owner recovers all three pinned streams as a unit.
+                        // Permanently close this instance before retiring its backlog.
+                        worker_state.closed.cancel();
+                        if !worker_state.shutdown.load(Ordering::Acquire) {
+                            notify();
+                        }
+                        worker_state.retire(result.err());
+                        break;
                     }
                     worker_state.retire(result.err());
                     initial = false;
@@ -318,11 +356,15 @@ impl PulseSink {
         }
     }
 
-    pub(crate) fn shutdown(&self) {
+    pub(crate) fn begin_shutdown(&self) {
         self.state.shutdown.store(true, Ordering::Release);
         self.state.closed.cancel();
         self.state.queue.lock().unwrap().connection_closed.cancel();
         self.state.changed.notify_all();
+    }
+
+    pub(crate) fn shutdown(&self) {
+        self.begin_shutdown();
         if let Some(worker) = self.worker.lock().unwrap().take() {
             let _ = worker.join();
         }

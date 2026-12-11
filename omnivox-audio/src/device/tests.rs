@@ -1,6 +1,8 @@
 use super::*;
 use crate::output::{PlaybackStatus, StreamType};
+use crate::rodio_output::CanonicalQueue;
 use crate::AudioBuffer;
+use rodio::{ChannelCount, SampleRate};
 use std::sync::atomic::AtomicUsize;
 use std::time::Instant;
 
@@ -107,6 +109,8 @@ fn owner() -> (Owner<FakeBackend>, Arc<FakeState>) {
         overflow: AtomicBool::new(false),
         retry_requested: AtomicBool::new(false),
         closed: AtomicBool::new(false),
+        #[cfg(target_os = "linux")]
+        pulse_scope: Default::default(),
         routing: Mutex::new(DeviceState::new(DeviceSelection::SystemDefault)),
     });
     let sinks = std::array::from_fn(|_| {
@@ -590,6 +594,8 @@ fn notification_storm_is_bounded_and_initial_failure_is_an_error() {
         overflow: AtomicBool::new(false),
         retry_requested: AtomicBool::new(false),
         closed: AtomicBool::new(false),
+        #[cfg(target_os = "linux")]
+        pulse_scope: Default::default(),
         routing: Mutex::new(DeviceState::new(DeviceSelection::SystemDefault)),
     };
     for _ in 0..1000 {

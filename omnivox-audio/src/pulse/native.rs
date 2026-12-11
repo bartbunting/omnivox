@@ -4,6 +4,9 @@
 //! uses libpulse's lock; callbacks only touch stable, boxed atomic state. No
 //! source iterator or user callback runs while that lock is held.
 
+mod discovery;
+pub(crate) use discovery::Monitor;
+
 use super::{PlaybackDevice, BYTES_PER_FRAME, WRITE_FRAMES};
 use crate::buffer::{CHANNELS, SAMPLE_RATE};
 use crate::CancellationToken;
@@ -71,6 +74,13 @@ api! {
     pa_context_unref: unsafe extern "C" fn(Ptr),
     pa_context_get_state: unsafe extern "C" fn(Ptr) -> c_int,
     pa_context_set_state_callback: unsafe extern "C" fn(Ptr, Notify, Ptr),
+    pa_context_get_server: unsafe extern "C" fn(Ptr) -> *const c_char,
+    pa_context_get_server_info: unsafe extern "C" fn(Ptr, discovery::ServerCallback, Ptr) -> Ptr,
+    pa_context_get_sink_info_list: unsafe extern "C" fn(Ptr, discovery::SinkCallback, Ptr) -> Ptr,
+    pa_context_get_sink_info_by_name: unsafe extern "C" fn(Ptr, *const c_char, discovery::SinkCallback, Ptr) -> Ptr,
+    pa_context_set_subscribe_callback: unsafe extern "C" fn(Ptr, discovery::SubscriptionCallback, Ptr),
+    pa_context_subscribe: unsafe extern "C" fn(Ptr, u32, Success, Ptr) -> Ptr,
+    pa_stream_get_device_name: unsafe extern "C" fn(Ptr) -> *const c_char,
     pa_context_errno: unsafe extern "C" fn(Ptr) -> c_int,
     pa_strerror: unsafe extern "C" fn(c_int) -> *const c_char,
     pa_stream_new: unsafe extern "C" fn(Ptr, *const c_char, *const SampleSpec, Ptr) -> Ptr,
@@ -96,6 +106,7 @@ struct Callbacks {
     closed: CancellationToken,
     context_state: unsafe extern "C" fn(Ptr) -> c_int,
     stream_state: unsafe extern "C" fn(Ptr) -> c_int,
+    wake: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
     active: AtomicBool,
     underflows: AtomicU64,
     active_underflows: AtomicU64,
@@ -105,6 +116,9 @@ unsafe extern "C" fn context_changed(context: Ptr, data: Ptr) {
     let state = unsafe { &*data.cast::<Callbacks>() };
     if unsafe { (state.context_state)(context) } >= 5 {
         state.closed.cancel();
+        if let Some(wake) = &state.wake {
+            wake();
+        }
     }
 }
 
@@ -112,6 +126,9 @@ unsafe extern "C" fn stream_changed(stream: Ptr, data: Ptr) {
     let state = unsafe { &*data.cast::<Callbacks>() };
     if unsafe { (state.stream_state)(stream) } >= 3 {
         state.closed.cancel();
+        if let Some(wake) = &state.wake {
+            wake();
+        }
     }
 }
 
@@ -177,14 +194,15 @@ impl Client {
         }
     }
 
-    pub(super) fn open(
+    fn connect(
         name: &'static str,
-        latency_ms: u32,
         closed: CancellationToken,
+        wake: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
     ) -> Result<Self, String> {
         let api = Api::load()?;
         let callbacks = Box::new(Callbacks {
             closed,
+            wake,
             context_state: api.pa_context_get_state,
             stream_state: api.pa_stream_get_state,
             active: AtomicBool::new(false),
@@ -231,6 +249,27 @@ impl Client {
             }
         }
         client.wait_ready(false)?;
+        Ok(client)
+    }
+
+    pub(super) fn open(
+        name: &'static str,
+        latency_ms: u32,
+        closed: CancellationToken,
+        target: Option<(&str, &str)>,
+        wake: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
+    ) -> Result<Self, String> {
+        let mut client = Self::connect(name, closed, wake)?;
+        let sink = if let Some((scope, sink)) = target {
+            if client.server_info()?.0 != scope {
+                return Err("PulseAudio server identity changed during playback setup".into());
+            }
+            Some(CString::new(sink).map_err(|_| "invalid PulseAudio sink name")?)
+        } else {
+            None
+        };
+        let data = (&mut *client.callbacks as *mut Callbacks).cast();
+        let label = CString::new(format!("Omnivox {name}")).unwrap();
         let spec = SampleSpec {
             format: if cfg!(target_endian = "little") { 5 } else { 6 },
             rate: SAMPLE_RATE,
@@ -262,9 +301,10 @@ impl Client {
             // START_CORKED | INTERPOLATE_TIMING | AUTO_TIMING_UPDATE | ADJUST_LATENCY.
             if (client.api.pa_stream_connect_playback)(
                 stream,
-                ptr::null(),
+                sink.as_ref().map_or(ptr::null(), |name| name.as_ptr()),
                 &attr,
-                0x200b,
+                // DONT_MOVE prevents rescue to another output on unplug.
+                0x200b | if sink.is_some() { 0x0200 } else { 0 },
                 ptr::null_mut(),
                 ptr::null_mut(),
             ) < 0
@@ -275,6 +315,12 @@ impl Client {
         client.wait_ready(true)?;
         {
             let _lock = client.lock();
+            if let Some(ref sink) = sink {
+                let name = unsafe { (client.api.pa_stream_get_device_name)(client.stream) };
+                if name.is_null() || unsafe { CStr::from_ptr(name) } != sink.as_c_str() {
+                    return Err("PulseAudio opened a different output".into());
+                }
+            }
             let actual = unsafe { (client.api.pa_stream_get_buffer_attr)(client.stream).as_ref() };
             tracing::info!(
                 stream = name,
