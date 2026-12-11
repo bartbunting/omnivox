@@ -128,9 +128,9 @@ This review used Emacsvox commit `e36fa1e35`.
 
 Next work is destination-specific listening for capitalization and pitch-based
 indentation, broader device/platform and remote qualification, and physical
-onset/stop measurements. General personal-rule and line-cue editors and
-duration-coded indentation remain separate client follow-ups. Passing native
-release gates does not close these listening and interaction checks.
+onset/stop measurements. The shared editor serves the five built-in line cues
+and personal rule tones. Duration-coded indentation has adjustable base and
+per-column times. Physical listening remains open.
 
 Commit implementation in reviewable slices. Keep Omnivox and Emacsvox changes
 separately identifiable and qualify the paired versions before deployment.

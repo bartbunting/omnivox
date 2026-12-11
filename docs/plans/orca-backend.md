@@ -1,10 +1,7 @@
 # Orca speech backend for Omnivox
 
-Status: in progress; implementation requested on 2026-09-29. The adapter remains
-on Orca branch `feat/omnivox-backend`. Omnivox's `feat/orca-backend` work is merged
-into main; helper write/cancellation hardening is unreleased, while its eSpeak
-marker-order fix already shipped in 1.16.1.
-Reviewed 2026-10-23 against Orca `93d2272bb` and its development guide.
+The optional adapter is integrated in the local Orca main branch at
+`cdde0168f`. It uses the existing Omnivox protocol.
 Upstream acceptance and release publication remain separate milestones.
 Scope: a direct Python speech backend for the current Orca checkout on Linux,
 using an independently installed Omnivox speech process.
@@ -12,26 +9,23 @@ Related: [roadmap](../ROADMAP.md#feature-backlog),
 [architecture](../ARCHITECTURE.md), [decision index](../adr/README.md).
 
 The initial adapter uses ordered timelines, bounded asynchronous transport,
-lazy voice registration and context-level Say All progress. A separate POSIX
+lazy voice registration and source-confirmed Say All progress. A separate POSIX
 supervisor now retires the worker group when Orca's lifetime pipe closes.
 
 ## Current delivery state
 
-The feature branch includes backend registration, Meson installation, voice and
-style mapping, bounded asynchronous transport, stop/restart and the supervisor.
-Orca's `docs/omnivox.md` at commit `93d2272bb` in the
-`orca-omnivox-hardening` checkout records a staged GTK smoke test and 36 focused
-tests with a real null-output worker, including abrupt parent death,
-300 Unicode Say All contexts and 100
-interrupted reading sessions. It also records all 82 Meson unit targets passing.
-These are retained results, not new runs from this documentation review.
+Orca builds and installs the backend with Meson. All 84 unit targets and
+the 40 focused transport and backend tests passed. With eSpeak, a GTK entry,
+Chrome page and VTE terminal supplied original text for word progress. Stop
+retained the last confirmed character offset. The adapter uses context-level
+progress when text differs, the engine lacks requested anchors, or a context
+would need more than 32 word anchors.
 
-The native Windows/WSL trial covers voice discovery, two Say All contexts and
-orderly process exit. Abrupt Windows cleanup across WSL, self-detaching helpers,
-broader browser/terminal interaction, audible latency and daily use remain
-unqualified. Say All remains context-level; no word-level progress is claimed.
-The adapter is absent from Orca main, and upstream inclusion/publication remain
-future milestones. This hardening required no Omnivox protocol change.
+A WSL trial used Windows Omnivox from `32428e5d` and its Flite helper.
+Speech reset and fresh reading passed. Windows process enumeration confirmed
+retirement of the isolated worker and helpers after orderly exit and abrupt
+parent death. Physical listening, longer daily use and upstream review remain
+open. Earlier prototype results remain in Orca's `docs/omnivox.md`.
 
 ## Repository placement
 
@@ -132,8 +126,9 @@ including explicit approval before creating an ADR.
   before proposing any new mechanism or depending on a private management API.
   The implemented POSIX supervisor watches a non-inherited lifetime descriptor
   and retires the owned group on EOF/termination; focused tests cover SIGTERM and
-  SIGKILL parent death and a helper ignoring SIGTERM. Detached descendants and
-  native Windows processes across WSL remain separate acceptance work.
+  SIGKILL parent death and a helper ignoring SIGTERM. Windows process
+  enumeration also covered the staged Flite runtime across WSL. Independently
+  detached descendants remain outside the tested process group.
 - After recoverable loss, repeat capability, inventory and logical-voice setup
   and reapply Orca settings for future speech. Bound retries and surface persistent
   failure. A deliberate restart may reload Omnivox configuration; do not claim
@@ -194,10 +189,10 @@ coarser interruption position. Partial playback followed by failure must not
 trigger automatic retry using a coarser mode.
 
 The retained [dense-marker failure](../benchmarks/2026-09-28-host-chunk-configuration.md#pre-existing-dense-marker-failure)
-reports 14 of 15 requested eSpeak anchors after partial output. Reproduce it
-early and test representative Orca anchors. Reliable word-level progress remains
-conditional on that investigation; any server fix receives its own regression
-coverage and evidence. Do not silently alter the host's chunk-size default.
+recorded 14 of 15 requested eSpeak anchors in September. The current dense
+fixture on `32428e5d` completed with all 19 actions reached and resolved at
+exact or word boundaries at both the 15- and 30-word synthesis limits. Orca
+advances only on an action whose qualified placement and consumption it observed.
 
 ## Delivery slices and estimates
 
@@ -219,11 +214,9 @@ bugs and any proposed contract changes. Reassess source placement with that
 evidence before creating an independent package. Do not promise full word-level
 progress or crash cleanup merely because the prototype speaks successfully.
 
-The integration prototype and part of usable-adapter delivery are implemented.
-POSIX parent-death hardening and synthetic sustained-reading checks also pass;
-they do not close the daily-use milestone. Next work is broader live desktop and
-listening acceptance, abrupt Windows/WSL cleanup qualification and investigation
-of finer source progress. Reassess the remaining scope using those results.
+The local integration and automated desktop checks are complete. Daily-use
+qualification still needs sustained listening across the intended engines and
+outputs. The local patch series is available for upstream review.
 
 ## Verification and release readiness
 

@@ -29,7 +29,7 @@ the selected backend.
 | `--tone-volume FLOAT` | Set tone gain from 0.0 through 1.0. |
 | `--sound-volume FLOAT` | Set sound/icon gain from 0.0 through 1.0. |
 | `--audio-target TARGET` | Route to `left`, `right`, or `both`. |
-| `--audio-device SELECTION` | In Omnivox 1.19, use `default` to follow the system output, or copy an exact device ID from discovery on Windows or macOS. Physical device selection requires the `device` backend. |
+| `--audio-device SELECTION` | Use `default` to follow the default output, or copy an ID from discovery. Windows and macOS use `device`. On Linux select `--audio-output pulse` to address a PulseAudio sink. |
 | `--audio-output MODE` | Use `device` (the default), opt-in `pulse` on Linux, or `null`; null consumes audio without opening a device or waiting for real-time playback. |
 | `--piper-model PATH` | Supply a Piper `.onnx` model for the server or diagnostic actions. |
 | `--config-dir PATH` | Select one absolute native directory containing optional `config.json` and `helpers.d/` manifests. |

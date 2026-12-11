@@ -167,10 +167,10 @@ include the source and CI identities; formula updates remain explicit.
   The earlier startup-deadline ownership gap has been
   [fixed and regression-tested](benchmarks/2026-09-27-engine-startup-deadline.md).
 - Speech Dispatcher is unimplemented.
-- The optional Orca adapter is implemented on its feature branch, including
-  POSIX parent-death supervision and context-level Say All. Broader desktop/audio
-  acceptance, native Windows abrupt-death cleanup across WSL and upstream
-  inclusion remain open; see the [delivery plan](plans/orca-backend.md).
+- The optional adapter is integrated on local Orca main. Say All reports
+  confirmed word positions for matching display text. POSIX and WSL-to-Windows
+  worker cleanup pass. Daily listening and upstream inclusion remain open.
+  See the [delivery plan](plans/orca-backend.md).
 - Language selectors match exact case-insensitive tags. General language-range
   matching, automatic detection and language-preserving global fallback are not
   implemented; multilingual native coverage remains incomplete.

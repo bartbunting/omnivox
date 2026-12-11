@@ -50,13 +50,13 @@ Outstanding items are listed without a priority ranking:
   individual gain, presets and a shared editor for spelling, capitalization and
   pitch-based indentation. Windows development-runtime and shared-editor
   listening acceptance are recorded. The [delivery plan](plans/richer-tones.md)
-  retains destination-specific listening, broader platform/acoustic checks,
-  general personal-rule and line-cue editing, and duration-coded indentation.
-- **Orca speech backend:** the optional adapter and POSIX parent-death supervisor
-  are implemented on the Orca feature branch. The [delivery plan](plans/orca-backend.md)
-  tracks broader desktop/audio acceptance, abrupt native Windows cleanup across
-  WSL, finer Say All progress and daily-use qualification. Upstream inclusion
-  remains separate.
+  tracks destination-specific listening and broader platform and acoustic
+  checks. Personal rule tones use the shared editor, and duration-coded
+  indentation has adjustable base and per-column times.
+- **Orca speech backend:** local Orca main includes word progress for matching
+  accessible text and supervised worker cleanup on Linux and across WSL.
+  Daily listening and upstream review remain open. See the
+  [delivery plan](plans/orca-backend.md).
 - **Reliable remote workstation setup:** extend outage, interactive,
   matched-release, and macOS coverage before graduating the preview.
 - **Portable speech and output profiles:** switch voice/rate/routing preferences

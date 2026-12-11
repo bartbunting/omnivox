@@ -20,5 +20,12 @@ Switch the default with `pactl set-default-sink`. Unload and reload the
 second sink's module while reading the tracked playback responses. The
 [device contract](../protocols/audio-devices.md) defines the requests.
 
+The WSLg server exposed one virtual sink. The locked Linux workspace suite
+passed 1,269 tests with two ignored, and workspace Clippy passed. The audio
+crate passed cross-target Clippy for both Mac architectures and Windows x64.
+The fully staged Windows development runtime passed its live checks. Native
+Windows executed 165 audio unit tests, 31 integration tests and the two
+hardware-gated WASAPI tests.
+
 These checks measured routing and source completion. Physical listening
 and native Mac headset recovery require the respective devices.
