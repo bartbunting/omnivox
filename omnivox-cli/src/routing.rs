@@ -3071,6 +3071,66 @@ mod tests {
     }
 
     #[test]
+    fn language_exhaustion_governs_retry_after_a_real_synthesis_failure() {
+        use omnivox_tts::resolver::language::{LanguageMatch, LanguageTier};
+        for mode in [MissingLanguage::Pause, MissingLanguage::Usual] {
+            let mut french =
+                synthesis_engine("fr-engine", "fr-voice", Some(MockFailure::Synthesis));
+            Arc::get_mut(&mut french).unwrap().descriptor.voices[0].language = Some("fr-FR".into());
+            let usual = synthesis_engine("en-engine", "en-voice", None);
+            let mut engines = EngineRegistry::new();
+            for engine in [&french, &usual] {
+                engines
+                    .register(Arc::clone(engine) as Arc<dyn TtsEngine>)
+                    .unwrap();
+            }
+            let mut reading = definition(vec![exact("en-engine", "en-voice")]);
+            reading.id = "default".into();
+            let mut routes = snapshot(&engines, reading, FallbackPolicy::default());
+            routes.set_language(
+                LanguageRequest {
+                    requested: "fr".into(),
+                    on_missing: mode,
+                    tiers: vec![LanguageTier {
+                        tag: "fr".into(),
+                        matching: LanguageMatch::Range,
+                        voices: vec![],
+                    }],
+                },
+                71,
+            );
+            routes.replace_inventory(engines.inventory());
+            let mut route = routes.initial_route("default", &engines).unwrap();
+            assert_eq!(route.realized.voice_id, "fr-voice");
+            let result = synthesize_with_runtime_fallback(
+                "bonjour",
+                &TtsSettings::default(),
+                &mut route,
+                &mut routes,
+                &engines,
+                &RuntimeEngineHealth::new(),
+                0,
+                &AtomicU64::new(0),
+                None,
+            );
+            assert_eq!(french.calls.lock().unwrap().len(), 1);
+            match mode {
+                MissingLanguage::Pause => {
+                    assert!(matches!(result, RuntimeSynthesisOutcome::Exhausted));
+                    assert!(usual.calls.lock().unwrap().is_empty());
+                }
+                MissingLanguage::Usual => {
+                    assert!(matches!(result, RuntimeSynthesisOutcome::Ready(_)));
+                    assert_eq!(
+                        *usual.calls.lock().unwrap(),
+                        [("bonjour".into(), "en-voice".into())]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn routed_failure_retries_the_same_chunk_on_the_fallback_engine() {
         let primary = synthesis_engine("dectalk", "paul", Some(MockFailure::Synthesis));
         let fallback = synthesis_engine("espeak", "en-us", None);
