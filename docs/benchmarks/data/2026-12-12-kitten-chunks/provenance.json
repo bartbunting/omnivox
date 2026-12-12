@@ -1,0 +1,20 @@
+{
+  "server_commit": "f899999fe7ca50cab8f843be607936297d1d43d6",
+  "helper_baseline_commit": "043b4239cb5cf58fb0f8234510ff4689969781d3",
+  "helper_trial_commit": "a8c9cdc42f009080b588fbbec679331b6c04a0cf",
+  "sha256": {
+    "server": "cd9203b7cefcd2091194f6008eb1d4868191a41cf259e49e11f15d45aa1755fd",
+    "kitten_helper_baseline": "d375c714c7d926daf439eafa0fd1510abacbbb622323f26f9526efc1f94711df",
+    "kitten_helper_eight": "0e7dbdf7658e8baf7e59a377dc14971c0f13aa081429501a8263409573ac13d2",
+    "kitten_host": "a5f4dd60280f5c92d260cdfd2c9fecd5099a4ec3df9f14c0718e3f16773477e9",
+    "sherpa_python_extension": "4e67c893303248f832ba25a36c0aa95d845f41394ab49c4bcfac09a5d85e7737",
+    "kitten_onnxruntime": "4b3607aebd1784b26b6f9b20e4bd974c7ab8287043e4d095cb7d2cb40b5e566e",
+    "kitten_model": "0ba1e21eda9c8bcc4a70ada7e0d27fefc9ba775aaa037547248ec71f9a3d9b7d",
+    "kitten_tokens": "934a4188addc7665dd3410256bb622169242357fbb99d840d9351209b486dabb",
+    "kitten_voices": "d520519c4a3519d44fcfcd943ed0b1e3c5da5cee0eea501d922fac1a93cd24dc",
+    "piper_companion": "9c67ffae8ebab3abc3696567201d387e4efcdb659190b29a45d88a95b347c247",
+    "piper_helper": "8e69c4f9a9dfea63159383e1f668eac48267b1c19ce38afac45532ce0768b186",
+    "piper_model": "5849957f929cbf720c258f8458692d6103fff2f0e3d3b19c8259474bb06a18d4",
+    "piper_model_config": "5681426d4aead22195de70531eeeeddb46493cfaffc5764b2ea3db73428b651c"
+  }
+}
