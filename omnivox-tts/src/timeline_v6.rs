@@ -46,6 +46,12 @@ pub struct PresentationTimelineV6 {
     pub generation: u64,
     pub dispatch_id: u64,
     pub registry_generation: u64,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_language"
+    )]
+    pub language: Option<crate::resolver::language::LanguageRequest>,
     pub delivery_policy: PresentationDeliveryPolicy,
     #[serde(
         default,
@@ -55,6 +61,12 @@ pub struct PresentationTimelineV6 {
     pub replacement_key: Option<String>,
     pub spans: Vec<NativeSpeechSpan>,
     pub actions: Vec<RichTimelineAction>,
+}
+
+fn present_language<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<crate::resolver::language::LanguageRequest>, D::Error> {
+    crate::resolver::language::LanguageRequest::deserialize(d).map(Some)
 }
 
 fn present_key<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
@@ -99,10 +111,17 @@ impl PresentationTimelineV6 {
     }
 
     pub fn validate(&self, aggregate: bool) -> Result<(), PresentationTimelineError> {
-        if !matches!(self.protocol_version, 6 | 7) {
+        if !matches!(self.protocol_version, 6..=8)
+            || (self.protocol_version == 8) != self.language.is_some()
+        {
             return Err(PresentationTimelineError::InvalidTimeline(
-                "expected timeline version 6 or 7".into(),
+                "a language request requires timeline version 8".into(),
             ));
+        }
+        if let Some(language) = &self.language {
+            language
+                .validate()
+                .map_err(|e| PresentationTimelineError::InvalidTimeline(e.into()))?;
         }
         self.validation_projection().validate(aggregate)?;
         for action in &self.actions {

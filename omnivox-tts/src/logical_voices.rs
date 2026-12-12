@@ -396,7 +396,7 @@ fn valid_logical_voice_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
-fn valid_engine_id(id: &str) -> bool {
+pub(crate) fn valid_engine_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_ENGINE_ID_BYTES
         && id
@@ -404,7 +404,7 @@ fn valid_engine_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
-fn valid_physical_voice_id(id: &str) -> bool {
+pub(crate) fn valid_physical_voice_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= MAX_PHYSICAL_VOICE_ID_BYTES && !id.chars().any(char::is_control)
 }
 

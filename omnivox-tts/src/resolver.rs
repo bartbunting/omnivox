@@ -115,6 +115,7 @@ pub enum ResolutionReason {
     SameLanguageOnRequestedEngine,
     PreferredEngine { preferred_index: usize },
     GlobalDefault,
+    LanguageTier { tier_index: usize },
     FallbackEngine { fallback_index: usize },
 }
 
@@ -483,6 +484,18 @@ fn choose_across_engines(
     text: Option<&str>,
     permissions: &EngineSelectionPermissions,
 ) -> Result<PhysicalVoiceId, ResolutionFailure> {
+    choose_across_matching(engines, preferred_engines, text, permissions, |voice| {
+        language_matches(voice, language) && (gender.is_none() || voice.gender == gender)
+    })
+}
+
+fn choose_across_matching(
+    engines: &[EngineDescriptor],
+    preferred_engines: &[String],
+    text: Option<&str>,
+    permissions: &EngineSelectionPermissions,
+    matches: impl Fn(&VoiceDescriptor) -> bool,
+) -> Result<PhysicalVoiceId, ResolutionFailure> {
     let mut candidates: Vec<&EngineDescriptor> = engines
         .iter()
         .filter(|engine| engine.can_synthesize() && permissions.permits_automatic(&engine.id))
@@ -503,7 +516,7 @@ fn choose_across_engines(
 
     let mut first_text_failure = None;
     for engine in candidates {
-        let Ok(voice) = choose_voice(engine, language, gender) else {
+        let Ok(voice) = choose_matching(engine, &matches) else {
             continue;
         };
         if let Some(failure) = text.and_then(|text| text_failure(engine, text)) {
@@ -521,12 +534,20 @@ fn choose_voice(
     language: Option<&str>,
     gender: Option<crate::contracts::VoiceGender>,
 ) -> Result<PhysicalVoiceId, ResolutionFailure> {
+    choose_matching(engine, |voice| {
+        language_matches(voice, language) && (gender.is_none() || voice.gender == gender)
+    })
+}
+
+fn choose_matching(
+    engine: &EngineDescriptor,
+    matches: impl Fn(&VoiceDescriptor) -> bool,
+) -> Result<PhysicalVoiceId, ResolutionFailure> {
     let mut voices: Vec<&VoiceDescriptor> = engine
         .voices
         .iter()
         .filter(|voice| voice.availability.is_available())
-        .filter(|voice| language_matches(voice, language))
-        .filter(|voice| gender.is_none() || voice.gender == gender)
+        .filter(|voice| matches(voice))
         .collect();
 
     voices.sort_by(|left, right| {
@@ -550,6 +571,8 @@ fn language_matches(voice: &VoiceDescriptor, requested: Option<&str>) -> bool {
         (None, Some(_)) => false,
     }
 }
+
+pub mod language;
 
 #[cfg(test)]
 mod tests {
@@ -607,6 +630,100 @@ mod tests {
 
     fn exact(engine_id: &str, voice_id: &str) -> VoiceSelector {
         VoiceSelector::Exact(PhysicalVoiceId::new(engine_id, voice_id))
+    }
+
+    #[test]
+    fn language_tiers_preserve_preference_order_permissions_and_palette_pins() {
+        use language::{LanguageRequest, LanguageStage, MissingLanguage};
+        let mut request: LanguageRequest = serde_json::from_value(serde_json::json!({
+            "requested":"fr-CA","on_missing":"pause","tiers":[
+            {"tag":"fr-CA","matching":"exact","voices":[{"engine_id":"b","voice_id":"z"}]},
+            {"tag":"fr","matching":"range","voices":[]}]
+        }))
+        .unwrap();
+        let mut engines = vec![
+            engine(
+                "a",
+                "en",
+                vec![voice("a", "en", "en"), voice("a", "fr", "fr-FR")],
+            ),
+            engine(
+                "b",
+                "a",
+                vec![voice("b", "a", "FR-ca"), voice("b", "z", "fr-CA")],
+            ),
+        ];
+        let policy = FallbackPolicy {
+            preferred_engines: vec!["a".into()],
+            ..Default::default()
+        };
+        let definition = logical(vec![exact("a", "en")]);
+        let permissions = EngineSelectionPermissions::default();
+        let resolve = |request: &LanguageRequest,
+                       engines: &[EngineDescriptor],
+                       permissions: &EngineSelectionPermissions,
+                       reading| {
+            request.resolve(
+                engines,
+                &definition,
+                &policy,
+                Some("bonjour"),
+                permissions,
+                reading,
+            )
+        };
+        assert!(request.validate().is_ok());
+        assert_eq!(
+            resolve(&request, &engines, &permissions, false).unwrap().1,
+            LanguageStage::Pinned
+        );
+        let (chosen, stage) = resolve(&request, &engines, &permissions, true).unwrap();
+        assert_eq!(
+            (chosen.realized, stage),
+            (PhysicalVoiceId::new("b", "z"), LanguageStage::Tier(0))
+        );
+        let blocked = EngineSelectionPermissions::new(
+            ["b".into()].into(),
+            Default::default(),
+            &Default::default(),
+        );
+        assert_eq!(
+            resolve(&request, &engines, &blocked, true)
+                .unwrap()
+                .0
+                .realized,
+            PhysicalVoiceId::new("a", "fr")
+        );
+        exclude_failed_route(
+            &mut engines,
+            &PhysicalVoiceId::new("b", "z"),
+            &crate::TtsError::VoiceNotFound("z".into()),
+        );
+        assert_eq!(
+            resolve(&request, &engines, &permissions, true)
+                .unwrap()
+                .0
+                .realized
+                .voice_id,
+            "a"
+        );
+        exclude_failed_route(
+            &mut engines,
+            &PhysicalVoiceId::new("b", "a"),
+            &crate::TtsError::NotAvailable,
+        );
+        let (chosen, stage) = resolve(&request, &engines, &permissions, true).unwrap();
+        assert_eq!(
+            (chosen.realized.voice_id, stage),
+            ("fr".into(), LanguageStage::Tier(1))
+        );
+        engines[0].voices[1].language = None;
+        assert!(resolve(&request, &engines, &permissions, true).is_err());
+        request.on_missing = MissingLanguage::Usual;
+        assert_eq!(
+            resolve(&request, &engines, &permissions, true).unwrap().1,
+            LanguageStage::Usual
+        );
     }
 
     #[test]

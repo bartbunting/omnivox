@@ -6,6 +6,10 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+- Desktop speech workers accept a reading language with ordered preferred voices
+  and regional fallbacks. Clients can request a notice and ordinary speech or a
+  pause when matching voices run out.
+
 - Linux workers using native PulseAudio can follow the server default or select
   a sink independently for reading and notifications. An interrupted utterance
   is discarded when its output disappears. Fresh speech resumes on reconnect.

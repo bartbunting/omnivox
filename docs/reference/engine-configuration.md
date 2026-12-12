@@ -14,7 +14,7 @@ Start with the
 [configuration guide](../guides/configuration.md#local-engine-configuration)
 for setup. The [acceptance audit](../benchmarks/2026-09-28-engine-framework-audit.md)
 records automated and process coverage, including its platform limits.
-[Language-routing extensions](../plans/language-routing.md) remain a proposal.
+Reading language travels with a [version 8 presentation](../protocols/presentation-timeline.md#reading-language-version-8).
 
 ## Purpose and scope
 
@@ -513,8 +513,7 @@ plus explicit permission for external engines to join unrestricted matching.
 It does not implement new language-routing semantics. In particular,
 `default_language`, `language_rules`, and `cross_language_fallback` are not
 version-1 fields: reject them rather than silently ignoring a language policy.
-A later schema/capability increment will add those fields together with their
-behavior. Configuration versions are independent of helper protocol versions.
+Clients can send language tiers with a version 8 presentation. Configuration versions are independent of helper protocol versions.
 
 ### Configuration root and activation
 
@@ -868,6 +867,10 @@ default selection, language matching and recovery. Preserve the existing
 eligibility behavior of shipped engines during the registration migration.
 
 ## Language selection
+
+For per-buffer reading, clients send a [version 8 language request](../protocols/presentation-timeline.md#reading-language-version-8).
+Engine configuration controls which engines the worker can select. The following
+rules describe older logical-voice selectors and untagged requests.
 
 A [voice descriptor](../../omnivox-tts/src/contracts.rs) has one optional
 language string. A selector can name an exact voice, an engine default, or

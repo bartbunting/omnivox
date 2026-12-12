@@ -2829,13 +2829,13 @@ pub(crate) fn process_presentation_timeline_v4(
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn process_rich_timeline(
-    timeline: omnivox_tts::timeline_v6::PresentationTimelineV6,
+    mut timeline: omnivox_tts::timeline_v6::PresentationTimelineV6,
     state: TtsState,
     ctx: &SynthCtx,
     loader: &AudioFileLoader,
     engines: &EngineRegistry,
     health: &RuntimeEngineHealth,
-    routing: LogicalVoiceRoutingSnapshot,
+    mut routing: LogicalVoiceRoutingSnapshot,
 ) -> BatchStatus {
     if ctx.is_stale() {
         return BatchStatus::Cancelled;
@@ -2844,6 +2844,9 @@ pub(crate) fn process_rich_timeline(
         ctx.mark_failed();
         warn!("Invalid rich timeline: {error}");
         return BatchStatus::Failed;
+    }
+    if let Some(language) = timeline.language.take() {
+        routing.set_language(language, timeline.dispatch_id);
     }
     let (native, shapes) = timeline.into_execution_parts();
     process_mixed_timeline(
@@ -2979,7 +2982,7 @@ fn process_prepared_timeline(
                 match initial {
                     Ok(route) => Some(route),
                     Err(error) => {
-                        if layered {
+                        if layered || logical_voice_routing.has_language() {
                             ctx.mark_failed();
                             warn!("{error}; layered span {} failed", span.id);
                             return BatchStatus::Failed;
@@ -2996,6 +2999,10 @@ fn process_prepared_timeline(
         };
         if route.is_none() {
             route = initial_legacy_route(state, ctx, &mut logical_voice_routing, engine_registry);
+            if route.is_none() && logical_voice_routing.has_language() {
+                ctx.mark_failed();
+                return BatchStatus::Failed;
+            }
         }
         let requested_acss = match &span.style {
             PreparedTimelineStyle::Legacy { acss, .. } => acss_has_values(acss).then_some(acss),
@@ -3100,6 +3107,9 @@ fn process_prepared_timeline(
                     RoutedChunkOutcome::Cancelled => return BatchStatus::Cancelled,
                     RoutedChunkOutcome::Failed | RoutedChunkOutcome::Exhausted => {
                         ctx.mark_failed();
+                        if logical_voice_routing.has_language() {
+                            return BatchStatus::Failed;
+                        }
                         true
                     }
                 }

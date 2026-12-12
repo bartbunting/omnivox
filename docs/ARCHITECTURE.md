@@ -363,11 +363,10 @@ isolated-character interruption, pronunciation, configured capital pitch and
 streaming reserve. See the
 [presentation protocol](protocols/presentation-timeline.md#palette-aware-isolated-characters).
 
-Language properties match case-insensitive exact tags: `en` does not mean
-`en-AU`. The logical language only constrains the corresponding language fallback;
-preferred/fallback defaults do not automatically preserve it. Inventory grouping
-and an engine's language-switching flag are not language detection or general
-per-span language routing. Changed matching semantics remain future work.
+Legacy language properties match exact tags case-insensitively. A version 8
+presentation captures its own ordered exact or range tiers and exhaustion
+action with its palette generation. The worker applies them again on runtime
+fallback. See the [reading language contract](protocols/presentation-timeline.md#reading-language-version-8).
 
 Layered requests compose shared settings, the actual selected choice's patch,
 then span context. Policy fallback has no choice patch. Each attempt starts from
@@ -668,7 +667,7 @@ See [diagnostics.md](guides/diagnostics.md) for evidence collection.
 
 ## Proposed extensions
 
-[Language-aware voice selection](plans/language-routing.md) remains a proposal.
+[Language-aware voice selection](plans/language-routing.md) tracks remaining span and platform work.
 The engine-registration framework and configuration v1 are implemented under
 [ADR 0008](adr/0008-extensible-engine-registration.md); the
 [acceptance audit](benchmarks/2026-09-28-engine-framework-audit.md) records the

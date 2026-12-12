@@ -718,6 +718,7 @@ pub fn process_control_request_with_configuration(
                         "rich_tones_v2".to_owned(),
                         "presentation_tone_v3".to_owned(),
                         "presentation_timeline_v7".to_owned(),
+                        "presentation_timeline_v8".to_owned(),
                         "palette_letter_v1".to_owned(),
                         "voice_choice_tuning_v1".to_owned(),
                         "presentation_tone_v1".to_owned(),

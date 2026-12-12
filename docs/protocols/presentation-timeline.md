@@ -496,3 +496,52 @@ The [extended fixture](../protocol-fixtures/extended-tones.json) pairs the
 standalone and timeline definitions. Both use the shared renderer and existing
 stop behavior; a normal release never delays cancellation. Automated PCM and
 transport checks are separate from listening and native platform acceptance.
+
+## Reading language, version 8
+
+A desktop worker advertising `presentation_timeline_v8` accepts a rich timeline
+with one required `language` object. The document carries that policy through
+admission, dispatch, text preparation and retries. Use the acknowledged palette
+generation, existing native span modes, action validation, payload bounds and
+delivery rules from version 7. Multipart headers carry version 8. The isolated
+character command also accepts a version 8 palette character.
+
+```json
+{
+  "requested": "fr-CA",
+  "tiers": [
+    {"tag": "fr-CA", "matching": "exact", "voices": [{"engine_id": "example", "voice_id": "Canadian French"}]},
+    {"tag": "fr", "matching": "range", "voices": []}
+  ],
+  "on_missing": "usual"
+}
+```
+
+Supply 1 to 16 tiers and at most 32 preferred physical voices across them.
+Tags have at most 64 ASCII bytes, a primary subtag of 1 to 8 letters and
+optional hyphen-separated subtags of 1 to 8 letters or digits. Language tiers
+require known metadata. Wildcards and the undetermined primary tag `und` are
+outside this contract. Exact matching ignores case. A range includes the exact
+tag and extensions at a whole-subtag boundary, as in
+[RFC 4647 basic filtering](https://www.rfc-editor.org/rfc/rfc4647.html#section-3.3.1).
+
+Within each tier, try the listed physical voices in order, then the palette's
+selected choice if it matches, then voices on automatically eligible engines
+in the existing engine order. The engine's
+matching default wins, followed by voice ID. Availability, engine disablement,
+text repertoire and the runtime retry limit apply. Explicit ID choices can
+use an explicitly selectable external engine. A working exact palette choice
+on a named role keeps its authority. The reading voice named `default` and
+anonymous text take the request's language first. A selected palette row keeps
+its tuning. A language-only match uses shared and contextual tuning and can
+report the choice reason `{"reason":"language_tier","tier_index":0}`, with a
+zero-based index and a null palette choice ID.
+
+With `on_missing` set to `usual`, an exhausted language list permits the
+ordinary route. With `pause`, the reading fails before sending that text to
+a different-language voice. Before terminal completion, the worker can emit
+`__EMACSVOX_LANGUAGE__ DISPATCH_ID REQUESTED usual` or
+`__EMACSVOX_LANGUAGE__ DISPATCH_ID REQUESTED pause` at most once for each
+outcome in that dispatch. The record reports a routing decision. Playback
+markers identify the physical voice that actually produced audio. Private
+physical auditions retain their own resolution and produce no reading notice.

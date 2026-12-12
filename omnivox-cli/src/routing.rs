@@ -12,6 +12,7 @@ use omnivox_tts::contracts::{
 use omnivox_tts::engine_configuration::EngineSelectionPermissions;
 use omnivox_tts::engine_registry::EngineRegistry;
 use omnivox_tts::logical_voices::LogicalVoiceRegistry;
+use omnivox_tts::resolver::language::{LanguageRequest, LanguageStage, MissingLanguage};
 use omnivox_tts::resolver::{
     exclude_failed_route, resolve_voice_with_permissions, VoiceResolution,
     MAX_RUNTIME_SYNTHESIS_ATTEMPTS,
@@ -50,9 +51,49 @@ pub struct LogicalVoiceRoutingSnapshot {
     inventory: Vec<EngineDescriptor>,
     disabled_engine_ids: Vec<String>,
     engine_permissions: EngineSelectionPermissions,
+    language: Option<DispatchLanguage>,
+}
+
+#[derive(Clone)]
+struct DispatchLanguage {
+    request: LanguageRequest,
+    dispatch_id: u64,
+    reported_usual: std::cell::Cell<bool>,
+    reported_pause: std::cell::Cell<bool>,
+}
+
+impl DispatchLanguage {
+    fn notice(&self, mode: MissingLanguage) {
+        let (name, reported) = match mode {
+            MissingLanguage::Usual => ("usual", &self.reported_usual),
+            MissingLanguage::Pause => ("pause", &self.reported_pause),
+        };
+        if !reported.replace(true) {
+            crate::server::write_stdout_record(
+                &format!(
+                    "__EMACSVOX_LANGUAGE__ {} {} {}",
+                    self.dispatch_id, self.request.requested, name
+                ),
+                "language fallback",
+            );
+        }
+    }
 }
 
 impl LogicalVoiceRoutingSnapshot {
+    pub(crate) fn set_language(&mut self, request: LanguageRequest, dispatch_id: u64) {
+        self.language = Some(DispatchLanguage {
+            request,
+            dispatch_id,
+            reported_usual: false.into(),
+            reported_pause: false.into(),
+        });
+    }
+
+    pub(crate) fn has_language(&self) -> bool {
+        self.language.is_some()
+    }
+
     pub(crate) fn with_parameter_catalogues(
         mut self,
         catalogues: Vec<Arc<omnivox_tts::native_parameters::ParameterCatalogue>>,
@@ -78,6 +119,7 @@ impl LogicalVoiceRoutingSnapshot {
         engine_registry: &EngineRegistry,
     ) -> Self {
         Self {
+            language: None,
             engine_permissions: engine_registry.selection_permissions().clone(),
             definitions: logical_voices.definitions().to_vec(),
             registry_generation: logical_voices.generation(),
@@ -97,6 +139,7 @@ impl LogicalVoiceRoutingSnapshot {
         routing_policy: &RoutingPolicyRegistry,
     ) -> Self {
         Self {
+            language: None,
             engine_permissions: engine_registry.selection_permissions().clone(),
             definitions: logical_voices.definitions().to_vec(),
             registry_generation: logical_voices.generation(),
@@ -119,6 +162,7 @@ impl LogicalVoiceRoutingSnapshot {
         routing_policy: &RoutingPolicyRegistry,
     ) -> Self {
         Self {
+            language: None,
             engine_permissions: engine_registry.selection_permissions().clone(),
             definitions: logical_voices.definitions().to_vec(),
             registry_generation: logical_voices.generation(),
@@ -139,6 +183,7 @@ impl LogicalVoiceRoutingSnapshot {
         disabled_engine_ids: Vec<String>,
     ) -> Self {
         let mut snapshot = Self {
+            language: None,
             engine_permissions: engine_registry.selection_permissions().clone(),
             definitions: logical_voices.definitions().to_vec(),
             registry_generation: logical_voices.generation(),
@@ -328,11 +373,12 @@ impl LogicalVoiceRoutingSnapshot {
         route: &LogicalRoute,
         error: &TtsError,
         engine_registry: &EngineRegistry,
+        text: Option<&str>,
     ) -> RuntimeReroute {
         if !exclude_failed_route(&mut self.inventory, &route.realized, error) {
             return RuntimeReroute::NotRetryable;
         }
-        match self.resolve_current(&route.logical_voice_id, engine_registry) {
+        match self.resolve_current_with_text(&route.logical_voice_id, text, engine_registry) {
             Ok(mut retry) if retry.realized != route.realized => {
                 retry.reported_logical_voice_id = route.reported_logical_voice_id.clone();
                 RuntimeReroute::Retry(Box::new(retry))
@@ -406,14 +452,41 @@ impl LogicalVoiceRoutingSnapshot {
             .ok_or_else(|| {
                 format!("logical voice {logical_voice_id} no longer has a definition")
             })?;
-        let resolution = resolve_voice_with_permissions(
-            &self.inventory,
-            definition,
-            &self.fallback_policy,
-            text,
-            &self.engine_permissions,
-        )
-        .map_err(|error| error.to_string())?;
+        let resolution = if let Some(language) = &self.language {
+            let (resolution, stage) = language
+                .request
+                .resolve(
+                    &self.inventory,
+                    definition,
+                    &self.fallback_policy,
+                    text,
+                    &self.engine_permissions,
+                    matches!(logical_voice_id, "default" | IMPLICIT_LEGACY_VOICE_ID),
+                )
+                .map_err(|error| {
+                    language.notice(MissingLanguage::Pause);
+                    error.to_string()
+                })?;
+            if text.is_some() {
+                if stage == LanguageStage::Usual {
+                    language.notice(MissingLanguage::Usual);
+                }
+                debug!(requested = %language.request.requested, ?stage,
+                    matched = ?self.inventory.iter().find(|e| e.id == resolution.realized.engine_id)
+                        .and_then(|e| e.voice(&resolution.realized.voice_id)).and_then(|v| v.language),
+                    "Resolved reading language");
+            }
+            resolution
+        } else {
+            resolve_voice_with_permissions(
+                &self.inventory,
+                definition,
+                &self.fallback_policy,
+                text,
+                &self.engine_permissions,
+            )
+            .map_err(|error| error.to_string())?
+        };
         let resolution = omnivox_tts::voice_preview_v2::qualify_preview_resolution(
             resolution,
             self.preview_choice_index,
@@ -1063,7 +1136,7 @@ pub(crate) fn synthesize_prepared_with_runtime_fallback_anchored(
                     route.logical_voice_id, route.realized.engine_id, reason
                 );
                 let error = TtsError::NotAvailable;
-                match select_retry(route, routing, engine_registry, &error, attempt) {
+                match select_retry(route, routing, engine_registry, &error, attempt, chunk) {
                     Ok(retry) => {
                         *route = retry;
                         continue;
@@ -1093,7 +1166,7 @@ pub(crate) fn synthesize_prepared_with_runtime_fallback_anchored(
                     cooldown.as_secs(),
                     preparation_error
                 );
-                match select_retry(route, routing, engine_registry, &error, attempt) {
+                match select_retry(route, routing, engine_registry, &error, attempt, chunk) {
                     Ok(retry) => {
                         *route = retry;
                         continue;
@@ -1201,7 +1274,7 @@ pub(crate) fn synthesize_prepared_with_runtime_fallback_anchored(
                     }
                     record_synthesis_failure(runtime_health, route, &error, permit);
                     warn_synthesis_failure(route, attempt, started_at, &error, false);
-                    match select_retry(route, routing, engine_registry, &error, attempt) {
+                    match select_retry(route, routing, engine_registry, &error, attempt, chunk) {
                         Ok(retry) => {
                             *route = retry;
                             continue;
@@ -1340,7 +1413,7 @@ pub(crate) fn synthesize_prepared_with_runtime_fallback_anchored(
                     );
                     return choice::PreparedSynthesisOutcome::Failed;
                 }
-                match select_retry(route, routing, engine_registry, &error, attempt) {
+                match select_retry(route, routing, engine_registry, &error, attempt, chunk) {
                     Ok(retry) => *route = retry,
                     Err(outcome) => return choice::PreparedSynthesisOutcome::from_retry(outcome),
                 }
@@ -1470,7 +1543,7 @@ fn synthesize_with_runtime_fallback_anchored_inner(
                     route.logical_voice_id, route.realized.engine_id, reason
                 );
                 let error = TtsError::NotAvailable;
-                match select_retry(route, routing, engine_registry, &error, attempt) {
+                match select_retry(route, routing, engine_registry, &error, attempt, chunk) {
                     Ok(retry) => {
                         *route = retry;
                         continue;
@@ -1500,7 +1573,7 @@ fn synthesize_with_runtime_fallback_anchored_inner(
                     cooldown.as_secs(),
                     preparation_error
                 );
-                match select_retry(route, routing, engine_registry, &error, attempt) {
+                match select_retry(route, routing, engine_registry, &error, attempt, chunk) {
                     Ok(retry) => {
                         *route = retry;
                         continue;
@@ -1618,7 +1691,7 @@ fn synthesize_with_runtime_fallback_anchored_inner(
                     error = %error,
                     "Routed synthesis failed"
                 );
-                match select_retry(route, routing, engine_registry, &error, attempt) {
+                match select_retry(route, routing, engine_registry, &error, attempt, chunk) {
                     Ok(retry) => *route = retry,
                     Err(outcome) => return outcome,
                 }
@@ -1635,15 +1708,21 @@ fn select_retry(
     engine_registry: &EngineRegistry,
     error: &TtsError,
     attempt: usize,
+    chunk: &str,
 ) -> Result<LogicalRoute, RuntimeSynthesisOutcome> {
-    let reroute = routing.reroute_after_failure(route, error, engine_registry);
     if attempt == MAX_RUNTIME_SYNTHESIS_ATTEMPTS {
+        exclude_failed_route(&mut routing.inventory, &route.realized, error);
+        if let Some(language) = &routing.language {
+            language.notice(MissingLanguage::Pause);
+        }
         warn!(
             "Logical voice {} exhausted the runtime synthesis attempt limit",
             route.logical_voice_id
         );
         return Err(RuntimeSynthesisOutcome::Exhausted);
     }
+    let text = routing.has_language().then_some(chunk);
+    let reroute = routing.reroute_after_failure(route, error, engine_registry, text);
     match reroute {
         RuntimeReroute::Retry(retry) => {
             info!(
@@ -2340,6 +2419,7 @@ mod tests {
             &initial,
             &TtsError::VoiceNotFound("primary disappeared".to_owned()),
             &engines,
+            None,
         ) else {
             panic!("voice failure did not select the alternate engine");
         };
@@ -2388,6 +2468,7 @@ mod tests {
             &initial,
             &TtsError::VoiceNotFound("primary disappeared".to_owned()),
             &engines,
+            None,
         ) else {
             panic!("voice failure did not select the alternate engine");
         };
@@ -2412,6 +2493,7 @@ mod tests {
             &initial,
             &TtsError::VoiceNotFound("Paul was removed".to_owned()),
             &engines,
+            None,
         );
 
         let RuntimeReroute::Retry(retry) = rerouted else {
@@ -2441,6 +2523,7 @@ mod tests {
             &initial,
             &TtsError::SynthesisFailed("helper exited".to_owned()),
             &engines,
+            None,
         );
 
         let RuntimeReroute::Retry(retry) = rerouted else {
@@ -2796,6 +2879,7 @@ mod tests {
                 &initial,
                 &TtsError::InvalidParameter("rate".to_owned()),
                 &engines,
+                None,
             ),
             RuntimeReroute::NotRetryable
         ));
@@ -2820,7 +2904,7 @@ mod tests {
         let initial = routes.initial_route("source-code", &engines).unwrap();
 
         let RuntimeReroute::Exhausted(error) =
-            routes.reroute_after_failure(&initial, &TtsError::NotAvailable, &engines)
+            routes.reroute_after_failure(&initial, &TtsError::NotAvailable, &engines, None)
         else {
             panic!("missing fallback was not reported as exhausted");
         };

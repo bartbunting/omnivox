@@ -209,7 +209,7 @@ pub fn decode_timeline_document(
     let version = version().map_err(|error| PresentationTimelineDecodeError::new(None, error))?;
     if matches!(
         version,
-        crate::timeline_v6::PRESENTATION_TIMELINE_PROTOCOL_V6 | 7
+        crate::timeline_v6::PRESENTATION_TIMELINE_PROTOCOL_V6 | 7 | 8
     ) {
         crate::timeline_v6::decode_timeline_v6(payload, aggregate_bytes).map(TimelineDocument::Rich)
     } else if version == crate::timeline_v5::PRESENTATION_TIMELINE_PROTOCOL_V5 {

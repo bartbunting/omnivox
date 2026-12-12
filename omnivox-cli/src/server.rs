@@ -441,6 +441,7 @@ fn timeline_payload_bytes(timeline: &TimelineDocument) -> usize {
         let extra = std::mem::size_of::<omnivox_tts::timeline_v6::RichTimelineAction>()
             - std::mem::size_of::<omnivox_tts::timeline_protocol::PresentationTimelineAction>();
         return timeline_payload_bytes(&TimelineDocument::Native(native))
+            .saturating_add(timeline.language.as_ref().map_or(0, |l| l.payload_bytes()))
             .saturating_add(timeline.actions.len().saturating_mul(extra));
     }
     if let TimelineDocument::Native(timeline) = timeline {
@@ -939,7 +940,7 @@ fn tracked_status_record(identifier: u64, status: BatchStatus) -> String {
     )
 }
 
-fn write_stdout_record(record: &str, kind: &str) {
+pub(crate) fn write_stdout_record(record: &str, kind: &str) {
     let mut stdout = io::stdout().lock();
     if let Err(error) = writeln!(stdout, "{}", record).and_then(|_| stdout.flush()) {
         warn!("Could not write {}: {}", kind, error);

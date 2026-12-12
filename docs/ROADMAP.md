@@ -143,9 +143,8 @@ The [acceptance audit](benchmarks/2026-09-28-engine-framework-audit.md) maps all
 
 Broader native engine qualification remains separate. External-helper process
 checks now also pass on both Macs in the [1.13 candidate checks](benchmarks/2026-09-28-1.13-candidate.md).
-[Language-aware voice selection](plans/language-routing.md)
-is a proposed later increment requiring agreed matching, fallback and versioning
-rules. Local configuration review and atomic saving, including an Emacsvox
+The [language plan](plans/language-routing.md) tracks mixed-language documents and
+iPhone qualification after the desktop reading-language increment. Local configuration review and atomic saving, including an Emacsvox
 editor, are implemented; activation still requires explicit restart. Live reload,
 per-helper environment settings and executable installation remain outside the
 completed scope.

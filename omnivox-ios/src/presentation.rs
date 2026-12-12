@@ -368,6 +368,10 @@ impl Worker {
         } else {
             None
         };
+        // The audition worker advertises only the language contracts it can execute.
+        if document.protocol_version() == 8 {
+            return None;
+        }
         let dispatch_id = document.dispatch_id();
         let mut bytes = match &document {
             TimelineDocument::Legacy(doc) => serde_json::to_vec(doc),

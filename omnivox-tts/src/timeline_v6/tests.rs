@@ -265,3 +265,26 @@ fn extended_fixture_preserves_standalone_and_timeline_parameters_and_domains() {
         assert!(decode_timeline_document(&encoded(&invalid), None).is_err());
     }
 }
+
+#[test]
+fn language_is_mandatory_only_in_version_eight_in_direct_and_aggregate_frames() {
+    let mut doc = fixture()["timeline"].clone();
+    doc["language"] = json!({"requested":"fr", "tiers":[{"matching":"range","tag":"fr","voices":[]}], "on_missing":"pause"});
+    assert!(decode_timeline_document(&encoded(&doc), None).is_err());
+    doc["protocol_version"] = json!(8);
+    let bytes = serde_json::to_vec(&doc).unwrap().len();
+    for size in [None, Some(bytes)] {
+        let parsed = decode_timeline_document(&encoded(&doc), size).unwrap();
+        assert_eq!(parsed.protocol_version(), 8);
+    }
+    for bad in [
+        json!(null),
+        json!({"requested":"und", "tiers":[], "on_missing":"usual"}),
+        json!({"requested":"fr", "tiers":[{"matching":"range","tag":"fr-*","voices":[]}],"on_missing":"pause"}),
+    ] {
+        doc["language"] = bad;
+        assert!(decode_timeline_document(&encoded(&doc), None).is_err());
+    }
+    doc.as_object_mut().unwrap().remove("language");
+    assert!(decode_timeline_document(&encoded(&doc), None).is_err());
+}
