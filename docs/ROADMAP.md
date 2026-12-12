@@ -242,8 +242,10 @@ markers. Measure physical output, underruns, device changes and competing load.
   memory, high-rate intelligibility and source-marker limits. Review runtime
   and model provenance/terms independently. The [Kitten and Piper
   comparison](benchmarks/2026-12-12-kitten-chunks.md) found that shorter
-  host requests started playback sooner. Test whether Kitten can cancel an
-  active inference and keep its model loaded for the next request.
+  host requests started playback sooner. [One-word requests kept Kitten
+  loaded after Stop](benchmarks/2026-12-12-kitten-interruption.md) in six
+  matched trials. Measure how quickly Kitten can cancel multiword speech
+  and verify intelligibility at speed.
 - **Multiple instances of one engine:** first establish repeated persistent
   helper failures through long-session evidence. Only then define per-instance
   identity, health, retry and duplicate-output rules.
