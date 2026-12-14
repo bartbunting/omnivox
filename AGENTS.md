@@ -2,9 +2,13 @@
 
 ## Working agreement
 
-- Complete authorized implementation and verification. Resolve routine choices
-  from repository evidence and reasonable assumptions; do not stop at a plan
-  or ask repeatedly for permission to finish the requested work.
+- Identify the requested outcome and how to verify it. For example, playback
+  markers with null audio can confirm which voice produced speech. Audible
+  acceptance requires listening.
+- Resolve routine choices from repository evidence and carry authorized work
+  through implementation and verification without asking again. If an approach
+  fails, investigate and try another within scope. Finish independent work
+  if one part is blocked. Ask before substituting a different outcome.
 - The global approval boundaries still apply. Ask before crossing a boundary
   unless the conversation already authorizes that action; an implementation
   request does not authorize unrelated changes.
@@ -12,23 +16,29 @@
   that does not depend on the answer. If an instruction blocks progress,
   identify its file, quote the exact rule, and explain the concrete conflict.
   Distinguish an explicit requirement from your interpretation.
-- Keep updates and final reports concise. Distinguish verified results from
-  assumptions, and identify checks that could not run and why.
+- Flag findings that change the plan while the user can still steer the work.
+  Keep reports concise. Distinguish verified results from assumptions and
+  identify checks that could not run and why.
 - Delegate only when the active session permits it and a bounded independent
   task benefits from it. Delegation is optional, not a completion requirement.
 
 ## Reasoning effort
 
-- Assess the reasoning level before substantial work and when complexity
-  changes. Recommend a switch when the expected quality or time benefit
-  justifies interrupting the task, rather than for every small step.
-- Use these repository heuristics with levels available in the current session:
-  Low for straightforward documentation or mechanical edits; Medium for bounded
-  implementation with clear requirements; High for difficult debugging or
-  changes spanning crates; Extra high (`xhigh`) for subtle concurrency,
-  streaming, cancellation, protocol compatibility, or architecture decisions;
-  Max for exceptionally difficult analysis that still has unresolved competing
-  explanations or interacting constraints after focused investigation.
+- Start from the user's chosen effort. Assess it before substantial work and
+  when complexity changes. Recommend a switch only when the expected benefit
+  for the next task justifies interrupting the user.
+- For GPT-6.3 Astra (`gpt-6.3-astra`), use these Omnivox examples to judge
+  the work ahead. Recommend only settings available in the current session.
+  - Low suits straightforward documentation or mechanical edits.
+  - Medium suits bounded implementation with clear acceptance checks.
+  - High suits difficult debugging or tracing behavior across crates.
+  - Extra high (`xhigh`) suits subtle races in streaming, cancellation or
+    recovery, and difficult protocol compatibility or architecture decisions.
+  - Consider Extra high before Max. Reserve Max for exceptional cases where
+    focused investigation still leaves competing explanations or interacting
+    constraints. Explain which unresolved question warrants the extra effort.
+- In Persistent mode, effort is fixed. Keep track of unfinished work and
+  checks as the user steers the task. All approval boundaries still apply.
 - Consider a lower level when the difficult analysis is complete and substantial
   routine implementation remains. Respect the user's chosen level; revisit a
   declined recommendation only when new evidence materially changes the task.
