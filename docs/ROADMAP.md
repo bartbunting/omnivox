@@ -205,6 +205,14 @@ markers. Measure physical output, underruns, device changes and competing load.
 - Define signing/provenance verification for Windows/macOS releases.
 - Improve explanations of selected executable, engine, voice, routing, fallback,
   output device and recovery while keeping full speech text explicitly sensitive.
+- Let a client ask Omnivox to keep one utterance out of text logs, even when
+  [synthesis text logging](guides/diagnostics.md) is on. Speak the full text
+  requested for review, including visible command arguments. Preserve timing,
+  dispatch IDs and error categories for diagnosis. Check that local and remote
+  workers omit the text from logs, including on retries, fallback and errors,
+  and that the next utterance follows its own logging policy. Define how a
+  client learns whether the worker supports this request. Client diagnostics
+  such as Emacsvox speech logs need the same protection at their own boundary.
 - Complete Homebrew upgrades between upstream versions and audible Emacs use;
   formula updates remain explicit. Automatic update PRs are only a future option.
 - Complete fresh Voice Workbench Apply/undo, compatibility and divergent
