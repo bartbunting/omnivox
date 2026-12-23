@@ -78,7 +78,8 @@ use crate::marker_events::{
     PlaybackTimelineResolutionEvent, ProgressiveMarkerPublisher,
 };
 use crate::routing::{
-    legacy_voice_for_engine, LogicalRoute, LogicalVoiceRoutingSnapshot, RuntimeSynthesisOutcome,
+    legacy_voice_for_engine, script, LogicalRoute, LogicalVoiceRoutingSnapshot,
+    RuntimeSynthesisOutcome,
 };
 use crate::text::{
     chunk_prepared_speech, extract_logical_voice, extract_pitch, extract_voice,
@@ -2959,8 +2960,7 @@ fn process_prepared_timeline(
     mixed: bool,
     capital_pitch: Option<&omnivox_core::settings::CapitalPitchSettings>,
 ) -> BatchStatus {
-    let total_chunks = spans.iter().map(|span| span.chunks.len()).sum::<usize>();
-    let mut chunk_index = 0_usize;
+    let span_count = spans.len();
     let mut active_effects = mixed.then(PostSynthesisStyle::default);
 
     let catalogues = logical_voice_routing.parameter_catalogues.clone();
@@ -2968,7 +2968,7 @@ fn process_prepared_timeline(
         .iter()
         .map(|c| omnivox_tts::engine_voice_choices::ParameterKnowledge::Ready(c.as_ref()))
         .collect::<Vec<_>>();
-    for span in spans {
+    for (span_index, span) in spans.into_iter().enumerate() {
         let native = matches!(span.style, PreparedTimelineStyle::EngineLayered { .. });
         let layered = !matches!(span.style, PreparedTimelineStyle::Legacy { .. });
         span.style.update_legacy_effects(&mut active_effects);
@@ -3016,11 +3016,18 @@ fn process_prepared_timeline(
         };
         let ctx = &span_ctx;
 
-        for (chunk, actions) in span.chunks.into_iter().zip(span.actions) {
+        let split = logical_voice_routing.needs_script_windows(route.as_ref());
+        let mut windows = span
+            .chunks
+            .into_iter()
+            .zip(span.actions)
+            .flat_map(|(chunk, actions)| script::windows(split, chunk, actions))
+            .peekable();
+        while let Some((chunk, actions)) = windows.next() {
             if ctx.is_stale() {
                 return BatchStatus::Cancelled;
             }
-            let final_window = chunk_index + 1 == total_chunks;
+            let final_window = span_index + 1 == span_count && windows.peek().is_none();
             if mixed {
                 let Some(route) = &mut route else {
                     ctx.mark_failed();
@@ -3083,7 +3090,6 @@ fn process_prepared_timeline(
                 if status != BatchStatus::Completed {
                     return status;
                 }
-                chunk_index += 1;
                 continue;
             }
             let queued = if let Some(route) = &mut route {
@@ -3127,7 +3133,6 @@ fn process_prepared_timeline(
             if !queued {
                 return BatchStatus::Cancelled;
             }
-            chunk_index += 1;
         }
     }
 
@@ -3310,26 +3315,18 @@ pub fn process_batch(
     }
     state.current_voice = legacy_voice_for_engine(ctx.engine, &state.current_voice);
 
-    // Pre-count speech chunks for trailing padding and all primary windows for
-    // final overlay-tail placement.
-    let total_speech_chunks: usize = items
+    // Only the last window of each speech item can finish the batch.
+    let total_speech_items = items
         .iter()
-        .map(|item| match item {
-            QueueItem::Speech(text) => chunk_prepared_speech(
-                prepare_speech_text(text, &state),
-                state.max_chunk_words.get(),
-            )
-            .len(),
-            _ => 0,
-        })
-        .sum();
-    let total_primary_windows = total_speech_chunks
+        .filter(|item| matches!(item, QueueItem::Speech(_)))
+        .count();
+    let total_primary_windows = total_speech_items
         + items
             .iter()
             .filter(|item| matches!(item, QueueItem::Silence { .. }))
             .count();
 
-    let mut speech_chunk_index: usize = 0;
+    let mut speech_item_index: usize = 0;
     let mut primary_window_index: usize = 0;
     let mut logical_route =
         initial_legacy_route(&state, ctx, &mut logical_voice_routing, engine_registry);
@@ -3346,14 +3343,21 @@ pub fn process_batch(
                     prepare_speech_text(&text, &state),
                     state.max_chunk_words.get(),
                 );
-                for chunk in chunks {
-                    let is_last_speech = speech_chunk_index + 1 == total_speech_chunks;
-                    let final_timeline_window = primary_window_index + 1 == total_primary_windows;
+                speech_item_index += 1;
+                primary_window_index += 1;
+                let split = logical_voice_routing.needs_script_windows(logical_route.as_ref());
+                let mut windows = chunks
+                    .into_iter()
+                    .flat_map(|chunk| script::windows(split, chunk, Vec::new()))
+                    .peekable();
+                while let Some((chunk, _)) = windows.next() {
                     if logical_route_exhausted {
-                        speech_chunk_index += 1;
-                        primary_window_index += 1;
-                        continue;
+                        break;
                     }
+                    let is_last_speech =
+                        speech_item_index == total_speech_items && windows.peek().is_none();
+                    let final_timeline_window =
+                        is_last_speech && primary_window_index == total_primary_windows;
                     if let Some(route) = &mut logical_route {
                         match synthesize_routed_chunk(
                             &chunk.text,
@@ -3398,8 +3402,6 @@ pub fn process_batch(
                             return BatchStatus::Cancelled;
                         }
                     }
-                    speech_chunk_index += 1;
-                    primary_window_index += 1;
                 }
             }
 

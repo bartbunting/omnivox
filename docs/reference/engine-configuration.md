@@ -924,10 +924,19 @@ Matching across engines follows preferred engine order, then engine ID; within
 an engine it prefers a matching default voice, then voice ID. It does not rank
 regional variants or discover the text's language.
 
-Text-aware routing also checks the engine's character repertoire. This prevents
-known encoding loss; it does not establish that a voice pronounces the requested
-language. The `language_switching` capability is not an automatic detector or
-an implemented general per-span language-routing instruction. Legacy global
+When an engine cannot encode Han, kana or Hangul, desktop Omnivox separates
+those characters from surrounding speech. For example, Eloquence can read
+the English words on either side of a name while eSpeak reads the name.
+If routing selects an engine default as a fallback, Omnivox looks for an
+available voice on that engine. It tries Japanese for text containing kana,
+Korean for text containing Hangul and Mandarin for Han alone. If both kana
+and Hangul occur together or no matching voice is available, Omnivox keeps
+the engine default. A speech chunk with more than 32 such runs stays intact.
+
+Han characters alone can have several readings. Select a reading language
+to control pronunciation, especially when you review one character at a
+time. An explicit reading language takes precedence over these guesses.
+Exact voice choices and engine exclusions still apply. Legacy global
 language commands are [deprecated](../../omnivox-core/src/command.rs).
 
 Emacsvox already exposes logical-language and property selectors, configurable

@@ -32,6 +32,8 @@ use omnivox_tts::health::{EngineAccess, EnginePermit, RuntimeEngineHealth};
 pub(crate) mod choice;
 #[path = "routing_native.rs"]
 mod native;
+#[path = "routing_script.rs"]
+pub(crate) mod script;
 use omnivox_tts::engine_voice_choices::EngineLayeredVoiceDefinition;
 
 /// Maximum synthesis attempts for one routed chunk, including the first try.
@@ -478,14 +480,18 @@ impl LogicalVoiceRoutingSnapshot {
             }
             resolution
         } else {
-            resolve_voice_with_permissions(
+            let mut resolution = resolve_voice_with_permissions(
                 &self.inventory,
                 definition,
                 &self.fallback_policy,
                 text,
                 &self.engine_permissions,
             )
-            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
+            if let Some(text) = text {
+                self.prefer_script_voice(&mut resolution, text);
+            }
+            resolution
         };
         let resolution = omnivox_tts::voice_preview_v2::qualify_preview_resolution(
             resolution,
@@ -1721,7 +1727,7 @@ fn select_retry(
         );
         return Err(RuntimeSynthesisOutcome::Exhausted);
     }
-    let text = routing.has_language().then_some(chunk);
+    let text = (routing.has_language() || script::contains_letters(chunk)).then_some(chunk);
     let reroute = routing.reroute_after_failure(route, error, engine_registry, text);
     match reroute {
         RuntimeReroute::Retry(retry) => {
@@ -2977,6 +2983,102 @@ mod tests {
                 .health,
             EngineHealth::Healthy
         ));
+    }
+
+    #[test]
+    fn repertoire_fallback_uses_the_script_on_the_selected_engine_only() {
+        use omnivox_tts::resolver::language::{LanguageMatch, LanguageTier};
+        let helper =
+            synthesis_engine_with_repertoire("eloquence", "v1", TextRepertoire::Windows1252);
+        let mut unicode =
+            synthesis_engine_with_repertoire("espeak", "english", TextRepertoire::Unicode);
+        let engine = &mut Arc::get_mut(&mut unicode).unwrap().descriptor;
+        for (id, tag) in [
+            ("pinyin", "cmn-Latn-pinyin"),
+            ("mandarin", "cmn"),
+            ("japanese", "ja-JP"),
+            ("korean", "ko"),
+        ] {
+            let mut voice = engine.voices[0].clone();
+            voice.id.voice_id = id.into();
+            voice.language = Some(tag.into());
+            engine.voices.push(voice);
+        }
+        let mut engines = EngineRegistry::new();
+        engines.register(helper.clone()).unwrap();
+        engines.register(unicode.clone()).unwrap();
+        let policy = FallbackPolicy {
+            fallback_engines: vec!["espeak".into()],
+            ..Default::default()
+        };
+        let mut reading = definition(vec![exact("eloquence", "v1")]);
+        reading.id = "default".into();
+        let mut routes = snapshot(&engines, reading.clone(), policy.clone());
+        let mut route = routes.initial_route("default", &engines).unwrap();
+        for (text, expected) in [
+            ("中", "mandarin"),
+            ("中文", "mandarin"),
+            ("中文。", "mandarin"),
+            ("「日本語です」", "japanese"),
+            ("한글", "korean"),
+            ("resume", "v1"),
+            ("🙂", "english"),
+        ] {
+            let outcome = synthesize_with_runtime_fallback(
+                text,
+                &TtsSettings::default(),
+                &mut route,
+                &mut routes,
+                &engines,
+                &RuntimeEngineHealth::new(),
+                0,
+                &AtomicU64::new(0),
+                None,
+            );
+            assert!(matches!(outcome, RuntimeSynthesisOutcome::Ready(_)));
+            assert_eq!(route.realized.voice_id, expected, "{text}");
+        }
+        assert_eq!(
+            unicode.calls.lock().unwrap()[0],
+            ("中".into(), "mandarin".into())
+        );
+        assert_eq!(
+            *helper.calls.lock().unwrap(),
+            [("resume".into(), "v1".into())]
+        );
+
+        let mandarin = routes.route_for_text(&route, "中", &engines).unwrap();
+        let Ok(retry) = select_retry(
+            &mandarin,
+            &mut routes.clone(),
+            &engines,
+            &TtsError::VoiceNotFound("missing".into()),
+            1,
+            "中",
+        ) else {
+            panic!("missing ordinary fallback")
+        };
+        assert_eq!(retry.realized.voice_id, "english");
+
+        routes.set_language(
+            LanguageRequest {
+                requested: "ja".into(),
+                on_missing: MissingLanguage::Pause,
+                tiers: vec![LanguageTier {
+                    tag: "ja".into(),
+                    matching: LanguageMatch::Range,
+                    voices: vec![],
+                }],
+            },
+            33,
+        );
+        let selected = routes.route_for_text(&route, "日本", &engines).unwrap();
+        assert_eq!(selected.realized.voice_id, "japanese");
+
+        reading.preferences.push(exact("espeak", "english"));
+        let pinned = snapshot(&engines, reading, policy);
+        let selected = pinned.route_for_text(&route, "中文", &engines).unwrap();
+        assert_eq!(selected.realized.voice_id, "english");
     }
 
     #[test]
