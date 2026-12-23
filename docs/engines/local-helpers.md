@@ -1,9 +1,10 @@
 # Try a local English synthesiser
 
-You can try Klatter without changing your usual voice. The build creates
-a private configuration directory and a separate executable. Omnivox
-discovers the helper when you select that directory. Standard builds and
-release archives omit it. See the [source and data notices](../LICENSING.md#local-english-helpers).
+You can try [Klatter](#klatter) or [Glottis TTS](#glottis-tts) without
+changing your usual voice. The build creates a private configuration
+directory and a separate executable for each engine. Omnivox discovers
+the helpers when you select that directory. Standard builds and release
+archives omit them. See the [source and data notices](../LICENSING.md#local-english-helpers).
 
 ## On Linux
 
@@ -12,7 +13,7 @@ downloads the [pinned inputs](../../local-helpers/Cargo.toml).
 
 ```sh
 make build
-make local-helpers LOCAL_SYNTHS=klatter
+make local-helpers LOCAL_SYNTHS="klatter glottis"
 root="$PWD/target/local-helpers/$(rustc --print host-tuple)"
 target/release/omnivox --config-dir "$root" --engine klatter --list-voices
 target/release/omnivox --config-dir "$root" --engine klatter --voice en-us --check
@@ -30,7 +31,7 @@ Use the Windows x64 GNU Rust target and MinGW cross-compiler. Set
 needs a Windows path for its configuration directory.
 
 ```sh
-make local-helpers-windows LOCAL_SYNTHS=klatter
+make local-helpers-windows LOCAL_SYNTHS="klatter glottis"
 root="$PWD/target/local-helpers/x86_64-pc-windows-gnu"
 "$server" --config-dir "$(wslpath -w "$root")" --engine klatter --voice en-us --check
 ```
@@ -62,11 +63,31 @@ original UTF-8 text. When Klatter reads `$12.50` as several words, each
 points back to the amount. Timing requests inside a word move to a
 word boundary so that adding a mark preserves pronunciation.
 
+## Glottis TTS
+
+Select engine `glottis`. Voice `male` is the default. In upstream
+order the other choices are `large-head`, `female`, `child`, `giant`,
+`tiny-head`, `pulled-apart` and `shaky`. To try the third preset, run
+this command after the Linux build.
+
+```sh
+target/release/omnivox --config-dir "$root" --engine glottis --voice female --rate 0.8 --check
+```
+
+Rate, average pitch, pitch range and volume apply to the chosen preset.
+The [rate audit](../rate-audits/README.md#glottis-tts) found little
+change above `0.92` because Glottis reaches its native fourfold limit.
+
+Glottis produces 22,050 Hz mono audio. It identifies which speech segment
+belongs to each requested word boundary. The helper waits for the first
+sample of that segment to report its time. Text such as `[[voice 2]]`
+cannot switch presets or insert extra timing marks.
+
 ## Check the build
 
 ```sh
-make check-local-helpers LOCAL_SYNTHS=klatter
-python3 -B tools/verify_local_helpers.py target/release/omnivox --engine klatter
+make check-local-helpers LOCAL_SYNTHS="klatter glottis"
+python3 -B tools/verify_local_helpers.py target/release/omnivox
 ```
 
 The first command runs Rust tests and Clippy and stages the native build.

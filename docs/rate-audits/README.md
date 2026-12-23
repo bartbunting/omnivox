@@ -29,6 +29,32 @@ OMNIVOX_CONFIG_DIR="$PWD/target/local-helpers/$(rustc --print host-tuple)" \
   --repetitions 3 --json-output target/rate-audit-klatter.json
 ```
 
+## Glottis TTS
+
+The Linux x64 release helper used Glottis `5ff823f8` and voice `male`.
+The one-run [baseline](2026-12-23-glottis-before.json) used twice the
+host rate, clamped to `0.5`–`4`. At the normal setting, the short
+passage ran at 113.3 WPM. The three-run [calibration](2026-12-23-glottis-after.json)
+measured 186.4 WPM. It stayed within 0.16% of the
+[Eloquence reference](2026-09-03-eloquence-v1-reference.json) at the
+measured points through `0.9`. At `0.92` the native rate reaches its
+maximum. This passage then runs at about 453 WPM.
+
+| Build | Helper SHA-256 |
+| --- | --- |
+| Initial | `ad2de4af9cedf60d4295c944a0c1fb8c43ad10674f464fe85ec13f407f12257d` |
+| Calibrated | `f7ab45ff1f7c6463b0b195408f85fd631eebd50f267f2ed8efd8cd794a0c8fca` |
+
+After `make build` and `make local-helpers LOCAL_SYNTHS=glottis`, run
+the following command from the checkout.
+
+```sh
+OMNIVOX_CONFIG_DIR="$PWD/target/local-helpers/$(rustc --print host-tuple)" \
+  python3 tools/audit_speech_rates.py target/release/omnivox \
+  --target glottis=male --rates 0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.92,1,1.2,1.5,2 \
+  --repetitions 3 --json-output target/rate-audit-glottis.json
+```
+
 ## Clarus
 
 The [baseline](2026-12-23-clarus-before.json) uses one repetition with

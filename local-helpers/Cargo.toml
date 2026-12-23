@@ -14,8 +14,14 @@ name = "omnivox-klatter-helper"
 path = "src/klatter.rs"
 required-features = ["klatter"]
 
+[[bin]]
+name = "omnivox-glottis-helper"
+path = "src/glottis.rs"
+required-features = ["glottis"]
+
 [dependencies]
 omnivox-audio = { path = "../omnivox-audio" }
 omnivox-helper-host = { path = "../omnivox-helper-host" }
 omnivox-tts = { path = "../omnivox-tts", default-features = false }
 klatter = { git = "https://github.com/SaqibS/klatter", rev = "7142b0b67af46c13b3b922f39f1a12362db47337", optional = true }
+glottis = { git = "https://github.com/rommix0/glottis-tts", rev = "5ff823f8615c7968413ceb4efe1eda949fcefa62", optional = true }

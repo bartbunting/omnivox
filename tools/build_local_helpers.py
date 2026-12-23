@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "local-helpers"
 OUT = ROOT / "target/local-helpers"
 WINDOWS = "x86_64-pc-windows-gnu"
-ENGINES = ("klatter",)
+ENGINES = ("klatter", "glottis")
 
 
 def native_path(path: Path, windows: bool) -> str:
@@ -41,6 +41,10 @@ def stage(directory: Path, engine: str, executable: Path, sources: dict[str, Pat
             source = sources["klatter"]
             shutil.copyfile(source / "LICENSE.md", work / "KLATTER-LICENSE.md")
             shutil.copyfile(source / "data/cmudict/LICENSE.txt", work / "CMUDICT-LICENSE.txt")
+        elif engine == "glottis":
+            for name in ("LICENSE-APACHE", "LICENSE-MIT"):
+                shutil.copyfile(sources["glottis"] / name, work / f"GLOTTIS-{name}")
+            shutil.copyfile(sources["libm"] / "LICENSE.txt", work / "LIBM-LICENSE.txt")
         manifest = work / f"{engine}.json"
         manifest.write_text(json.dumps(registration, indent=2) + "\n", encoding="utf-8")
         # Publish a registration only after its executable and notices exist.

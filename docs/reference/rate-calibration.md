@@ -64,6 +64,10 @@ The [Klatter audit](../rate-audits/README.md#klatter) measured 186.5 WPM
 at `0.5` with the US English voice. Klatter interpolates between the
 native targets in the [helper table](../../local-helpers/src/klatter.rs).
 
+The [Glottis TTS audit](../rate-audits/README.md#glottis-tts) measured
+186.4 WPM at `0.5`. The [Glottis table](../../local-helpers/src/glottis.rs)
+reaches the fourfold native maximum at `0.92`.
+
 The equivalent Russian acceptance illustrates the shared-language anchor:
 
 | Engine | `0.3` | `0.5` | `0.8` |

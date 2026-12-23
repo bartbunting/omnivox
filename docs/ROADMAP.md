@@ -96,9 +96,8 @@ release requirement throughout this feature work.
   Resolve the terms for the original speech tables before redistribution.
 - **[Klatter](engines/local-helpers.md#klatter)** now streams English locally.
   Check how the voice sounds on short edits, abbreviations and currency.
-- **[Glottis TTS](https://github.com/rommix0/glottis-tts)** — Stream English
-  speech, expose the voice presets and support interruption. Check mark
-  timing and compare consonant clarity across voices at high rates.
+- **[Glottis TTS](engines/local-helpers.md#glottis-tts)** now streams eight
+  English presets locally. Compare consonant clarity near the rate limit.
 
 Compare all three with Clarus and DECtalk using the same
 [listening and interruption checks](#synthesisers-to-investigate).

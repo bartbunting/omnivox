@@ -18,7 +18,10 @@ from benchmark_server import (
 from build_local_helpers import ENGINES, OUT, WINDOWS, native_path
 from verify_release import clean_environment, read_wav, require
 
-VOICES = {"klatter": ["en-us"]}
+VOICES = {
+    "klatter": ["en-us"],
+    "glottis": ["male", "large-head", "female", "child", "giant", "tiny-head", "pulled-apart", "shaky"],
+}
 
 
 def exercise(command: list[str], engine: str, voice: str) -> None:

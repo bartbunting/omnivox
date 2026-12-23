@@ -114,6 +114,23 @@ pub fn contract<S: Synth>(synth: S) {
             native.frame_offset.map(|v| v * 44_100 / u64::from(S::RATE))
         );
     }
+    let mut muted = req.clone();
+    muted.settings.volume = 0.;
+    let silence = engine.synthesize(&muted).unwrap();
+    assert_eq!(silence.audio.frame_count(), buffered.audio.frame_count());
+    assert!(silence.audio.samples.iter().all(|&s| s == 0.));
+    let mut pitched = req.clone();
+    pitched.settings.pitch = 1.25;
+    assert!(engine.synthesize(&pitched).unwrap().audio.samples != buffered.audio.samples);
+    if S::PITCH_RANGE {
+        let mut flat = req.clone();
+        flat.normalized_acss.pitch_range = Some(0.);
+        assert!(engine.synthesize(&flat).unwrap().audio.samples != buffered.audio.samples);
+    }
+    let mut fast = req.clone();
+    fast.settings.rate = 0.9;
+    assert!(engine.synthesize(&fast).unwrap().audio.frame_count() < buffered.audio.frame_count());
+    assert!(engine.synthesize(&req).unwrap().audio.samples == buffered.audio.samples);
     let token = SynthesisCancellationToken::new();
     token.cancel();
     assert!(engine

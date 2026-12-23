@@ -1,0 +1,464 @@
+{
+  "corpus": {
+    "sha256": "581a4ee71236358c7f3065a48c304c3072a81b50a76b46f129a69c8126ce3718",
+    "utf8_bytes": 173,
+    "word_count": 22
+  },
+  "generated_at": "2026-12-23T22:30:57.159704+00:00",
+  "host": {
+    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+    "python": "3.14.4"
+  },
+  "program": {
+    "name": "omnivox",
+    "sha256": "26af35eea7a7ad7170654ebd4e40286f25dd4d6e186bfd1d18c80147df2abc84",
+    "version": "omnivox 1.19.2"
+  },
+  "repetitions": 3,
+  "results": [
+    {
+      "engine": "glottis",
+      "samples": [
+        {
+          "pipeline_duration_seconds": 20.799206,
+          "rate": 0.0,
+          "raw_duration_seconds": 21.713469,
+          "repetition": 1,
+          "words_per_minute": 63.464
+        },
+        {
+          "pipeline_duration_seconds": 20.799206,
+          "rate": 0.0,
+          "raw_duration_seconds": 21.713469,
+          "repetition": 2,
+          "words_per_minute": 63.464
+        },
+        {
+          "pipeline_duration_seconds": 20.799206,
+          "rate": 0.0,
+          "raw_duration_seconds": 21.713469,
+          "repetition": 3,
+          "words_per_minute": 63.464
+        },
+        {
+          "pipeline_duration_seconds": 17.032222,
+          "rate": 0.1,
+          "raw_duration_seconds": 17.790249,
+          "repetition": 1,
+          "words_per_minute": 77.5
+        },
+        {
+          "pipeline_duration_seconds": 17.032222,
+          "rate": 0.1,
+          "raw_duration_seconds": 17.790249,
+          "repetition": 2,
+          "words_per_minute": 77.5
+        },
+        {
+          "pipeline_duration_seconds": 17.032222,
+          "rate": 0.1,
+          "raw_duration_seconds": 17.790249,
+          "repetition": 3,
+          "words_per_minute": 77.5
+        },
+        {
+          "pipeline_duration_seconds": 13.413651,
+          "rate": 0.2,
+          "raw_duration_seconds": 14.018458,
+          "repetition": 1,
+          "words_per_minute": 98.407
+        },
+        {
+          "pipeline_duration_seconds": 13.413651,
+          "rate": 0.2,
+          "raw_duration_seconds": 14.018458,
+          "repetition": 2,
+          "words_per_minute": 98.407
+        },
+        {
+          "pipeline_duration_seconds": 13.413651,
+          "rate": 0.2,
+          "raw_duration_seconds": 14.018458,
+          "repetition": 3,
+          "words_per_minute": 98.407
+        },
+        {
+          "pipeline_duration_seconds": 10.987483,
+          "rate": 0.3,
+          "raw_duration_seconds": 11.502268,
+          "repetition": 1,
+          "words_per_minute": 120.137
+        },
+        {
+          "pipeline_duration_seconds": 10.987483,
+          "rate": 0.3,
+          "raw_duration_seconds": 11.502268,
+          "repetition": 2,
+          "words_per_minute": 120.137
+        },
+        {
+          "pipeline_duration_seconds": 10.987483,
+          "rate": 0.3,
+          "raw_duration_seconds": 11.502268,
+          "repetition": 3,
+          "words_per_minute": 120.137
+        },
+        {
+          "pipeline_duration_seconds": 8.700907,
+          "rate": 0.4,
+          "raw_duration_seconds": 9.108345,
+          "repetition": 1,
+          "words_per_minute": 151.708
+        },
+        {
+          "pipeline_duration_seconds": 8.700907,
+          "rate": 0.4,
+          "raw_duration_seconds": 9.108345,
+          "repetition": 2,
+          "words_per_minute": 151.708
+        },
+        {
+          "pipeline_duration_seconds": 8.700907,
+          "rate": 0.4,
+          "raw_duration_seconds": 9.108345,
+          "repetition": 3,
+          "words_per_minute": 151.708
+        },
+        {
+          "pipeline_duration_seconds": 7.080703,
+          "rate": 0.5,
+          "raw_duration_seconds": 7.411156,
+          "repetition": 1,
+          "words_per_minute": 186.422
+        },
+        {
+          "pipeline_duration_seconds": 7.080703,
+          "rate": 0.5,
+          "raw_duration_seconds": 7.411156,
+          "repetition": 2,
+          "words_per_minute": 186.422
+        },
+        {
+          "pipeline_duration_seconds": 7.080703,
+          "rate": 0.5,
+          "raw_duration_seconds": 7.411156,
+          "repetition": 3,
+          "words_per_minute": 186.422
+        },
+        {
+          "pipeline_duration_seconds": 5.617075,
+          "rate": 0.6,
+          "raw_duration_seconds": 5.880363,
+          "repetition": 1,
+          "words_per_minute": 234.998
+        },
+        {
+          "pipeline_duration_seconds": 5.617075,
+          "rate": 0.6,
+          "raw_duration_seconds": 5.880363,
+          "repetition": 2,
+          "words_per_minute": 234.998
+        },
+        {
+          "pipeline_duration_seconds": 5.617075,
+          "rate": 0.6,
+          "raw_duration_seconds": 5.880363,
+          "repetition": 3,
+          "words_per_minute": 234.998
+        },
+        {
+          "pipeline_duration_seconds": 4.603492,
+          "rate": 0.7,
+          "raw_duration_seconds": 4.81619,
+          "repetition": 1,
+          "words_per_minute": 286.739
+        },
+        {
+          "pipeline_duration_seconds": 4.603492,
+          "rate": 0.7,
+          "raw_duration_seconds": 4.81619,
+          "repetition": 2,
+          "words_per_minute": 286.739
+        },
+        {
+          "pipeline_duration_seconds": 4.603492,
+          "rate": 0.7,
+          "raw_duration_seconds": 4.81619,
+          "repetition": 3,
+          "words_per_minute": 286.739
+        },
+        {
+          "pipeline_duration_seconds": 3.580522,
+          "rate": 0.8,
+          "raw_duration_seconds": 3.749388,
+          "repetition": 1,
+          "words_per_minute": 368.661
+        },
+        {
+          "pipeline_duration_seconds": 3.580522,
+          "rate": 0.8,
+          "raw_duration_seconds": 3.749388,
+          "repetition": 2,
+          "words_per_minute": 368.661
+        },
+        {
+          "pipeline_duration_seconds": 3.580522,
+          "rate": 0.8,
+          "raw_duration_seconds": 3.749388,
+          "repetition": 3,
+          "words_per_minute": 368.661
+        },
+        {
+          "pipeline_duration_seconds": 3.013379,
+          "rate": 0.9,
+          "raw_duration_seconds": 3.155147,
+          "repetition": 1,
+          "words_per_minute": 438.047
+        },
+        {
+          "pipeline_duration_seconds": 3.013379,
+          "rate": 0.9,
+          "raw_duration_seconds": 3.155147,
+          "repetition": 2,
+          "words_per_minute": 438.047
+        },
+        {
+          "pipeline_duration_seconds": 3.013379,
+          "rate": 0.9,
+          "raw_duration_seconds": 3.155147,
+          "repetition": 3,
+          "words_per_minute": 438.047
+        },
+        {
+          "pipeline_duration_seconds": 2.915079,
+          "rate": 0.92,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 1,
+          "words_per_minute": 452.818
+        },
+        {
+          "pipeline_duration_seconds": 2.915079,
+          "rate": 0.92,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 2,
+          "words_per_minute": 452.818
+        },
+        {
+          "pipeline_duration_seconds": 2.915079,
+          "rate": 0.92,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 3,
+          "words_per_minute": 452.818
+        },
+        {
+          "pipeline_duration_seconds": 2.914036,
+          "rate": 1.0,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 1,
+          "words_per_minute": 452.98
+        },
+        {
+          "pipeline_duration_seconds": 2.914036,
+          "rate": 1.0,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 2,
+          "words_per_minute": 452.98
+        },
+        {
+          "pipeline_duration_seconds": 2.914036,
+          "rate": 1.0,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 3,
+          "words_per_minute": 452.98
+        },
+        {
+          "pipeline_duration_seconds": 2.914036,
+          "rate": 1.2,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 1,
+          "words_per_minute": 452.98
+        },
+        {
+          "pipeline_duration_seconds": 2.914036,
+          "rate": 1.2,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 2,
+          "words_per_minute": 452.98
+        },
+        {
+          "pipeline_duration_seconds": 2.914036,
+          "rate": 1.2,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 3,
+          "words_per_minute": 452.98
+        },
+        {
+          "pipeline_duration_seconds": 2.914036,
+          "rate": 1.5,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 1,
+          "words_per_minute": 452.98
+        },
+        {
+          "pipeline_duration_seconds": 2.914036,
+          "rate": 1.5,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 2,
+          "words_per_minute": 452.98
+        },
+        {
+          "pipeline_duration_seconds": 2.914036,
+          "rate": 1.5,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 3,
+          "words_per_minute": 452.98
+        },
+        {
+          "pipeline_duration_seconds": 2.914036,
+          "rate": 2.0,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 1,
+          "words_per_minute": 452.98
+        },
+        {
+          "pipeline_duration_seconds": 2.914036,
+          "rate": 2.0,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 2,
+          "words_per_minute": 452.98
+        },
+        {
+          "pipeline_duration_seconds": 2.914036,
+          "rate": 2.0,
+          "raw_duration_seconds": 3.053424,
+          "repetition": 3,
+          "words_per_minute": 452.98
+        }
+      ],
+      "summary": [
+        {
+          "maximum_pipeline_duration_seconds": 20.799206,
+          "median_pipeline_duration_seconds": 20.799206,
+          "median_raw_duration_seconds": 21.713469,
+          "median_words_per_minute": 63.464,
+          "minimum_pipeline_duration_seconds": 20.799206,
+          "rate": 0.0
+        },
+        {
+          "maximum_pipeline_duration_seconds": 17.032222,
+          "median_pipeline_duration_seconds": 17.032222,
+          "median_raw_duration_seconds": 17.790249,
+          "median_words_per_minute": 77.5,
+          "minimum_pipeline_duration_seconds": 17.032222,
+          "rate": 0.1
+        },
+        {
+          "maximum_pipeline_duration_seconds": 13.413651,
+          "median_pipeline_duration_seconds": 13.413651,
+          "median_raw_duration_seconds": 14.018458,
+          "median_words_per_minute": 98.407,
+          "minimum_pipeline_duration_seconds": 13.413651,
+          "rate": 0.2
+        },
+        {
+          "maximum_pipeline_duration_seconds": 10.987483,
+          "median_pipeline_duration_seconds": 10.987483,
+          "median_raw_duration_seconds": 11.502268,
+          "median_words_per_minute": 120.137,
+          "minimum_pipeline_duration_seconds": 10.987483,
+          "rate": 0.3
+        },
+        {
+          "maximum_pipeline_duration_seconds": 8.700907,
+          "median_pipeline_duration_seconds": 8.700907,
+          "median_raw_duration_seconds": 9.108345,
+          "median_words_per_minute": 151.708,
+          "minimum_pipeline_duration_seconds": 8.700907,
+          "rate": 0.4
+        },
+        {
+          "maximum_pipeline_duration_seconds": 7.080703,
+          "median_pipeline_duration_seconds": 7.080703,
+          "median_raw_duration_seconds": 7.411156,
+          "median_words_per_minute": 186.422,
+          "minimum_pipeline_duration_seconds": 7.080703,
+          "rate": 0.5
+        },
+        {
+          "maximum_pipeline_duration_seconds": 5.617075,
+          "median_pipeline_duration_seconds": 5.617075,
+          "median_raw_duration_seconds": 5.880363,
+          "median_words_per_minute": 234.998,
+          "minimum_pipeline_duration_seconds": 5.617075,
+          "rate": 0.6
+        },
+        {
+          "maximum_pipeline_duration_seconds": 4.603492,
+          "median_pipeline_duration_seconds": 4.603492,
+          "median_raw_duration_seconds": 4.81619,
+          "median_words_per_minute": 286.739,
+          "minimum_pipeline_duration_seconds": 4.603492,
+          "rate": 0.7
+        },
+        {
+          "maximum_pipeline_duration_seconds": 3.580522,
+          "median_pipeline_duration_seconds": 3.580522,
+          "median_raw_duration_seconds": 3.749388,
+          "median_words_per_minute": 368.661,
+          "minimum_pipeline_duration_seconds": 3.580522,
+          "rate": 0.8
+        },
+        {
+          "maximum_pipeline_duration_seconds": 3.013379,
+          "median_pipeline_duration_seconds": 3.013379,
+          "median_raw_duration_seconds": 3.155147,
+          "median_words_per_minute": 438.047,
+          "minimum_pipeline_duration_seconds": 3.013379,
+          "rate": 0.9
+        },
+        {
+          "maximum_pipeline_duration_seconds": 2.915079,
+          "median_pipeline_duration_seconds": 2.915079,
+          "median_raw_duration_seconds": 3.053424,
+          "median_words_per_minute": 452.818,
+          "minimum_pipeline_duration_seconds": 2.915079,
+          "rate": 0.92
+        },
+        {
+          "maximum_pipeline_duration_seconds": 2.914036,
+          "median_pipeline_duration_seconds": 2.914036,
+          "median_raw_duration_seconds": 3.053424,
+          "median_words_per_minute": 452.98,
+          "minimum_pipeline_duration_seconds": 2.914036,
+          "rate": 1.0
+        },
+        {
+          "maximum_pipeline_duration_seconds": 2.914036,
+          "median_pipeline_duration_seconds": 2.914036,
+          "median_raw_duration_seconds": 3.053424,
+          "median_words_per_minute": 452.98,
+          "minimum_pipeline_duration_seconds": 2.914036,
+          "rate": 1.2
+        },
+        {
+          "maximum_pipeline_duration_seconds": 2.914036,
+          "median_pipeline_duration_seconds": 2.914036,
+          "median_raw_duration_seconds": 3.053424,
+          "median_words_per_minute": 452.98,
+          "minimum_pipeline_duration_seconds": 2.914036,
+          "rate": 1.5
+        },
+        {
+          "maximum_pipeline_duration_seconds": 2.914036,
+          "median_pipeline_duration_seconds": 2.914036,
+          "median_raw_duration_seconds": 3.053424,
+          "median_words_per_minute": 452.98,
+          "minimum_pipeline_duration_seconds": 2.914036,
+          "rate": 2.0
+        }
+      ],
+      "voice": "male"
+    }
+  ],
+  "schema_version": 1
+}

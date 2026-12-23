@@ -227,6 +227,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
 
 [[package]]
+name = "glottis"
+version = "1.2.0"
+source = "git+https://github.com/rommix0/glottis-tts?rev=5ff823f8615c7968413ceb4efe1eda949fcefa62#5ff823f8615c7968413ceb4efe1eda949fcefa62"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -365,6 +373,12 @@ dependencies = [
  "cfg-if",
  "windows-link",
 ]
+
+[[package]]
+name = "libm"
+version = "0.2.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
 name = "log"
@@ -643,6 +657,7 @@ dependencies = [
 name = "omnivox-local-helpers"
 version = "0.1.0"
 dependencies = [
+ "glottis",
  "klatter",
  "omnivox-audio",
  "omnivox-helper-host",

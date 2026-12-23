@@ -153,6 +153,7 @@ include the source and CI identities; formula updates remain explicit.
 | Windows Eloquence/DECtalk | User-supplied x86 runtimes; qualified helper-6 native controls and progressive markers. Qualification is runtime-specific. See [Windows helpers](../windows-helpers/README.md) and [native evidence](benchmarks/README.md#functional-acceptance-and-additional-reports). |
 | Clarus | [Development helper](engines/clarus.md) with 120 presets across 15 language packs. Redistribution review, native platform qualification and listening checks remain open. |
 | Klatter | [Opt-in helper](engines/local-helpers.md#klatter) with English speech, cancellation and word timing. Local evaluation only. |
+| Glottis TTS | [Opt-in helper](engines/local-helpers.md#glottis-tts) with eight English presets, cancellation and requested marks. Local evaluation only. |
 | Linux ECI/DECtalk | Development checks for installed Voxin 3.4 and x64 DECtalk 4.99, including all 17 voices, ACSS, markers and local navigation. Other runtime/architecture combinations and rate calibration remain unverified. See [Linux helpers](../linux-helpers/README.md) and [parity evidence](experiments/2026-09-07-linux-helper-parity.md). |
 | MBROLA | Explicit private development helper with Linux/native-Windows acquisition, synthesis and paired Apply/rollback evidence. No macOS or release qualification; no streaming or markers. See [MBROLA](engines/mbrola.md). |
 

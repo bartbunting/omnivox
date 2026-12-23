@@ -179,6 +179,10 @@ supplies an MIT licence and a separate CMU Pronouncing Dictionary notice.
 The build stages both alongside the local executable as `KLATTER-LICENSE.md`
 and `CMUDICT-LICENSE.txt`.
 
+[Glottis TTS](https://github.com/rommix0/glottis-tts/tree/5ff823f8615c7968413ceb4efe1eda949fcefa62)
+lists MIT or Apache 2.0. The build copies both upstream licence files
+and the `libm` 0.2.16 notice alongside the Glottis executable.
+
 ## TGSpeechBox integration
 
 Generic archives and the Debian package include TGSpeechBox by default. Its

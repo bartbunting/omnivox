@@ -35,7 +35,7 @@ build-clarus-windows:
 	$(PYTHON) tools/build_clarus.py --release --target x86_64-pc-windows-gnu
 
 # Opt-in external registrations. No default build or archive consumes them.
-LOCAL_SYNTHS ?= klatter
+LOCAL_SYNTHS ?= klatter glottis
 .PHONY: local-helpers local-helpers-windows check-local-helpers
 local-helpers:
 	$(PYTHON) -B tools/build_local_helpers.py $(LOCAL_SYNTHS)
