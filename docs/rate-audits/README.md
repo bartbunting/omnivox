@@ -1,5 +1,35 @@
 # Speech rate audits
 
+## Keynote Gold
+
+The [baseline](2026-12-23-keynote-before.json) used linear interpolation
+between host and native duration settings `0 → 200`, `0.5 → 0` and
+`1 → −80`. The [calibrated run](2026-12-23-keynote-after.json) uses
+the same English BeSTspeech C89 build at `6c1ab44f` with its native pitch
+and inflection. Both used the Linux x64 release profile. The baseline
+used one repetition and the calibrated run used three.
+
+The normal rate rose from 107.5 to 185.8 WPM. The largest difference from
+[Eloquence](2026-09-03-eloquence-v1-reference.json) was under 0.5% at
+the measured reference points through `0.6`. The extra `0.25` sample
+checks native speed. At `0.7` the helper stops reducing durations at
+`−80`. The fastest measured speed on this passage was 276.5 WPM.
+
+| Build | Helper SHA-256 |
+| --- | --- |
+| Initial | `e494c13f39c538f4f55d1528bd637ebd481c6cdc65f67cec979258e8f04f6fff` |
+| Calibrated | `8a34a41fa53e77bc9dff4c4f35d42be631bbe366cb5351a869cbe3b6f967b49f` |
+
+After `make build` and `make local-helpers LOCAL_SYNTHS=keynote`, run
+the following command from the checkout.
+
+```sh
+OMNIVOX_CONFIG_DIR="$PWD/target/local-helpers/$(rustc --print host-tuple)" \
+  python3 tools/audit_speech_rates.py target/release/omnivox \
+  --target keynote=en-us --rates 0,0.1,0.2,0.25,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1,1.2,1.5,2 \
+  --repetitions 3 --json-output target/rate-audit-keynote.json
+```
+
 ## Klatter
 
 The [baseline](2026-12-23-klatter-before.json) set Klatter's native target

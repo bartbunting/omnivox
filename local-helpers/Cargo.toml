@@ -9,6 +9,9 @@ edition = "2021"
 publish = false
 license = "MIT"
 
+[features]
+keynote = ["dep:cc"]
+
 [[bin]]
 name = "omnivox-klatter-helper"
 path = "src/klatter.rs"
@@ -18,6 +21,14 @@ required-features = ["klatter"]
 name = "omnivox-glottis-helper"
 path = "src/glottis.rs"
 required-features = ["glottis"]
+
+[[bin]]
+name = "omnivox-keynote-helper"
+path = "src/keynote.rs"
+required-features = ["keynote"]
+
+[build-dependencies]
+cc = { version = "=1.2.57", optional = true }
 
 [dependencies]
 omnivox-audio = { path = "../omnivox-audio" }

@@ -21,6 +21,7 @@ from verify_release import clean_environment, read_wav, require
 VOICES = {
     "klatter": ["en-us"],
     "glottis": ["male", "large-head", "female", "child", "giant", "tiny-head", "pulled-apart", "shaky"],
+    "keynote": ["en-us"],
 }
 
 

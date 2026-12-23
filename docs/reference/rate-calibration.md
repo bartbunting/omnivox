@@ -60,6 +60,10 @@ host and native rate pairs, then rounds to the nearest native integer.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Clarus | 20 | 30 | 42 | 185 | 250 |
 
+The [Keynote Gold audit](../rate-audits/README.md#keynote-gold) measured
+185.8 WPM at `0.5`. The [Keynote table](../../local-helpers/src/keynote.rs)
+uses the original speed at `0.25` and the fastest measured setting at `0.7`.
+
 The [Klatter audit](../rate-audits/README.md#klatter) measured 186.5 WPM
 at `0.5` with the US English voice. Klatter interpolates between the
 native targets in the [helper table](../../local-helpers/src/klatter.rs).

@@ -174,6 +174,12 @@ of the measured rules, voice tables and dictionaries. See
 The [local helper builds](engines/local-helpers.md) stay outside release
 archives. Their upstream sources and generated binaries stay out of Git.
 
+The Keynote Gold helper builds the English 1995
+[BeSTspeech C89 engine](https://github.com/joshknnd1982/bestspeech-c89/tree/6c1ab44fb85969ba4eff3f3e706ecb84c2c0c1bc).
+This revision includes tables generated from the original DLL and provides
+no top-level licence file. Keep the source inputs and compiled helper local.
+Redistribution of the code and speech tables remains unresolved.
+
 [Klatter](https://github.com/SaqibS/klatter/tree/7142b0b67af46c13b3b922f39f1a12362db47337)
 supplies an MIT licence and a separate CMU Pronouncing Dictionary notice.
 The build stages both alongside the local executable as `KLATTER-LICENSE.md`

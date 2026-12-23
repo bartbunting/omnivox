@@ -657,6 +657,7 @@ dependencies = [
 name = "omnivox-local-helpers"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "glottis",
  "klatter",
  "omnivox-audio",

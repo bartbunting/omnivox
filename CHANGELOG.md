@@ -6,6 +6,14 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+- You can [try Keynote Gold, Klatter and Glottis TTS locally](docs/engines/local-helpers.md)
+  on Linux and Windows from WSL. These optional helpers stay outside
+  release archives.
+
+- Development builds have [retired the OpenEVV bridge](docs/reference/engine-configuration.md#retired-voice-choices).
+  Saved choices remain on disk. Select Clarus, Eloquence or another available
+  voice to replace them.
+
 - Desktop speech workers accept a reading language with ordered preferred voices
   and regional fallbacks. Clients can request a notice and ordinary speech or a
   pause when matching voices run out.

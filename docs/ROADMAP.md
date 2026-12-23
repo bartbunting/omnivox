@@ -78,7 +78,7 @@ Outstanding items are listed without a priority ranking:
 - **Another compact neural engine:** evaluate an isolated sherpa-onnx helper,
   including Kitten Nano, against latency, cancellation, memory, intelligibility,
   and model-licence requirements.
-- **[Synthesisers to implement](#synthesisers-to-implement)** include
+- **[Synthesisers to try locally](#synthesisers-to-try-locally)** include
   Keynote Gold, Klatter and Glottis TTS.
 - **[Synthesisers to investigate](#synthesisers-to-investigate)** include
   Eloquence alternatives, new formant engines and revived classic voices.
@@ -88,11 +88,11 @@ The earlier first-speech/navigation-latency proposal is part of responsiveness
 and the cross-platform evidence work below. Existing engine hardening remains a
 release requirement throughout this feature work.
 
-### Synthesisers to implement
+### Synthesisers to try locally
 
-- **Keynote Gold** — Start with English [BeSTspeech C89](https://github.com/joshknnd1982/bestspeech-c89).
-  Stream audio, support Stop and report index marks. Compare pronunciation
-  and voice controls with [OpenBST](https://github.com/Mudb0y/openbst).
+- **[Keynote Gold](engines/local-helpers.md#keynote-gold)** now streams
+  English with Stop and index marks. Listen for differences in questions,
+  times and numbers in the [OpenBST comparison](engines/local-helpers.md#compare-keynote-with-openbst).
   Resolve the terms for the original speech tables before redistribution.
 - **[Klatter](engines/local-helpers.md#klatter)** now streams English locally.
   Check how the voice sounds on short edits, abbreviations and currency.
