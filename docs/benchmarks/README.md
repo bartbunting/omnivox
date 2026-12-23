@@ -37,6 +37,7 @@ acceptance on every platform.
 
 | Concern | Retained comparison / reproduction source | Measurement boundary |
 | --- | --- | --- |
+| Keynote Gold, Klatter and Glottis | [Response, interruption and processing cost](2026-12-24-local-synths.md) | Windows and Linux workers from WSL2, rapid navigation with Clarus, Eloquence and DECtalk, and Windows helper CPU and memory. |
 | Clarus, Eloquence and OpenEVV | [Windows response and helper performance](2026-12-23-clarus-windows.md) | Time to start speech and resume after Stop through WSL, paragraph completion, CPU time and memory. |
 | OpenEVV letter clicks | [A click in lowercase o](2026-12-23-openevv-peaks.md) | Matched Windows x86 helper samples, marker positions and processed audio with the original and locally corrected OpenEVV DLLs. |
 | Linux Eloquence and OpenEVV | [Switching and response on Linux](2026-12-23-openevv-linux.md) | Native Linux worker under WSL2. First source, replacement after Stop, letter peaks and streaming checks for all eight OpenEVV voices. |

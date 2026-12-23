@@ -7,6 +7,10 @@ directory and a separate executable for each engine. Omnivox discovers
 the helpers when you select that directory. Standard builds and release
 archives omit them. See the [source and data notices](../LICENSING.md#local-english-helpers).
 
+To compare the engines before listening, see the
+[Windows and Linux response times](../benchmarks/2026-12-24-local-synths.md).
+The tests cover short prompts, long passages and repeated Stop commands.
+
 ## On Linux
 
 Run these commands from the Omnivox checkout. The first helper build
