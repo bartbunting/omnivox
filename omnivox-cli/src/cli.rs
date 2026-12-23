@@ -367,6 +367,7 @@ pub fn print_help() {
     println!("    rhvoice   RHVoice (requires helper plus a user-installed native runtime)");
     println!("    flite     Flite compact English companion (compiled-in SLT voice)");
     println!("    rutts     RuTTS compact Russian companion (built-in male and female voices)");
+    println!("    clarus    Clarus multilingual formant-synthesis helper");
     println!("    tgspeechbox TGSpeechBox bundled formant-synthesis engine");
     println!("    mbrola    Opt-in en1 prototype (requires OMNIVOX_MBROLA_HELPER)");
     if cfg!(target_os = "windows") {
@@ -384,6 +385,7 @@ pub fn print_help() {
     println!("    OMNIVOX_RHVOICE_HELPER Override path to omnivox-rhvoice-helper");
     println!("    OMNIVOX_FLITE_HELPER   Override path to omnivox-flite-helper");
     println!("    OMNIVOX_RUTTS_HELPER   Override path to omnivox-rutts-helper");
+    println!("    OMNIVOX_CLARUS_HELPER   Override path to omnivox-clarus-helper");
     println!("    OMNIVOX_TGSPEECHBOX_HELPER Override path to omnivox-tgspeechbox-helper");
     if cfg!(target_os = "windows") {
         println!("    OMNIVOX_ELOQUENCE_HELPER Override path to OmnivoxEloquenceHelper32.exe");

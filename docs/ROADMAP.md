@@ -78,6 +78,8 @@ Outstanding items are listed without a priority ranking:
 - **Another compact neural engine:** evaluate an isolated sherpa-onnx helper,
   including Kitten Nano, against latency, cancellation, memory, intelligibility,
   and model-licence requirements.
+- **[Synthesisers to investigate](#synthesisers-to-investigate)** include
+  Eloquence alternatives, new formant engines and revived classic voices.
 
 The earlier companion-manager proposal is part of voice installation assistance.
 The earlier first-speech/navigation-latency proposal is part of responsiveness
@@ -264,6 +266,62 @@ markers. Measure physical output, underruns, device changes and competing load.
   qualification alone does not authorize network, resource or multi-user changes.
 - **Additional effects:** preserve marker and terminal semantics when duration
   changes or output repeats.
+
+### Synthesisers to investigate
+
+Compare [OpenEVV](https://github.com/Mudb0y/openevv), Clarus, ReLoq C,
+Klatter, Glottis and [TGSpeechBox](engines/tgspeechbox.md) on the same
+characters, filenames, code, punctuation and prose. Listen at 300, 450 and
+600 words per minute where achievable. Record actual rates, time to first
+sound, stop to silence and time to hear a replacement after interrupting a
+long passage. Check that markers still match the original text.
+
+Review the terms for code, dictionaries, tables and firmware separately
+before distribution. These are research candidates only.
+
+#### Eloquence alternatives and new formant engines
+
+- [Clarus](https://github.com/Mudb0y/clarus) offers editable speech rules
+  and [documented language data sources](https://github.com/Mudb0y/clarus/blob/main/NOTICE).
+  [Development builds](engines/clarus.md) include a helper under
+  [ADR 0022](adr/0022-bundled-clarus.md). Review the pinned data before
+  redistribution and qualify cancellation, recovery and marks on each target.
+  Its optional ECI interface is deprecated. Compare how soon synthesis can
+  restart after Stop with [OpenEVV's ECI behaviour](https://github.com/Mudb0y/openevv/blob/main/docs/api.md).
+- [ReLoq C](https://github.com/hozosch/Reloq-C) uses Apple Eloquence as a
+  reference. Compare pronunciation, pauses and intonation with OpenEVV.
+- [Klatter](https://github.com/SaqibS/klatter) supplies audio on demand.
+  Check word positions after expanding numbers and abbreviations.
+- [Glottis TTS](https://github.com/rommix0/glottis-tts) streams English
+  speech from Rust. Compare its voices at high rates.
+- [SharpVox TTS (KonTalk)](https://github.com/dectalk/SharpVoxTTS) draws
+  on TGSpeechBox's high-rate work. Compare consonant clarity at speed.
+
+#### Classic voices
+
+- Compare [OpenBST](https://github.com/Mudb0y/openbst) and
+  [BeSTspeech C89](https://github.com/joshknnd1982/bestspeech-c89) for
+  Keynote Gold pronunciation, voice controls and index marks.
+- Test [OpenTV](https://github.com/RetroBunn/OpenTV) for native 64-bit
+  Centigram TruVoice playback and interruption.
+- Measure start-up and replacement delays with the original firmware in
+  [DoubleTalk PC](https://github.com/daiverd/doubletalk-pc) and
+  [DECtalk DTC-01](https://github.com/borris84/dectalk-dtc01).
+- Check which components still need emulation or a user-supplied runtime in
+  [S60Klatt](https://github.com/hozosch/S60Klatt) for Nokia speech,
+  [Infovox 230](https://github.com/joshknnd1982/infovox) and
+  [SmoothTalker](https://github.com/joshknnd1982/smoothTalker-sbaitso).
+
+#### Forks, drivers and audio processing
+
+- Review the [Russian OpenEVV fork](https://github.com/nikkov199525/openevv)
+  for stress rules and [OpenEVV SAPI5](https://github.com/joshknnd1982/OpenEvv-sapi5)
+  for its use of eSpeak NG to support additional languages.
+- Use [Eloquence 64](https://github.com/fastfinge/eloquence_64) to compare
+  engines in NVDA. Try [Eloquence Contours](https://github.com/Nick6489/eloquence-contours)
+  separately to hear how processing changes the same source audio.
+- Review how [Retro TTS Pack](https://github.com/devinprater/retro-tts-pack)
+  keeps legacy engines ready between Speech Dispatcher requests on Linux.
 
 ### Host configuration follow-up
 

@@ -460,6 +460,7 @@ fn engine_preference_order(
         "rhvoice" => order.push("rhvoice"),
         "flite" => order.push("flite"),
         "rutts" => order.push("rutts"),
+        "clarus" => order.push("clarus"),
         "tgspeechbox" => order.push("tgspeechbox"),
         "mbrola" => order.push("mbrola"),
         "eloquence" => order.push("eloquence"),
@@ -500,6 +501,9 @@ fn engine_preference_order(
     }
     if !order.contains(&"tgspeechbox") {
         order.push("tgspeechbox");
+    }
+    if !order.contains(&"clarus") {
+        order.push("clarus");
     }
     order
 }
@@ -829,7 +833,8 @@ mod tests {
                 "rhvoice",
                 "flite",
                 "rutts",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
         assert_eq!(
@@ -843,7 +848,8 @@ mod tests {
                 "rhvoice",
                 "flite",
                 "rutts",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
     }
@@ -861,7 +867,8 @@ mod tests {
                 "rhvoice",
                 "flite",
                 "rutts",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
         assert_eq!(
@@ -875,7 +882,8 @@ mod tests {
                 "rhvoice",
                 "flite",
                 "rutts",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
         assert_eq!(
@@ -889,7 +897,8 @@ mod tests {
                 "piper",
                 "flite",
                 "rutts",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
         assert_eq!(
@@ -903,7 +912,8 @@ mod tests {
                 "piper",
                 "rhvoice",
                 "rutts",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
         assert_eq!(
@@ -917,7 +927,8 @@ mod tests {
                 "piper",
                 "rhvoice",
                 "flite",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
         assert_eq!(
@@ -931,7 +942,8 @@ mod tests {
                 "rhvoice",
                 "flite",
                 "rutts",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
         assert_eq!(
@@ -945,7 +957,8 @@ mod tests {
                 "rhvoice",
                 "flite",
                 "rutts",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
         assert_eq!(
@@ -959,7 +972,8 @@ mod tests {
                 "piper",
                 "rhvoice",
                 "flite",
-                "rutts"
+                "rutts",
+                "clarus"
             ]
         );
     }
@@ -975,7 +989,8 @@ mod tests {
                 "rhvoice",
                 "flite",
                 "rutts",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
         assert_eq!(
@@ -987,7 +1002,8 @@ mod tests {
                 "rhvoice",
                 "flite",
                 "rutts",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
         assert_eq!(
@@ -999,7 +1015,8 @@ mod tests {
                 "rhvoice",
                 "flite",
                 "rutts",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
     }
@@ -1024,7 +1041,8 @@ mod tests {
                 "rhvoice",
                 "flite",
                 "rutts",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
         assert_eq!(
@@ -1035,9 +1053,18 @@ mod tests {
                 "rhvoice",
                 "flite",
                 "rutts",
-                "tgspeechbox"
+                "tgspeechbox",
+                "clarus"
             ]
         );
+    }
+
+    #[test]
+    fn clarus_is_selectable_without_changing_previous_defaults() {
+        let order = engine_preference_order("clarus", Some("winrt"));
+        assert_eq!(order[0], "clarus");
+        assert_eq!(order.iter().filter(|id| **id == "clarus").count(), 1);
+        assert_eq!(engine_preference_order("", None).last(), Some(&"clarus"));
     }
 
     #[test]

@@ -112,6 +112,7 @@ omnivox-rutts-helper/  isolated RuTTS adapter and UTF-8/KOI8-R boundary
 omnivox-rutts-sys/     pinned portable C build and narrow native boundary
 omnivox-tgspeechbox-helper/ isolated TGSpeechBox/eSpeak adapter
 omnivox-tgspeechbox-sys/ narrow build-time TGSpeechBox C++ boundary
+omnivox-clarus-helper/ isolated Clarus adapter and native C bridge
 windows-helpers/       32-bit Eloquence/DECtalk capture processes and host
 linux-helpers/         dynamically loaded Linux ECI/DECtalk capture processes
 third-party/           separately licensed, provenance-recorded native source
@@ -412,7 +413,7 @@ the process. A cancelled native task cannot return PCM to the pipeline. If its
 engine slot remains occupied after a bounded wait, routing chooses another
 engine rather than queueing behind stale work.
 
-Eloquence, DECtalk, Piper, RHVoice, Flite, RuTTS, and TGSpeechBox use the
+Eloquence, OpenEVV, DECtalk, Piper, RHVoice, Flite, RuTTS, Clarus and TGSpeechBox use the
 versioned helper protocol.
 The main server validates helper inventory, request/response order, PCM totals,
 markers, and exact requested voice realization. Protocol v5 can relay
@@ -443,6 +444,7 @@ Adapters retain platform-specific native ownership behind this common contract:
 | Flite | Serialized process-global runtime, selected SLT/external voices, progressive callbacks after native word-marker metadata is available. |
 | RuTTS | Lossless KOI8-R conversion and continuous conversion of signed 8-bit 10 kHz callbacks. No RuLex or markers; anchor-dependent work stays buffered. |
 | TGSpeechBox | Pinned eSpeak IPA frontend and native DSP share its dedicated process. Caller indexes give exact requested anchors, not general linguistic source ranges. |
+| [Clarus](adr/0022-bundled-clarus.md) | Local builds link the pinned library and language packs into a dedicated helper. It creates a native engine per utterance, forwards requested marks and converts mono PCM on one continuous clock. |
 | eSpeak NG | In-process callback PCM; native SSML marks with generated-text source maps for anchored requests, ordinary text path otherwise. |
 | macOS | Cocoa owns capture and native serialization; Rust drains a bounded callback queue through the common converter. Cancellation wakes backpressure waits; explicit native completion ends production. Unconfirmed retirement quarantines the owner. No native markers are advertised. |
 | Windows Eloquence/DECtalk | Separate x86 C# executables with restricted library loading and architecture/export checks. Qualified helper-6 controls extend the retained older protocol paths. Eloquence publishes indexes ahead of audio; DECtalk holds one native block to publish late indexes before its PCM. |

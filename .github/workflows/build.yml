@@ -121,6 +121,21 @@ jobs:
       - name: Build portable RHVoice helper
         run: python tools/build_rhvoice.py --release --target ${{ matrix.target }}
 
+      # Exercise the private build without adding an unreviewed engine to release artifacts.
+      - name: Build and test the isolated Clarus helper
+        shell: bash
+        run: |
+          python tools/build_clarus.py --release --target ${{ matrix.target }}
+          python tools/build_clarus.py --check
+          cargo test --locked --target ${{ matrix.target }} -p omnivox-clarus-helper -p omnivox-helper-host
+          cargo clippy --locked --target ${{ matrix.target }} -p omnivox-clarus-helper --all-targets -- -D warnings
+          helper="target/${{ matrix.target }}/release/clarus/omnivox-clarus-helper"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then helper="$helper.exe"; fi
+          python tools/stress_helper.py "$helper" --engine-id clarus --iterations 50 --require-streaming --cancel-every 1
+          server="target/${{ matrix.target }}/release/omnivox"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then server="$server.exe"; fi
+          python tools/verify_clarus.py "$server"
+
       - name: Build Windows proprietary-runtime bridge helpers
         if: runner.os == 'Windows'
         shell: pwsh

@@ -129,7 +129,7 @@ def extract_tar_archive(
     archive_root: str,
     materialize_symlinks: bool,
 ) -> Path:
-    with tarfile.open(archive, "r:gz") as bundle:
+    with tarfile.open(archive, "r:xz" if archive.suffix == ".xz" else "r:gz") as bundle:
         members = []
         total_bytes = 0
         for index, member in enumerate(bundle, start=1):

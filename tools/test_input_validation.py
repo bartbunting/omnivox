@@ -35,7 +35,7 @@ class InputValidationTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         disabled = ["winrt", "macos", "piper", "rhvoice", "flite", "rutts",
-                    "tgspeechbox", "mbrola", "eloquence", "openevv", "dectalk"]
+                    "tgspeechbox", "clarus", "mbrola", "eloquence", "openevv", "dectalk"]
         (self.root / "config.json").write_text(json.dumps({
             "schema": 1,
             "engine_overrides": {engine: {"enabled": False} for engine in disabled},

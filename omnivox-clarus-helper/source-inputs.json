@@ -1,0 +1,14 @@
+{
+  "revision": "cca7e8878479d2bbd3abaaedf2e59380eaabd10c",
+  "sha256": "0e2ad3ae52bf8b21ebaf474c9c5f0c968804de1d92ade45f8f502399bc2c4afa",
+  "source_tree_sha256": "34cb7812feb78f1a3476af60ff5c1947f8396a67b0b1a7a9c80823f5fe688267",
+  "zig": "0.17.1",
+  "zig_sha256": {
+    "x86_64-linux": "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
+    "aarch64-linux": "a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795",
+    "x86_64-macos": "9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7",
+    "aarch64-macos": "75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d",
+    "x86_64-windows": "b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e",
+    "aarch64-windows": "4789895bdb1e312a2ea73b2a7c0a0cc8d2ab62ba6976e834a7c54cf443377c15"
+  }
+}

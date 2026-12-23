@@ -19,12 +19,26 @@ deb-package-test:
 	$(PYTHON) tools/test_package_deb.py
 
 # Build release binary
-build: stage-rhvoice stage-flite stage-rutts stage-tgspeechbox
+build: stage-rhvoice stage-flite stage-rutts stage-tgspeechbox stage-clarus
 	$(PYTHON) tools/build.py --release --package omnivox-cli --features piper
 
 # Build debug binary
-dev: stage-rhvoice-dev stage-flite-dev stage-rutts-dev stage-tgspeechbox-dev
+dev: stage-rhvoice-dev stage-flite-dev stage-rutts-dev stage-tgspeechbox-dev stage-clarus-dev
 	$(PYTHON) tools/build.py --package omnivox-cli --features piper
+
+.PHONY: prepare-clarus build-clarus build-clarus-windows stage-clarus stage-clarus-dev
+prepare-clarus:
+	$(PYTHON) tools/build_clarus.py --prepare
+
+build-clarus: stage-clarus
+build-clarus-windows:
+	$(PYTHON) tools/build_clarus.py --release --target x86_64-pc-windows-gnu
+
+stage-clarus:
+	$(PYTHON) tools/build_clarus.py --release
+
+stage-clarus-dev:
+	$(PYTHON) tools/build_clarus.py
 
 # Optional user-installed Linux runtimes stay behind their own helpers.
 .PHONY: linux-helpers linux-helpers-dev
@@ -202,6 +216,8 @@ install: build
 	cp -R target/release/rhvoice/. "$(OMNIVOX_INSTALL_BIN)/rhvoice/"
 	cp -R target/release/flite/. "$(OMNIVOX_INSTALL_BIN)/flite/"
 	cp -R target/release/rutts/. "$(OMNIVOX_INSTALL_BIN)/rutts/"
+	mkdir -p "$(OMNIVOX_INSTALL_BIN)/clarus"
+	cp -R target/release/clarus/. "$(OMNIVOX_INSTALL_BIN)/clarus/"
 	cp target/release/LICENSE target/release/LICENSING.md "$(OMNIVOX_INSTALL_BIN)/"
 
 # Build the portable RHVoice helper. The user supplies the separately licensed

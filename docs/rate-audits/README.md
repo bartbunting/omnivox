@@ -1,4 +1,39 @@
-# Retained TGSpeechBox Rate Audit
+# Speech rate audits
+
+## Clarus
+
+The [baseline](2026-12-23-clarus-before.json) uses one repetition with
+the initial linear mapping `20 + 110 × rate`. The [calibrated run](2026-12-23-clarus-after.json)
+uses three repetitions. Both use the same standard 22-word passage as
+the [Eloquence reference](2026-09-03-eloquence-v1-reference.json).
+The Linux x64 helper used the [pinned inputs](../../omnivox-clarus-helper/source-inputs.json)
+and natural clarity. The reports identify the server executable. The
+helper SHA-256 digests are recorded separately.
+
+| Build | Helper SHA-256 |
+| --- | --- |
+| Initial debug | `8a51d492d6378b78eb2d2f49dc2608156c0fa947cd9dbdd9e664ba89945df81d` |
+| Calibrated release profile | `bccb1a7eac1500796d4bc36de7b2e21b8404da3f52f410761e8b347c65a53a87` |
+
+After deferring dictionary loading, the release profile helper with SHA-256
+`dfc8045db4fcaaa91e4e7ad2a3d768fdeba44bd5e32f54ab0d7b910d874a7baa`
+reproduced every recorded duration in the calibrated run.
+
+After `make build`, reproduce the calibrated run with the following command.
+
+```sh
+python3 tools/audit_speech_rates.py target/release/omnivox \
+  --target clarus=en-us:adult-male-1 \
+  --rates 0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1,1.2,1.5,2 \
+  --repetitions 3 --json-output target/rate-audit-clarus.json
+```
+
+At host rate `0.1`, calibration reduced the difference from 3.8% to 0.2%.
+The largest difference through `1.5` was 1.95% or less. At `2.0`, the native
+maximum yielded 1,703 WPM against 2,242 for Eloquence. These figures describe
+the duration of this passage. They do not measure intelligibility.
+
+## Retained TGSpeechBox rate audit
 
 These reports support the TGSpeechBox calibration accepted in ADR 0002. All
 three use the standard 22-word English corpus from `tools/audit_speech_rates.py`

@@ -721,6 +721,30 @@ failure isolation therefore applies when the main configuration remains valid;
 explicit launch overrides require their referenced registration. Runtime-file
 selection remains the adapter's responsibility.
 
+### Clarus
+
+The reserved ID `clarus` uses `clarus/omnivox-clarus-helper` beside the
+server, then the adjacent executable of the same name. On Windows both
+names end in `.exe`. Set `OMNIVOX_CLARUS_HELPER` to override the executable.
+The helper includes its own language packs.
+
+With no arguments the helper uses natural speech. To select crisp consonants
+use `["--clarity", "1"]`. For full clarity at high rates, merge this setting
+into `config.json` and restart Omnivox.
+
+```json
+{
+  "schema": 4,
+  "engine_overrides": {
+    "clarus": { "arguments": ["--clarity", "2"] }
+  }
+}
+```
+
+The option applies to every Clarus voice. Remove the override or use
+`["--clarity", "0"]` to restore natural speech. Other arguments cause
+the helper to reject startup. See the [Clarus guide](../engines/clarus.md).
+
 ### OpenEVV on Windows
 
 The Windows server reserves `openevv` and uses a separate instance of

@@ -20,6 +20,7 @@ The English calibration used the standard corpus in
 | Flite | built-in `cmu_us_slt` |
 | Piper | locked CI-only `en_US-kristin-medium` model |
 | TGSpeechBox | Adam, `en-us` |
+| Clarus | `en-us:adult-male-1`, natural clarity |
 
 RuTTS was measured with both built-in voices and a 17-word Russian corpus.
 Calibrated eSpeak Russian is its same-language anchor through host rate `0.8`.
@@ -50,6 +51,14 @@ versus the reference 846.9 WPM. The retained
 [Eloquence reference](../rate-audits/2026-09-03-eloquence-v1-reference.json), and
 [calibrated result](../rate-audits/2026-09-03-tgspeechbox-after.json) record the
 complete curve and executable/corpus hashes.
+
+The [Clarus audit](../rate-audits/README.md#clarus) measured 186.1 WPM at
+host rate `0.5` on Linux x64. The helper interpolates linearly between these
+host and native rate pairs, then rounds to the nearest native integer.
+
+| Host rate | 0 | 0.1 | 0.2 | 1.5 | 2.0 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Clarus | 20 | 30 | 42 | 185 | 250 |
 
 The equivalent Russian acceptance illustrates the shared-language anchor:
 

@@ -9,6 +9,7 @@ members = [
     "omnivox-helper-host",
     "omnivox-mbrola-helper",
     "linux-helpers",
+    "omnivox-clarus-helper",
     "omnivox-flite-helper",
     "omnivox-flite-sys",
     "omnivox-piper-helper",

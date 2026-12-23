@@ -338,6 +338,7 @@ where
         &self,
         request_id: u64,
         body: native::ResponseBody,
+        active: Option<&ActiveSynthesis>,
     ) -> Result<(), HelperServerError> {
         let response = native::Response {
             protocol_version: native::PROTOCOL_VERSION,
@@ -345,18 +346,20 @@ where
             body,
         };
         response.validate()?;
-        write_frame(&mut *self.writer.lock().unwrap(), &response)?;
+        if let Some(mut writer) = self.response_writer(active) {
+            write_frame(&mut *writer, &response)?;
+        }
         Ok(())
     }
 
     fn send_native_started(
         &self,
-        request_id: u64,
+        active: &ActiveSynthesis,
         actual_voice_id: String,
         native_application: Option<native::NativeApplication>,
     ) -> Result<(), HelperServerError> {
         self.send_native(
-            request_id,
+            active.request_id,
             native::ResponseBody::SynthesisStarted {
                 format: HelperAudioFormat {
                     sample_rate: STANDARD_SAMPLE_RATE,
@@ -366,6 +369,7 @@ where
                 actual_voice_id,
                 native_application,
             },
+            Some(active),
         )
     }
 
@@ -407,6 +411,7 @@ where
                         self.send_native(
                             id,
                             native::ResponseBody::EngineParametersV1 { engine_id, result },
+                            None,
                         )?;
                         Ok(HandleOutcome::Continue)
                     }
@@ -423,6 +428,7 @@ where
                         self.send_native(
                             id,
                             native::ResponseBody::VoiceParametersExplainedV1 { result },
+                            None,
                         )?;
                         Ok(HandleOutcome::Continue)
                     }
@@ -617,7 +623,7 @@ where
             && self.descriptor.capabilities.audio_output == AudioOutputMode::StreamingPcm;
         if !progressive && protocol_version != native::PROTOCOL_VERSION {
             if let Err(error) =
-                self.send_synthesis_started(request_id, protocol_version, voice_id.clone())
+                self.send_synthesis_started(&active, protocol_version, voice_id.clone())
             {
                 self.clear_active(request_id);
                 return Err(RemoteFault::internal(error));
@@ -662,12 +668,8 @@ where
                 (self.engine.synthesize(&request)?, None)
             };
             if protocol_version == native::PROTOCOL_VERSION {
-                self.send_native_started(
-                    active.request_id,
-                    request.settings.voice.clone(),
-                    receipt,
-                )
-                .map_err(|e| TtsError::SynthesisFailed(e.to_string()))?;
+                self.send_native_started(&active, request.settings.voice.clone(), receipt)
+                    .map_err(|e| TtsError::SynthesisFailed(e.to_string()))?;
             }
             Ok(result)
         }));
@@ -766,12 +768,12 @@ where
 
     fn send_synthesis_started(
         &self,
-        request_id: u64,
+        active: &ActiveSynthesis,
         protocol_version: u16,
         actual_voice_id: String,
     ) -> Result<(), HelperServerError> {
-        self.send(
-            Some(request_id),
+        self.send_progress(
+            active,
             protocol_version,
             HelperResponseBody::SynthesisStarted {
                 format: HelperAudioFormat {
@@ -819,8 +821,8 @@ where
             }
             let chunk = HelperPcmChunk::from_bytes(sequence as u32, &bytes)
                 .map_err(|error| TtsError::SynthesisFailed(error.to_string()))?;
-            self.send(
-                Some(active.request_id),
+            self.send_progress(
+                active,
                 protocol_version,
                 HelperResponseBody::AudioChunk { chunk },
             )
@@ -829,8 +831,8 @@ where
 
         let markers = helper_markers(&result)?;
         if !markers.is_empty() {
-            self.send(
-                Some(active.request_id),
+            self.send_progress(
+                active,
                 protocol_version,
                 HelperResponseBody::Markers { markers },
             )
@@ -925,17 +927,59 @@ where
         protocol_version: u16,
         body: HelperResponseBody,
     ) -> Result<(), HelperServerError> {
-        let response = HelperResponse {
-            protocol_version,
-            request_id,
-            body,
-        };
-        if protocol_version == native::PROTOCOL_VERSION {
+        self.write_response(
+            HelperResponse {
+                protocol_version,
+                request_id,
+                body,
+            },
+            None,
+        )
+    }
+
+    fn send_progress(
+        &self,
+        active: &ActiveSynthesis,
+        protocol_version: u16,
+        body: HelperResponseBody,
+    ) -> Result<(), HelperServerError> {
+        self.write_response(
+            HelperResponse {
+                protocol_version,
+                request_id: Some(active.request_id),
+                body,
+            },
+            Some(active),
+        )
+    }
+
+    // A cancellation can arrive during PCM conversion or while waiting for
+    // stdout. Recheck under the same lock that serializes CancelAccepted.
+    // Control and terminal responses must still pass after cancellation.
+    fn response_writer(
+        &self,
+        active: Option<&ActiveSynthesis>,
+    ) -> Option<std::sync::MutexGuard<'_, W>> {
+        let writer = self.writer.lock().unwrap();
+        if active.is_some_and(|synthesis| synthesis.cancelled.is_cancelled()) {
+            return None;
+        }
+        Some(writer)
+    }
+
+    fn write_response(
+        &self,
+        response: HelperResponse,
+        active: Option<&ActiveSynthesis>,
+    ) -> Result<(), HelperServerError> {
+        if response.protocol_version == native::PROTOCOL_VERSION {
             native::validate_shared_response(&response)?;
         } else {
             response.validate()?;
         }
-        write_frame(&mut *self.writer.lock().unwrap(), &response)?;
+        if let Some(mut writer) = self.response_writer(active) {
+            write_frame(&mut *writer, &response)?;
+        }
         Ok(())
     }
 }
@@ -1007,15 +1051,11 @@ where
                 )?;
             }
             self.runtime
-                .send_native_started(self.active.request_id, actual_voice_id, receipt)
+                .send_native_started(self.active, actual_voice_id, receipt)
                 .map_err(|e| TtsError::SynthesisFailed(e.to_string()))?;
         } else {
             self.runtime
-                .send_synthesis_started(
-                    self.active.request_id,
-                    self.protocol_version,
-                    actual_voice_id,
-                )
+                .send_synthesis_started(self.active, self.protocol_version, actual_voice_id)
                 .map_err(|e| TtsError::SynthesisFailed(e.to_string()))?;
         }
         self.started = true;
@@ -1115,8 +1155,8 @@ where
             let chunk = HelperPcmChunk::from_bytes(self.next_sequence, &bytes)
                 .map_err(|error| TtsError::SynthesisFailed(error.to_string()))?;
             self.runtime
-                .send(
-                    Some(self.active.request_id),
+                .send_progress(
+                    self.active,
                     self.protocol_version,
                     HelperResponseBody::AudioChunk { chunk },
                 )
@@ -1176,8 +1216,8 @@ where
             self.last_marker_offset = Some(marker.frame_offset);
         }
         self.runtime
-            .send(
-                Some(self.active.request_id),
+            .send_progress(
+                self.active,
                 self.protocol_version,
                 HelperResponseBody::Markers { markers },
             )
@@ -1802,6 +1842,55 @@ mod tests {
             response.body,
             HelperResponseBody::SynthesisCompleted { frame_count: 0 }
         )));
+    }
+
+    #[test]
+    fn prepared_frames_cannot_follow_an_accepted_cancel() {
+        let writer = SharedWriter::default();
+        let runtime = HelperRuntime::new(
+            Arc::new(ProgressiveEngine::new()),
+            writer.clone(),
+            "Test helper".into(),
+            "1".into(),
+        )
+        .unwrap();
+        let active = ActiveSynthesis {
+            request_id: 2,
+            cancelled: SynthesisCancellationToken::new(),
+        };
+        runtime.state.lock().unwrap().active = Some(active.clone());
+        let mut sink =
+            ProgressiveWireSink::new(&runtime, HELPER_PROTOCOL_V5, &active, "voice".into());
+        // The worker has checked the token and prepared a frame. The command
+        // thread wins the writer lock before that frame reaches stdout.
+        sink.ensure_active().unwrap();
+        let chunk = HelperPcmChunk::from_bytes(0, &[0, 0, 0, 0]).unwrap();
+        runtime.handle_cancel(3, 2, HELPER_PROTOCOL_V5).unwrap();
+        sink.ensure_started("voice".into()).unwrap();
+        runtime
+            .send_progress(
+                &active,
+                HELPER_PROTOCOL_V5,
+                HelperResponseBody::AudioChunk { chunk },
+            )
+            .unwrap();
+        runtime
+            .finish_synthesis(
+                HELPER_PROTOCOL_V5,
+                &active,
+                HelperResponseBody::SynthesisCompleted { frame_count: 1 },
+            )
+            .unwrap();
+        let responses = writer.responses();
+        assert_eq!(responses.len(), 2);
+        assert!(matches!(
+            responses[0].body,
+            HelperResponseBody::CancelAccepted { .. }
+        ));
+        assert!(matches!(
+            responses[1].body,
+            HelperResponseBody::SynthesisCancelled
+        ));
     }
 
     #[test]

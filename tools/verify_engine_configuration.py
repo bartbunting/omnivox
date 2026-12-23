@@ -25,7 +25,7 @@ from verify_release import read_wav
 
 ROOT = Path(__file__).resolve().parents[1]
 SHIPPED = ["espeak", "winrt", "macos", "piper", "rhvoice", "flite", "rutts",
-           "tgspeechbox", "eloquence", "openevv", "dectalk", "mbrola"]
+           "tgspeechbox", "clarus", "eloquence", "openevv", "dectalk", "mbrola"]
 
 
 def main():

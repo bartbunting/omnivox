@@ -309,7 +309,7 @@ def synthesize(
                             f"{resolution!r} for {anchor_support!r} support"
                         )
                     resolved_anchors[expected_anchor] = resolved
-                if anchor_support == "exact" and engine_id == "tgspeechbox":
+                if anchor_support == "exact" and engine_id in ("tgspeechbox", "clarus"):
                     start_frame = resolved_anchors[f"start-{iteration}"]["frame_offset"]
                     middle_frame = resolved_anchors[f"middle-{iteration}"]["frame_offset"]
                     end_frame = resolved_anchors[f"end-{iteration}"]["frame_offset"]

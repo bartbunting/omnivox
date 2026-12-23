@@ -129,7 +129,7 @@ def main():
                        if not key.startswith("OMNIVOX_") and key != "ESPEAK_NG_DATA"}
         if windows and os.environ.get("ESPEAK_NG_DATA"):
             environment["ESPEAK_NG_DATA"] = os.environ["ESPEAK_NG_DATA"]
-        for name in ["PIPER", "FLITE", "RHVOICE", "RUTTS", "TGSPEECHBOX", "ELOQUENCE", "DECTALK"]:
+        for name in ["PIPER", "FLITE", "RHVOICE", "RUTTS", "CLARUS", "TGSPEECHBOX", "ELOQUENCE", "DECTALK"]:
             environment[f"OMNIVOX_{name}_HELPER"] = native(temporary / "absent-helper", windows)
         environment["OMNIVOX_FLITE_HELPER"] = native(args.flite_helper.resolve(), windows)
         if args.piper_helper:

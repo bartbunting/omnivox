@@ -158,6 +158,11 @@ pub const ENGINES: &[ShippedEngine] = &[
         helper_environment: Some("OMNIVOX_TGSPEECHBOX_HELPER"),
     },
     ShippedEngine {
+        id: "clarus",
+        in_process: false,
+        helper_environment: Some("OMNIVOX_CLARUS_HELPER"),
+    },
+    ShippedEngine {
         id: "eloquence",
         in_process: false,
         helper_environment: Some("OMNIVOX_ELOQUENCE_HELPER"),

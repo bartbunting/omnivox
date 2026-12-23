@@ -5,6 +5,7 @@
   accepted on 2026-10-09, replaces the TGSpeechBox separate experimental,
   Windows-only distribution restriction. Process isolation and licensing
   requirements remain in force.
+- Extended by [ADR 0022](0022-bundled-clarus.md) for the isolated Clarus helper.
 - Consolidated: 2026-09-27 from the existing accepted process and companion policies.
 - Related: [Progressive synthesis](0003-progressive-audio-and-markers.md),
   [managed voices](0007-managed-voice-lifecycle.md).

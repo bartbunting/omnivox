@@ -162,6 +162,19 @@ database. A corresponding-source artifact contains the pinned upstream archive
 and exact Omnivox integration used to build the helper. See the
 [RuTTS companion guide](engines/rutts.md).
 
+## Clarus integration
+
+Development builds pin [Clarus 1.0.0](https://github.com/Mudb0y/clarus/tree/cca7e8878479d2bbd3abaaedf2e59380eaabd10c)
+and link it into `omnivox-clarus-helper`. Upstream supplies an MIT licence
+for the code and separate [data notices](https://github.com/Mudb0y/clarus/blob/cca7e8878479d2bbd3abaaedf2e59380eaabd10c/NOTICE).
+The staged directory includes both projects' licence files, the upstream
+`NOTICE` and `notices/` tree, the [input checksums](../omnivox-clarus-helper/source-inputs.json)
+and the target and executable digest in `SOURCE-PROVENANCE.json`.
+
+Public packages exclude Clarus pending review of the provenance and terms
+of the measured rules, voice tables and dictionaries. See
+[ADR 0022](adr/0022-bundled-clarus.md) for release requirements.
+
 ## TGSpeechBox integration
 
 Generic archives and the Debian package include TGSpeechBox by default. Its

@@ -779,6 +779,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "omnivox-clarus-helper"
+version = "1.19.2"
+dependencies = [
+ "cc",
+ "omnivox-audio",
+ "omnivox-helper-host",
+ "omnivox-tts",
+]
+
+[[package]]
 name = "omnivox-cli"
 version = "1.19.2"
 dependencies = [

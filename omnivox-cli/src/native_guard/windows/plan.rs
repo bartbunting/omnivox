@@ -49,6 +49,7 @@ impl Plan {
                         | "flite"
                         | "rutts"
                         | "tgspeechbox"
+                        | "clarus"
                         | "eloquence"
                         | "dectalk"
                         | "rhvoice"

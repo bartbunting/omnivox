@@ -7,6 +7,17 @@
   "configuration_root": "/home/example/.config/omnivox",
   "registrations": [
     {
+      "engine_id": "clarus",
+      "origin": "shipped_helper",
+      "source": null,
+      "override_source": null,
+      "enabled": true,
+      "availability": {
+        "status": "unavailable",
+        "reason": "helper executable is not configured or installed"
+      }
+    },
+    {
       "engine_id": "dectalk",
       "origin": "shipped_helper",
       "source": null,
