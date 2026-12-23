@@ -82,6 +82,14 @@ def prepare(source: Path, zig: Path, target: str) -> Path:
     require(original.count(hook) == 1, "review the new Clarus static library build")
     build = original.replace(hook, '''b.step("omnivox", "Install the static library")
         .dependOn(&b.addInstallArtifact(static, .{}).step);''')
+    if target.endswith("-windows-gnu"):
+        # The MinGW 12 build faults in clarus_scratch_mark on the first
+        # render with Zig's native TLS. Use the GNU runtime's per-thread
+        # storage for the scratch pointer, including on synthesis threads.
+        windows_flag = 'flags.append(arena, "-DWIN32_LEAN_AND_MEAN") catch @panic("OOM");'
+        require(build.count(windows_flag) == 1, "review the Clarus Windows compiler flags")
+        build = build.replace(windows_flag, windows_flag + '\n' +
+                              'flags.append(arena, "-femulated-tls") catch @panic("OOM");')
     dest = triple(target)
     if target.endswith(("-gnu", "-msvc")):
         dest += "-" + target.rsplit("-", 1)[1]
