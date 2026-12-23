@@ -382,8 +382,8 @@ with its profiles and language data. Bundling does not change engine preference.
 The [distribution decision](adr/0012-tgspeechbox-default-distribution.md)
 requires native qualification for each release target.
 The TGSpeechBox helper exposes additive voice texture and profile-relative
-brightness through helper 6; the other Rust helpers retain their existing
-negotiation until explicitly enabled. Catalogue
+brightness through helper 6. The Clarus helper uses the same protocol for
+wideband, clarity, head size, roughness and breathiness. Catalogue
 queries are bounded/read-only and connection/runtime scoped; they do not load all
 models or restart speech. Runtime replacement invalidates metadata qualification.
 The actual helper validates native application; marker-4 receipts describe the
@@ -444,7 +444,7 @@ Adapters retain platform-specific native ownership behind this common contract:
 | Flite | Serialized process-global runtime, selected SLT/external voices, progressive callbacks after native word-marker metadata is available. |
 | RuTTS | Lossless KOI8-R conversion and continuous conversion of signed 8-bit 10 kHz callbacks. No RuLex or markers; anchor-dependent work stays buffered. |
 | TGSpeechBox | Pinned eSpeak IPA frontend and native DSP share its dedicated process. Caller indexes give exact requested anchors, not general linguistic source ranges. |
-| [Clarus](adr/0022-bundled-clarus.md) | Local builds link the pinned library and language packs into a dedicated helper. It creates a native engine per utterance, forwards requested marks and converts mono PCM on one continuous clock. |
+| [Clarus](adr/0022-bundled-clarus.md) | Local builds link the pinned library and language packs into a dedicated helper. It retains one idle native engine, resets it before each new style, and discards it on a language change or native failure. It forwards requested marks on the audio clock. |
 | eSpeak NG | In-process callback PCM; native SSML marks with generated-text source maps for anchored requests, ordinary text path otherwise. |
 | macOS | Cocoa owns capture and native serialization; Rust drains a bounded callback queue through the common converter. Cancellation wakes backpressure waits; explicit native completion ends production. Unconfirmed retirement quarantines the owner. No native markers are advertised. |
 | Windows Eloquence/DECtalk | Separate x86 C# executables with restricted library loading and architecture/export checks. Qualified helper-6 controls extend the retained older protocol paths. Eloquence publishes indexes ahead of audio; DECtalk holds one native block to publish late indexes before its PCM. |

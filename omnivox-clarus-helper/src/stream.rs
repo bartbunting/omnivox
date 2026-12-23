@@ -1,4 +1,4 @@
-//! A single canonical sample clock for streaming and buffered synthesis.
+//! Keep anchors on the selected PCM clock. Only canonical sinks need a local resampler.
 use super::failed;
 use omnivox_audio::ProgressivePcmCanonicalizer;
 use omnivox_tts::helper_protocol::MAX_HELPER_SYNTHESIS_BYTES;
@@ -6,13 +6,16 @@ use omnivox_tts::{
     AnchorResolution, AudioBuffer, RequestedAnchor, ResolvedAnchor, SynthesisCancellationToken,
     SynthesisMarker, SynthesisRequest, SynthesisResult, SynthesisStreamCompletion,
     SynthesisStreamSink, SynthesisStreamStart, TtsError, MAX_SYNTHESIS_ANCHORS,
+    STANDARD_SAMPLE_RATE,
 };
 use std::collections::BTreeMap;
 
 pub struct Capture<'a> {
     sink: &'a mut dyn SynthesisStreamSink,
     cancellation: Option<&'a SynthesisCancellationToken>,
-    converter: ProgressivePcmCanonicalizer,
+    converter: Option<ProgressivePcmCanonicalizer>,
+    source_frames: u64,
+    source_limit: u64,
     groups: BTreeMap<usize, Vec<&'a RequestedAnchor>>,
     end: usize,
     next_mark: usize,
@@ -23,6 +26,7 @@ impl<'a> Capture<'a> {
     pub fn new(
         request: &'a SynthesisRequest,
         sink: &'a mut dyn SynthesisStreamSink,
+        sample_rate: u32,
     ) -> Result<Self, TtsError> {
         if request.anchors.len() > MAX_SYNTHESIS_ANCHORS {
             return Err(TtsError::InvalidParameter("too many anchors".into()));
@@ -37,11 +41,22 @@ impl<'a> Capture<'a> {
             }
             groups.entry(pos).or_default().push(anchor);
         }
+        let converter = if sink.select_mono_i16(sample_rate)? {
+            None
+        } else {
+            Some(ProgressivePcmCanonicalizer::new(sample_rate, 1).map_err(failed)?)
+        };
+        // Keep the same maximum playback duration even on the smaller wire
+        // format. Both native rates divide the canonical stereo rate exactly.
+        let source_limit = (MAX_HELPER_SYNTHESIS_BYTES as u64 / 4) * u64::from(sample_rate)
+            / u64::from(STANDARD_SAMPLE_RATE);
         Ok(Self {
             sink,
             groups,
             end: request.text.len(),
-            converter: ProgressivePcmCanonicalizer::new(11025, 1).map_err(failed)?,
+            converter,
+            source_frames: 0,
+            source_limit,
             cancellation: request.cancellation.as_ref(),
             next_mark: 1,
             error: None,
@@ -84,31 +99,32 @@ impl<'a> Capture<'a> {
             .groups
             .first_key_value()
             .ok_or_else(|| failed("unexpected mark"))?;
-        if id != self.next_mark || pos >= self.end || offset != self.converter.source_frames() {
+        if id != self.next_mark || pos >= self.end || offset != self.source_frames {
             return Err(failed("invalid native mark sequence or offset"));
         }
         self.next_mark += 1;
-        self.resolve(
-            pos,
-            self.converter
-                .canonical_frame_offset(offset)
-                .map_err(failed)?,
-        )
+        let frame = match &self.converter {
+            Some(converter) => converter.canonical_frame_offset(offset).map_err(failed)?,
+            None => offset,
+        };
+        self.resolve(pos, frame)
     }
     pub fn audio(&mut self, pcm: &[i16], offset: u64) -> Result<(), TtsError> {
         self.check()?;
-        if self.converter.source_frames() != offset {
+        if self.source_frames != offset || pcm.is_empty() {
             return Err(failed("discontinuous native PCM"));
         }
-        let frames = self
-            .converter
-            .canonical_frame_offset(offset + pcm.len() as u64)
-            .map_err(failed)?;
-        if frames > MAX_HELPER_SYNTHESIS_BYTES as u64 / 4 {
-            return Err(failed("PCM limit exceeded"));
+        self.source_frames = offset
+            .checked_add(pcm.len() as u64)
+            .filter(|&end| end <= self.source_limit)
+            .ok_or_else(|| failed("PCM limit exceeded"))?;
+        if let Some(converter) = &mut self.converter {
+            let windows = converter.push_interleaved_i16(pcm).map_err(failed)?;
+            self.emit(windows)
+        } else {
+            self.sink.audio_mono_i16(pcm)?;
+            self.check()
         }
-        let windows = self.converter.push_interleaved_i16(pcm).map_err(failed)?;
-        self.emit(windows)
     }
     fn emit(&mut self, windows: Vec<AudioBuffer>) -> Result<(), TtsError> {
         for window in windows {
@@ -121,9 +137,13 @@ impl<'a> Capture<'a> {
     }
     pub fn finish(mut self) -> Result<SynthesisStreamCompletion, TtsError> {
         self.check()?;
-        let windows = self.converter.finish().map_err(failed)?;
-        self.emit(windows)?;
-        let frame_count = self.converter.output_frames();
+        let frame_count = if let Some(mut converter) = self.converter.take() {
+            let windows = converter.finish().map_err(failed)?;
+            self.emit(windows)?;
+            converter.output_frames()
+        } else {
+            self.source_frames
+        };
         self.resolve(self.end, frame_count)?;
         if !self.groups.is_empty() {
             return Err(failed("missing requested marks"));

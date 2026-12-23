@@ -284,10 +284,18 @@ word/sentence/phoneme/native-index markers, control mapping, tracked playback
 completion, and process replacement after a helper crash.
 
 The engine-neutral Rust helper host and shared Windows C# host select
-progressive delivery only when they negotiate version 5 with an engine
+progressive delivery only when they negotiate version 5 or 6 with an engine
 advertising `streaming_pcm`. The same helpers downgrade their advertised mode
-to `buffered_pcm` and call the complete-result path for an older peer. Rust
-adapters supply canonical engine windows directly. RuTTS converts successive
+to `buffered_pcm` and call the complete-result path for an older peer.
+
+Rust adapters use canonical stereo windows by default. Before starting a
+stream, an adapter can offer signed 16-bit mono PCM to the sink. When accepted,
+the declared native rate governs every audio chunk, marker, requested anchor
+and completion count in that stream. Clarus uses 11,025 Hz or 22,050 Hz with
+wideband enabled. The worker converts the audio and offsets together. Buffered
+Clarus requests and sinks that decline the offer still receive 44,100 Hz stereo.
+
+RuTTS converts successive
 signed 8-bit 10 kHz native callbacks through one bounded stateful sinc converter
 before emitting those windows, so its native callback boundaries do not restart
 resampling. RHVoice and eSpeak also feed their callback PCM through continuous
@@ -309,9 +317,9 @@ Both native wire PCM and expanded canonical PCM remain subject to the ordinary
 
 The accepted [engine parameter contract](engine-voice-parameters.md) defines
 helper 6 catalogue queries, native synthesis settings and application evidence.
-The Rust parent offers 6 first; Eloquence and DECtalk can select it. Other
-helpers and missing-runtime Windows hosts retain 1–5 with unchanged request
-shapes. Ordinary speech does not depend on native support. Public native speech
+The Rust parent offers 6 first. Helpers without native controls can negotiate
+an earlier version with unchanged request shapes. Ordinary speech does not
+depend on native support. Public native speech
 operations and the Emacs editor negotiate the complete capability bundle;
 runtime qualification still determines which native controls are available.
 

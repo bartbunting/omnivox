@@ -1,18 +1,25 @@
 //! Clarus lives entirely inside this helper. No ECI, SSML or annotation input.
 mod native;
+mod parameters;
+mod settings;
 mod stream;
 
-use omnivox_helper_host::run_stdio;
+use omnivox_helper_host::run_stdio_with_parameters;
 use omnivox_tts::contracts::{
     buffered_post_synthesis_dimensions, AcssCapabilities, AnchorSupport, AudioOutputMode,
     Availability, CancellationSupport, ConcurrencyModel, EngineCapabilities, EngineDescriptor,
     EngineHealth, MarkerCapabilities, PhysicalVoiceId, TextRepertoire, VoiceDescriptor,
     VoiceGender,
 };
+use omnivox_tts::engine_parameters::{CatalogueError, CatalogueQuery, CatalogueResult};
+use omnivox_tts::helper_protocol::parameters::{
+    ExplanationResult, ExplanationSource, NativeApplication, VoiceParameters,
+};
 use omnivox_tts::{
     SynthesisRequest, SynthesisResult, SynthesisStreamCompletion, SynthesisStreamSink,
     SynthesisStreamStart, TtsEngine, TtsError, VoiceInfo, VoiceQuality,
 };
+use settings::{Options, Settings};
 use std::sync::Arc;
 
 const ID: &str = "clarus";
@@ -41,11 +48,12 @@ fn failed(error: impl std::fmt::Display) -> TtsError {
 struct Clarus {
     descriptor: EngineDescriptor,
     runtime: native::Runtime,
-    clarity: i32,
+    defaults: Settings,
+    parameters: parameters::ParameterState,
 }
 
 impl Clarus {
-    fn new(clarity: i32) -> Self {
+    fn new(defaults: Settings) -> Self {
         let mut voices = Vec::with_capacity(LANGUAGES.len() * PRESETS.len());
         for tag in LANGUAGES {
             for (id, name, gender) in PRESETS {
@@ -63,7 +71,12 @@ impl Clarus {
             descriptor: EngineDescriptor {
                 id: ID.to_owned(),
                 display_name: "Clarus".to_owned(),
-                version: Some(format!("{} (clarity {clarity})", native::version())),
+                version: Some(format!(
+                    "{} (clarity {}, {} Hz)",
+                    native::version(),
+                    defaults.clarity.name(),
+                    defaults.sample_rate()
+                )),
                 availability: Availability::Available,
                 health: EngineHealth::Healthy,
                 capabilities: EngineCapabilities {
@@ -91,8 +104,62 @@ impl Clarus {
                 espeak_variants: vec![],
             },
             runtime: native::Runtime::default(),
-            clarity,
+            defaults,
+            parameters: parameters::ParameterState::new(defaults),
         }
+    }
+
+    fn selection(&self, id: &str) -> Result<&VoiceDescriptor, TtsError> {
+        self.descriptor
+            .voices
+            .iter()
+            .find(|v| v.id.voice_id == id)
+            .ok_or_else(|| TtsError::VoiceNotFound(id.to_owned()))
+    }
+
+    fn stream(
+        &self,
+        request: &SynthesisRequest,
+        sink: &mut dyn SynthesisStreamSink,
+        style: Settings,
+        applied: impl FnOnce(),
+    ) -> Result<SynthesisStreamCompletion, TtsError> {
+        let id = request.voice_id_for_engine(ID)?;
+        let voice = self.selection(id)?;
+        let language = voice
+            .language
+            .as_deref()
+            .ok_or_else(|| failed("missing language"))?;
+        let (_, preset) = id.split_once(':').ok_or_else(|| failed("missing preset"))?;
+        let mut stream = stream::Capture::new(request, sink, style.sample_rate())?;
+        self.runtime
+            .render(request, language, preset, style, &mut stream, |stream| {
+                // The native setters have succeeded. Helper 6 requires a receipt
+                // before start, including when a request carries only anchors.
+                applied();
+                stream.start(SynthesisStreamStart {
+                    engine_id: ID.to_owned(),
+                    actual_voice: Some(voice.id.clone()),
+                    degraded_acss: request
+                        .normalized_acss
+                        .clone()
+                        .degrade_for(&self.descriptor.capabilities.acss)
+                        .omitted,
+                })
+            })?;
+        stream.finish()
+    }
+
+    fn buffered(
+        &self,
+        request: &SynthesisRequest,
+        style: Settings,
+    ) -> Result<SynthesisResult, TtsError> {
+        let mut sink = stream::Collector::default();
+        self.stream(request, &mut sink, style, || {})?;
+        let result = sink.0.ok_or_else(|| failed("missing stream start"))?;
+        result.validate(request)?;
+        Ok(result)
     }
 }
 
@@ -102,11 +169,7 @@ impl TtsEngine for Clarus {
     }
 
     fn synthesize(&self, request: &SynthesisRequest) -> Result<SynthesisResult, TtsError> {
-        let mut sink = stream::Collector::default();
-        self.synthesize_stream(request, &mut sink)?;
-        let result = sink.0.ok_or_else(|| failed("missing stream start"))?;
-        result.validate(request)?;
-        Ok(result)
+        self.buffered(request, self.defaults)
     }
 
     fn synthesize_stream(
@@ -114,33 +177,41 @@ impl TtsEngine for Clarus {
         request: &SynthesisRequest,
         sink: &mut dyn SynthesisStreamSink,
     ) -> Result<SynthesisStreamCompletion, TtsError> {
-        let id = request.voice_id_for_engine(ID)?;
-        let voice = self
-            .descriptor
-            .voices
-            .iter()
-            .find(|v| v.id.voice_id == id)
-            .ok_or_else(|| TtsError::VoiceNotFound(id.to_owned()))?;
-        let mut stream = stream::Capture::new(request, sink)?;
-        stream.start(SynthesisStreamStart {
-            engine_id: ID.to_owned(),
-            actual_voice: Some(voice.id.clone()),
-            degraded_acss: request
-                .normalized_acss
-                .clone()
-                .degrade_for(&self.descriptor.capabilities.acss)
-                .omitted,
-        })?;
-        if !request.text.is_empty() {
-            let language = voice
-                .language
-                .as_deref()
-                .ok_or_else(|| failed("missing language"))?;
-            let (_, preset) = id.split_once(':').ok_or_else(|| failed("missing preset"))?;
-            self.runtime
-                .render(request, language, preset, self.clarity, &mut stream)?;
-        }
-        stream.finish()
+        self.stream(request, sink, self.defaults, || {})
+    }
+
+    fn engine_parameters(&self, query: CatalogueQuery) -> Result<CatalogueResult, CatalogueError> {
+        self.parameters.query(self, query)
+    }
+
+    fn explain_voice_parameters(
+        &self,
+        source: ExplanationSource,
+    ) -> Result<ExplanationResult, CatalogueError> {
+        self.parameters.explain(self, source)
+    }
+
+    fn synthesize_with_parameters(
+        &self,
+        request: &SynthesisRequest,
+        parameters: &VoiceParameters,
+    ) -> Result<(SynthesisResult, NativeApplication), TtsError> {
+        let prepared = self.parameters.prepare(self, request, parameters)?;
+        let result = self.buffered(request, prepared.style)?;
+        Ok((result, self.parameters.applied(&prepared)))
+    }
+
+    fn synthesize_stream_with_parameters(
+        &self,
+        request: &SynthesisRequest,
+        parameters: &VoiceParameters,
+        sink: &mut dyn SynthesisStreamSink,
+        application: &mut dyn FnMut(&NativeApplication),
+    ) -> Result<SynthesisStreamCompletion, TtsError> {
+        let prepared = self.parameters.prepare(self, request, parameters)?;
+        self.stream(request, sink, prepared.style, || {
+            application(&self.parameters.applied(&prepared))
+        })
     }
 
     fn stop(&self) {
@@ -169,16 +240,22 @@ impl TtsEngine for Clarus {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    let clarity = match args.as_slice() {
-        [] => 0,
-        [flag, level] if flag == "--clarity" && matches!(level.as_str(), "0" | "1" | "2") => {
-            level.parse()?
+    let options = Options::parse(std::env::args().skip(1))?;
+    if let Some(language) = options.preload {
+        if let Err(error) = std::thread::Builder::new()
+            .name("clarus-preload".into())
+            .spawn(move || {
+                if let Err(error) = native::preload(language) {
+                    eprintln!("Clarus language preload failed: {error}");
+                }
+            })
+        {
+            // Preloading is optional. First use still opens the language.
+            eprintln!("Clarus could not start language preload: {error}");
         }
-        _ => return Err("expected --clarity 0, 1 or 2".into()),
-    };
-    run_stdio(
-        Arc::new(Clarus::new(clarity)),
+    }
+    run_stdio_with_parameters(
+        Arc::new(Clarus::new(options.defaults)),
         "Omnivox Clarus helper",
         env!("CARGO_PKG_VERSION"),
     )?;

@@ -728,22 +728,29 @@ server, then the adjacent executable of the same name. On Windows both
 names end in `.exe`. Set `OMNIVOX_CLARUS_HELPER` to override the executable.
 The helper includes its own language packs.
 
-With no arguments the helper uses natural speech. To select crisp consonants
-use `["--clarity", "1"]`. For full clarity at high rates, merge this setting
-into `config.json` and restart Omnivox.
+The default is natural clarity with wideband off and language packs
+loaded on demand. To preload US English, use adaptive clarity and enable
+wideband by default, merge the following into `config.json` and restart
+Omnivox. Any subset of these options can be used.
 
 ```json
 {
   "schema": 4,
   "engine_overrides": {
-    "clarus": { "arguments": ["--clarity", "2"] }
+    "clarus": { "arguments": ["--preload", "en-US", "--clarity", "auto", "--wideband"] }
   }
 }
 ```
 
-The option applies to every Clarus voice. Remove the override or use
-`["--clarity", "0"]` to restore natural speech. Other arguments cause
-the helper to reject startup. See the [Clarus guide](../engines/clarus.md).
+- `--preload TAG` prepares one of the 15 language packs in the background.
+  Use an exact language tag such as `en-GB`. Matching ignores case.
+- `--clarity` accepts `0` for natural, `1` for crisp, `2` for full or `auto`
+  for rate-dependent clarity.
+- `--wideband` enables the additional high frequencies.
+
+The helper rejects repeated flags, unknown options and invalid values.
+[Native voice controls](../engines/clarus.md#native-voice-controls) can
+override clarity and wideband per choice without restarting the helper.
 
 ### OpenEVV on Windows
 

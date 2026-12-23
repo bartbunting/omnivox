@@ -156,7 +156,7 @@ pub struct SynthesisMarker {
     pub value: Option<String>,
 }
 
-/// Metadata known before the first canonical PCM window is produced.
+/// Metadata known before the first PCM window is produced.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SynthesisStreamStart {
     pub engine_id: String,
@@ -164,18 +164,34 @@ pub struct SynthesisStreamStart {
     pub degraded_acss: Vec<AcssDimension>,
 }
 
-/// Metadata finalized after the last canonical PCM window.
+/// Metadata finalized after the last PCM window.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SynthesisStreamCompletion {
+    /// Frames on the stream's selected clock, canonical by default.
     pub frame_count: u64,
 }
 
-/// Consumer for one ordered, canonical progressive synthesis result.
+/// Consumer for one ordered progressive synthesis result.
 ///
 /// Engines call `start` exactly once, then supply non-empty audio windows and
 /// marker batches in playback order. Returning an error applies bounded
 /// backpressure or cancellation to the producer.
 pub trait SynthesisStreamSink {
+    /// Offer native signed mono PCM once, before `start`. On acceptance use
+    /// `audio_mono_i16` exclusively. All marker offsets, anchor offsets and the
+    /// completion frame count then use `sample_rate` for this stream.
+    /// On refusal continue with canonical stereo `audio` and canonical offsets.
+    fn select_mono_i16(&mut self, _sample_rate: u32) -> Result<bool, TtsError> {
+        Ok(false)
+    }
+
+    /// Emit a non-empty native window after successful selection and `start`.
+    fn audio_mono_i16(&mut self, _samples: &[i16]) -> Result<(), TtsError> {
+        Err(TtsError::SynthesisFailed(
+            "stream does not accept native mono PCM".into(),
+        ))
+    }
+
     fn start(&mut self, start: SynthesisStreamStart) -> Result<(), TtsError>;
     fn audio(&mut self, audio: AudioBuffer) -> Result<(), TtsError>;
     fn markers(
@@ -324,7 +340,7 @@ impl SynthesisResult {
         Ok(())
     }
 
-    fn rescale_timing(&mut self, source_rate: u32) {
+    pub(crate) fn rescale_timing(&mut self, source_rate: u32) {
         if source_rate == STANDARD_SAMPLE_RATE {
             return;
         }

@@ -207,7 +207,7 @@ pub trait TtsEngine: Send + Sync {
     /// Synthesize one structured request and report realized output metadata.
     fn synthesize(&self, request: &SynthesisRequest) -> Result<SynthesisResult, TtsError>;
 
-    /// Produce one structured request as ordered canonical PCM windows.
+    /// Produce ordered PCM windows, canonical unless the sink accepts native PCM.
     ///
     /// Buffered engines inherit this compatibility implementation. Engines
     /// advertising `streaming_pcm` override it and emit while native synthesis

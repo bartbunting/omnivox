@@ -33,26 +33,35 @@ int ov_clarus_voice(const char *tag, size_t index, const char **id,
     return 1;
 }
 
-int ov_clarus_open(const char *tag, const char *id, clarus_engine **out,
-                   int rate, float pitch, int range, int volume, int clarity) {
+// -1 retains the preset value. Reset before restoring a voice so a previous
+// style, cancelled sentence or change of output rate cannot affect this one.
+struct ov_clarus_settings {
+    int32_t rate, range, volume, clarity, head_size, roughness, breathiness;
+    int32_t sample_rate, wideband;
+    float pitch;
+};
+
+int ov_clarus_configure(clarus_engine *engine, const char *tag, const char *id,
+                        const struct ov_clarus_settings *s, int reuse) {
     const clarus_language *language = clarus_language_find(tag);
     if (!language || strcmp(language->tag, tag) != 0)
         return CLARUS_ERR_UNSUPPORTED;
     const clarus_voice *voice = clarus_language_find_voice(language, id);
     if (!voice || strcmp(voice->id, id) != 0)
         return CLARUS_ERR_NOT_FOUND;
-    int baseline = (int)(voice->pitch * pitch + 0.5f);
-    int rc = clarus_engine_new(tag, out);
-    if (!rc) rc = clarus_engine_set_voice(*out, voice);
-    if (!rc) rc = clarus_engine_set_param(*out, CLARUS_PARAM_RATE, rate);
-    if (!rc) rc = clarus_engine_set_param(*out, CLARUS_PARAM_PITCH, baseline > 100 ? 100 : baseline);
-    if (!rc && range >= 0) rc = clarus_engine_set_param(*out, CLARUS_PARAM_PITCH_RANGE, range);
-    if (!rc) rc = clarus_engine_set_param(*out, CLARUS_PARAM_VOLUME, volume);
-    if (!rc) rc = clarus_engine_set_param(*out, CLARUS_PARAM_CLARITY, clarity);
-    if (rc && *out) {
-        clarus_engine_free(*out);
-        *out = NULL;
-    }
+    int baseline = (int)(voice->pitch * s->pitch + 0.5f);
+    int rc = reuse ? clarus_engine_reset(engine) : CLARUS_OK;
+    if (!rc) rc = clarus_engine_set_voice(engine, voice);
+    if (!rc) rc = clarus_engine_set_param(engine, CLARUS_PARAM_RATE, s->rate);
+    if (!rc) rc = clarus_engine_set_param(engine, CLARUS_PARAM_PITCH, baseline > 100 ? 100 : baseline);
+    if (!rc && s->range >= 0) rc = clarus_engine_set_param(engine, CLARUS_PARAM_PITCH_RANGE, s->range);
+    if (!rc) rc = clarus_engine_set_param(engine, CLARUS_PARAM_VOLUME, s->volume);
+    if (!rc) rc = clarus_engine_set_param(engine, CLARUS_PARAM_CLARITY, s->clarity);
+    if (!rc && s->head_size >= 0) rc = clarus_engine_set_param(engine, CLARUS_PARAM_HEAD_SIZE, s->head_size);
+    if (!rc && s->roughness >= 0) rc = clarus_engine_set_param(engine, CLARUS_PARAM_ROUGHNESS, s->roughness);
+    if (!rc && s->breathiness >= 0) rc = clarus_engine_set_param(engine, CLARUS_PARAM_BREATHINESS, s->breathiness);
+    if (!rc) rc = clarus_engine_set_param(engine, CLARUS_PARAM_SAMPLE_RATE, s->sample_rate);
+    if (!rc) rc = clarus_engine_set_param(engine, CLARUS_PARAM_WIDEBAND, s->wideband);
     return rc;
 }
 
@@ -77,6 +86,6 @@ int ov_clarus_render(clarus_engine *engine, const char *text, size_t length,
     if (!rc && start < length)
         rc = clarus_engine_push_text(engine, text + start, length - start, 0);
     if (!rc) rc = clarus_engine_finish(engine);
-    clarus_engine_set_handler(engine, NULL, NULL);
-    return rc;
+    int detached = clarus_engine_set_handler(engine, NULL, NULL);
+    return rc ? rc : detached;
 }

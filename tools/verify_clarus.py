@@ -47,19 +47,28 @@ def verify(server: Path, working: Path) -> None:
     voice = "en-us:adult-male-1"
     check = invoke("--engine", "clarus", "--voice", voice, "--check")
     require(f"engine clarus, voice {voice}" in check, "wrong synthesiser or voice")
-    outputs = []
-    for clarity in (0, 1, 2):
-        if clarity:
-            (config / "config.json").write_text(json.dumps({
-                "schema": 4,
-                "engine_overrides": {"clarus": {"arguments": ["--clarity", str(clarity)]}},
-            }), encoding="utf-8")
-        output = working / f"clarity-{clarity}.wav"
-        invoke("--engine", "clarus", "--dump-wav", voice, str(output),
-               "The water is better today. Tell him to put it away.")
+    def render(name, arguments, rate="0.5"):
+        (config / "config.json").write_text(json.dumps({
+            "schema": 4,
+            "engine_overrides": {"clarus": {"arguments": arguments}},
+        }), encoding="utf-8")
+        output = working / f"{name}.wav"
+        invoke("--engine", "clarus", "--rate", rate, "--dump-wav", voice, str(output),
+               "The water is better today. Tell him to put it away. Six fresh fish.")
         read_wav(output, canonical=True)
-        outputs.append(output.read_bytes())
-    require(len(set(outputs)) == 3, "clarity settings did not produce distinct speech")
+        return output.read_bytes()
+
+    natural = render("natural", [])
+    crisp = render("crisp", ["--clarity", "1"])
+    full = render("full", ["--clarity", "2"])
+    wide = render("wide", ["--wideband", "--preload", "en-US"])
+    require(len({natural, crisp, full, wide}) == 4, "voice settings did not change speech")
+    require(render("preload", ["--preload", "en-US"]) == natural,
+            "preloading changed the default speech")
+    for rate, level in [("0.5", "0"), ("0.8", "1"), ("1.0", "2")]:
+        require(render(f"auto-{rate}", ["--clarity", "auto"], rate) ==
+                render(f"manual-{rate}", ["--clarity", level], rate),
+                f"wrong automatic clarity at {rate}")
 
 
 if __name__ == "__main__":
@@ -67,4 +76,4 @@ if __name__ == "__main__":
     parser.add_argument("server", type=Path)
     with tempfile.TemporaryDirectory(prefix="omnivox clarus ") as directory:
         verify(parser.parse_args().server.resolve(), Path(directory))
-    print("Clarus relocation, notices, voices, clarity and independent eSpeak checks passed.")
+    print("Clarus relocation, notices, voices, wideband, preload, clarity and independent eSpeak checks passed.")

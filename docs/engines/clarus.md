@@ -27,16 +27,53 @@ voice. Each ID combines a language tag and a preset. Eight presets in
 German, Spanish from Spain and Mexico, French from France and Canada,
 Italian, Polish, Japanese, Finnish, Brazilian Portuguese, Korean and
 Mandarin Chinese for mainland China and Taiwan. Listing voices uses the
-catalogue for the pinned build. The helper loads each dictionary the first
-time it speaks that language.
+catalogue for the pinned build. By default, the helper loads each dictionary the
+first time it speaks that language.
 
 You can change rate, pitch, pitch range and volume. US English Adult Male 1
 follows the [Eloquence reference](../rate-audits/README.md#clarus)
-within 2% at the measured rates through `1.5`. If consonants are hard
-to distinguish at speed, try [crisp or full clarity](../reference/engine-configuration.md#clarus).
-Clarity applies to all Clarus voices until you change the setting and restart.
+within 2% at the measured rates through `1.5`. For faster reading, try the
+controls below.
+
+## Native voice controls
+
+In Emacsvox, edit a voice choice that names Clarus. Open **Engine-specific
+settings** with `e` and expand **Voice-Quality**. Press Return on a setting
+to set a value. Use `P` to preview, `B` to compare with the original and
+`d` to return to the engine default. The same controls work independently
+for different voice choices. A new voice edit needs no engine restart.
+
+- **Wideband audio** adds synthesised frequencies above 5.5 kHz using
+  22,050 Hz mono output. Leave it off for the original 11,025 Hz sound.
+- **Consonant clarity** offers Natural, Crisp, Full and Auto. Auto uses
+  Natural below rate 0.70, Crisp from 0.70 and Full from 0.95. These are
+  experimental settings based on the requested Omnivox rate. Actual words
+  per minute vary with text and language.
+- **Head size** adjusts resonance. Higher values give a deeper sound
+  without changing the pitch setting.
+- **Roughness** controls how coarse the voice sounds.
+- **Breathiness** controls how much breath noise the voice has.
+
+The last three accept whole numbers from 0 to 100. Each preset has its
+own starting values. Choose a value with Return before using the arrow
+keys. Reset restores the preset, including after another style has spoken.
+Zero is a real setting.
+
+## Prepare one preferred language
+
+To reduce the first-use delay, set the [helper arguments](../reference/engine-configuration.md#clarus)
+to `["--preload", "en-US"]`, substituting your preferred language tag, and
+restart Omnivox. Each helper unpacks that language in the background. The
+first utterance can still wait if the language is loading. This does not
+change the selected voice or make other packs load early. With no preload
+setting, each language loads on first use.
 
 ## Build and verify
+
+The helper streams [native mono audio](../protocols/helper.md) and timing
+marks to the worker. The worker converts them to 44,100 Hz stereo for playback.
+At the standard rate this sends one eighth as much PCM as sending stereo
+playback audio. Wideband sends one quarter for the same duration.
 
 The first build downloads the [pinned inputs](../../omnivox-clarus-helper/source-inputs.json)
 and checks their SHA-256 digests. Zig 0.17.1 runs from `target/clarus-inputs/`.

@@ -613,6 +613,60 @@ pub(crate) struct HelperCompletedSynthesis {
     markers: Vec<HelperMarker>,
 }
 
+impl HelperCompletedSynthesis {
+    fn into_result(self, descriptor: &EngineDescriptor) -> Result<SynthesisResult, TtsError> {
+        let voice = PhysicalVoiceId::new(descriptor.id.clone(), self.actual_voice_id);
+        let (markers, anchors) = split_helper_markers(self.markers);
+        if descriptor.capabilities.audio_output != AudioOutputMode::StreamingPcm
+            || self.sample_rate == crate::STANDARD_SAMPLE_RATE
+        {
+            return SynthesisResult::from_native_i16(
+                descriptor.id.clone(),
+                Some(voice),
+                &self.samples,
+                self.sample_rate,
+                self.channels,
+                markers,
+                anchors,
+            );
+        }
+
+        // A caller collecting a progressive stream (e.g. WAV export) needs
+        // the same filter tail and clock as a live consumer. Bound the expanded
+        // size before allocating or resampling even a very low-rate input.
+        let failure = |e: omnivox_audio::AudioError| TtsError::SynthesisFailed(e.to_string());
+        let mut converter =
+            ProgressivePcmCanonicalizer::new(self.sample_rate, self.channels).map_err(failure)?;
+        let frames = (self.samples.len() / usize::from(self.channels)) as u64;
+        let output = converter.canonical_frame_offset(frames).map_err(failure)?;
+        if output
+            > (MAX_HELPER_SYNTHESIS_BYTES / size_of::<i16>() / usize::from(STANDARD_CHANNELS))
+                as u64
+        {
+            return Err(TtsError::SynthesisFailed(
+                HelperEngineError::SynthesisTooLarge.to_string(),
+            ));
+        }
+        let mut audio = AudioBuffer::empty();
+        audio
+            .samples
+            .try_reserve_exact(output as usize * usize::from(STANDARD_CHANNELS))
+            .map_err(|e| TtsError::SynthesisFailed(e.to_string()))?;
+        for chunk in self.samples.chunks(4096 * usize::from(self.channels)) {
+            for window in converter.push_interleaved_i16(chunk).map_err(failure)? {
+                audio.samples.extend(window.samples);
+            }
+        }
+        for window in converter.finish().map_err(failure)? {
+            audio.samples.extend(window.samples);
+        }
+        let mut result = SynthesisResult::new(descriptor.id.clone(), Some(voice), audio, markers);
+        result.anchors = anchors;
+        result.rescale_timing(self.sample_rate);
+        Ok(result)
+    }
+}
+
 fn split_helper_markers(markers: Vec<HelperMarker>) -> (Vec<SynthesisMarker>, Vec<ResolvedAnchor>) {
     let mut synthesis_markers = Vec::new();
     let mut anchors = Vec::new();
@@ -1892,18 +1946,7 @@ impl HelperTtsEngine {
             }
             match progress {
                 Some(HelperSynthesisResult::Completed(completed)) => {
-                    let actual_voice =
-                        PhysicalVoiceId::new(descriptor.id.clone(), completed.actual_voice_id);
-                    let (markers, anchors) = split_helper_markers(completed.markers);
-                    let mut result = SynthesisResult::from_native_i16(
-                        descriptor.id.clone(),
-                        Some(actual_voice),
-                        &completed.samples,
-                        completed.sample_rate,
-                        completed.channels,
-                        markers,
-                        anchors,
-                    )?;
+                    let mut result = completed.into_result(&descriptor)?;
                     result.resolve_anchors(
                         request,
                         descriptor.capabilities.markers.requested_anchors,

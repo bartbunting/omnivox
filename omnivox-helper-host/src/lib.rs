@@ -356,16 +356,13 @@ where
         &self,
         active: &ActiveSynthesis,
         actual_voice_id: String,
+        format: HelperAudioFormat,
         native_application: Option<native::NativeApplication>,
     ) -> Result<(), HelperServerError> {
         self.send_native(
             active.request_id,
             native::ResponseBody::SynthesisStarted {
-                format: HelperAudioFormat {
-                    sample_rate: STANDARD_SAMPLE_RATE,
-                    channels: STANDARD_CHANNELS,
-                    sample_format: HelperSampleFormat::PcmS16Le,
-                },
+                format,
                 actual_voice_id,
                 native_application,
             },
@@ -622,9 +619,12 @@ where
         let progressive = protocol_version >= HELPER_PROTOCOL_V5
             && self.descriptor.capabilities.audio_output == AudioOutputMode::StreamingPcm;
         if !progressive && protocol_version != native::PROTOCOL_VERSION {
-            if let Err(error) =
-                self.send_synthesis_started(&active, protocol_version, voice_id.clone())
-            {
+            if let Err(error) = self.send_synthesis_started(
+                &active,
+                protocol_version,
+                voice_id.clone(),
+                CANONICAL_PCM,
+            ) {
                 self.clear_active(request_id);
                 return Err(RemoteFault::internal(error));
             }
@@ -668,8 +668,13 @@ where
                 (self.engine.synthesize(&request)?, None)
             };
             if protocol_version == native::PROTOCOL_VERSION {
-                self.send_native_started(&active, request.settings.voice.clone(), receipt)
-                    .map_err(|e| TtsError::SynthesisFailed(e.to_string()))?;
+                self.send_native_started(
+                    &active,
+                    request.settings.voice.clone(),
+                    CANONICAL_PCM,
+                    receipt,
+                )
+                .map_err(|e| TtsError::SynthesisFailed(e.to_string()))?;
             }
             Ok(result)
         }));
@@ -771,16 +776,13 @@ where
         active: &ActiveSynthesis,
         protocol_version: u16,
         actual_voice_id: String,
+        format: HelperAudioFormat,
     ) -> Result<(), HelperServerError> {
         self.send_progress(
             active,
             protocol_version,
             HelperResponseBody::SynthesisStarted {
-                format: HelperAudioFormat {
-                    sample_rate: STANDARD_SAMPLE_RATE,
-                    channels: STANDARD_CHANNELS,
-                    sample_format: HelperSampleFormat::PcmS16Le,
-                },
+                format,
                 actual_voice_id,
             },
         )
@@ -984,6 +986,12 @@ where
     }
 }
 
+const CANONICAL_PCM: HelperAudioFormat = HelperAudioFormat {
+    sample_rate: STANDARD_SAMPLE_RATE,
+    channels: STANDARD_CHANNELS,
+    sample_format: HelperSampleFormat::PcmS16Le,
+};
+
 struct ProgressiveWireSink<'a, W> {
     runtime: &'a HelperRuntime<W>,
     protocol_version: u16,
@@ -992,6 +1000,7 @@ struct ProgressiveWireSink<'a, W> {
     native_application: Rc<RefCell<Option<native::NativeApplication>>>,
     native_parameters: Option<native::VoiceParameters>,
     started: bool,
+    format: HelperAudioFormat,
     next_sequence: u32,
     frame_count: u64,
     pcm_bytes: usize,
@@ -1017,6 +1026,7 @@ where
             native_application: Rc::new(RefCell::new(None)),
             native_parameters: None,
             started: false,
+            format: CANONICAL_PCM,
             next_sequence: 0,
             frame_count: 0,
             pcm_bytes: 0,
@@ -1051,14 +1061,83 @@ where
                 )?;
             }
             self.runtime
-                .send_native_started(self.active, actual_voice_id, receipt)
+                .send_native_started(self.active, actual_voice_id, self.format, receipt)
                 .map_err(|e| TtsError::SynthesisFailed(e.to_string()))?;
         } else {
             self.runtime
-                .send_synthesis_started(self.active, self.protocol_version, actual_voice_id)
+                .send_synthesis_started(
+                    self.active,
+                    self.protocol_version,
+                    actual_voice_id,
+                    self.format,
+                )
                 .map_err(|e| TtsError::SynthesisFailed(e.to_string()))?;
         }
         self.started = true;
+        Ok(())
+    }
+
+    fn write_pcm<T: Copy>(
+        &mut self,
+        samples: &[T],
+        channels: u16,
+        encode: impl Fn(T) -> i16,
+    ) -> Result<(), TtsError> {
+        self.ensure_active()?;
+        if !self.started {
+            return Err(TtsError::SynthesisFailed(
+                "progressive engine emitted audio before starting".to_owned(),
+            ));
+        }
+        if self.format.channels != channels || !samples.len().is_multiple_of(usize::from(channels))
+        {
+            return Err(TtsError::SynthesisFailed(
+                "PCM does not match the selected stream format".into(),
+            ));
+        }
+        if samples.is_empty() {
+            return Err(TtsError::SynthesisFailed(
+                "progressive engine emitted an empty audio window".to_owned(),
+            ));
+        }
+        let window_bytes = samples
+            .len()
+            .checked_mul(std::mem::size_of::<i16>())
+            .ok_or_else(|| TtsError::SynthesisFailed("helper PCM size overflowed".to_owned()))?;
+        self.pcm_bytes = self
+            .pcm_bytes
+            .checked_add(window_bytes)
+            .filter(|size| *size <= MAX_HELPER_SYNTHESIS_BYTES)
+            .ok_or_else(|| {
+                TtsError::SynthesisFailed(format!(
+                    "PCM exceeds the {MAX_HELPER_SYNTHESIS_BYTES}-byte helper limit"
+                ))
+            })?;
+
+        let samples_per_chunk = MAX_HELPER_AUDIO_CHUNK_BYTES / std::mem::size_of::<i16>();
+        for samples in samples.chunks(samples_per_chunk) {
+            self.ensure_active()?;
+            let mut bytes = Vec::with_capacity(samples.len() * std::mem::size_of::<i16>());
+            for sample in samples {
+                bytes.extend_from_slice(&encode(*sample).to_le_bytes());
+            }
+            let chunk = HelperPcmChunk::from_bytes(self.next_sequence, &bytes)
+                .map_err(|error| TtsError::SynthesisFailed(error.to_string()))?;
+            self.runtime
+                .send_progress(
+                    self.active,
+                    self.protocol_version,
+                    HelperResponseBody::AudioChunk { chunk },
+                )
+                .map_err(|error| TtsError::SynthesisFailed(error.to_string()))?;
+            self.next_sequence = self.next_sequence.checked_add(1).ok_or_else(|| {
+                TtsError::SynthesisFailed("helper PCM sequence overflowed".to_owned())
+            })?;
+        }
+        self.frame_count = self
+            .frame_count
+            .checked_add((samples.len() / usize::from(channels)) as u64)
+            .ok_or_else(|| TtsError::SynthesisFailed("helper frame count overflowed".to_owned()))?;
         Ok(())
     }
 
@@ -1118,58 +1197,31 @@ where
         self.ensure_started(actual_voice.voice_id)
     }
 
-    fn audio(&mut self, audio: AudioBuffer) -> Result<(), TtsError> {
+    fn select_mono_i16(&mut self, sample_rate: u32) -> Result<bool, TtsError> {
         self.ensure_active()?;
-        if !self.started {
+        if self.started || self.format != CANONICAL_PCM {
             return Err(TtsError::SynthesisFailed(
-                "progressive engine emitted audio before starting".to_owned(),
+                "PCM format must be selected once before stream start".into(),
             ));
         }
-        if audio.is_empty() {
-            return Err(TtsError::SynthesisFailed(
-                "progressive engine emitted an empty audio window".to_owned(),
-            ));
-        }
-        let window_bytes = audio
-            .samples
-            .len()
-            .checked_mul(std::mem::size_of::<i16>())
-            .ok_or_else(|| TtsError::SynthesisFailed("helper PCM size overflowed".to_owned()))?;
-        self.pcm_bytes = self
-            .pcm_bytes
-            .checked_add(window_bytes)
-            .filter(|size| *size <= MAX_HELPER_SYNTHESIS_BYTES)
-            .ok_or_else(|| {
-                TtsError::SynthesisFailed(format!(
-                    "PCM exceeds the {MAX_HELPER_SYNTHESIS_BYTES}-byte helper limit"
-                ))
-            })?;
+        let format = HelperAudioFormat {
+            sample_rate,
+            channels: 1,
+            sample_format: HelperSampleFormat::PcmS16Le,
+        };
+        format
+            .validate()
+            .map_err(|e| TtsError::InvalidParameter(e.to_string()))?;
+        self.format = format;
+        Ok(true)
+    }
 
-        let samples_per_chunk = MAX_HELPER_AUDIO_CHUNK_BYTES / std::mem::size_of::<i16>();
-        for samples in audio.samples.chunks(samples_per_chunk) {
-            self.ensure_active()?;
-            let mut bytes = Vec::with_capacity(samples.len() * std::mem::size_of::<i16>());
-            for sample in samples {
-                bytes.extend_from_slice(&f32_to_i16(*sample).to_le_bytes());
-            }
-            let chunk = HelperPcmChunk::from_bytes(self.next_sequence, &bytes)
-                .map_err(|error| TtsError::SynthesisFailed(error.to_string()))?;
-            self.runtime
-                .send_progress(
-                    self.active,
-                    self.protocol_version,
-                    HelperResponseBody::AudioChunk { chunk },
-                )
-                .map_err(|error| TtsError::SynthesisFailed(error.to_string()))?;
-            self.next_sequence = self.next_sequence.checked_add(1).ok_or_else(|| {
-                TtsError::SynthesisFailed("helper PCM sequence overflowed".to_owned())
-            })?;
-        }
-        self.frame_count = self
-            .frame_count
-            .checked_add(audio.frame_count() as u64)
-            .ok_or_else(|| TtsError::SynthesisFailed("helper frame count overflowed".to_owned()))?;
-        Ok(())
+    fn audio_mono_i16(&mut self, samples: &[i16]) -> Result<(), TtsError> {
+        self.write_pcm(samples, 1, std::convert::identity)
+    }
+
+    fn audio(&mut self, audio: AudioBuffer) -> Result<(), TtsError> {
+        self.write_pcm(&audio.samples, STANDARD_CHANNELS, f32_to_i16)
     }
 
     fn markers(
@@ -1723,6 +1775,58 @@ mod tests {
                 anchors: Some(Vec::new()),
             },
         )
+    }
+
+    #[test]
+    fn native_mono_preserves_signed_samples_and_rejects_format_changes() {
+        let writer = SharedWriter::default();
+        let runtime = HelperRuntime::new(
+            Arc::new(ImmediateEngine),
+            writer.clone(),
+            "Test helper".into(),
+            "1".into(),
+        )
+        .unwrap();
+        let active = ActiveSynthesis {
+            request_id: 1,
+            cancelled: SynthesisCancellationToken::new(),
+        };
+        let mut sink =
+            ProgressiveWireSink::new(&runtime, HELPER_PROTOCOL_V5, &active, "mock:test".into());
+        assert!(sink.select_mono_i16(0).is_err());
+        assert!(sink.select_mono_i16(11_025).unwrap());
+        assert!(sink.audio_mono_i16(&[1]).is_err());
+        assert!(sink.select_mono_i16(22_050).is_err());
+        sink.start(SynthesisStreamStart {
+            engine_id: "mock".into(),
+            actual_voice: Some(PhysicalVoiceId::new("mock", "mock:test")),
+            degraded_acss: vec![],
+        })
+        .unwrap();
+        assert!(sink.select_mono_i16(11_025).is_err());
+        assert!(sink.audio(AudioBuffer::new(vec![0.0; 2])).is_err());
+        assert!(sink.audio_mono_i16(&[]).is_err());
+        let mut pcm = vec![0; MAX_HELPER_AUDIO_CHUNK_BYTES / 2 - 1];
+        pcm.extend([i16::MIN, -1, 0, i16::MAX]);
+        sink.audio_mono_i16(&pcm).unwrap();
+        sink.complete(pcm.len() as u64).unwrap();
+        active.cancelled.cancel();
+        assert!(sink.audio_mono_i16(&[1]).is_err());
+        let frames = writer.responses();
+        assert_eq!(frames.len(), 3);
+        let HelperResponseBody::SynthesisStarted { format, .. } = frames[0].body else {
+            panic!("missing start");
+        };
+        assert_eq!((format.sample_rate, format.channels), (11_025, 1));
+        let mut received = Vec::new();
+        for (index, frame) in frames[1..].iter().enumerate() {
+            let HelperResponseBody::AudioChunk { chunk } = &frame.body else {
+                panic!("missing chunk");
+            };
+            assert_eq!(chunk.sequence, index as u32);
+            received.extend(chunk.decode_samples().unwrap());
+        }
+        assert_eq!(received, pcm);
     }
 
     #[test]

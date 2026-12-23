@@ -1,6 +1,6 @@
 //! The synthesis thread alone owns each engine. Stop can borrow the pointer
 //! under the active lock only for Clarus's thread-safe, non-blocking cancel.
-use super::{failed, stream::Capture};
+use super::{failed, settings::Settings, stream::Capture};
 use omnivox_tts::{SynthesisRequest, TtsError};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -39,15 +39,14 @@ unsafe extern "C" {
         name: *mut *const c_char,
         gender: *mut i32,
     ) -> c_int;
-    fn ov_clarus_open(
+    fn clarus_language_find(tag: *const c_char) -> *const c_void;
+    fn clarus_engine_new(tag: *const c_char, out: *mut *mut c_void) -> c_int;
+    fn ov_clarus_configure(
+        engine: *mut c_void,
         tag: *const c_char,
         id: *const c_char,
-        out: *mut *mut c_void,
-        rate: c_int,
-        pitch: f32,
-        range: c_int,
-        volume: c_int,
-        clarity: c_int,
+        settings: *const NativeSettings,
+        reuse: c_int,
     ) -> c_int;
     fn ov_clarus_render(
         engine: *mut c_void,
@@ -103,38 +102,84 @@ pub fn profiles(language: &str) -> Result<Vec<(String, String, bool)>, TtsError>
     Ok(profiles)
 }
 
-struct Handle(*mut c_void);
-// Only the synthesis thread creates, renders and drops a Handle. Another
-// thread may call cancel while holding the lock, which prevents freeing it.
+/// Lookup unpacks just this language into the library's shared, thread-safe
+/// cache. It never opens a voice, synthesises audio or changes the default.
+pub fn preload(language: &str) -> Result<(), TtsError> {
+    let tag = CString::new(language).map_err(failed)?;
+    if unsafe { clarus_language_find(tag.as_ptr()) }.is_null() {
+        return Err(failed("cannot preload language"));
+    }
+    Ok(())
+}
+
+#[repr(C)]
+struct NativeSettings {
+    rate: i32,
+    range: i32,
+    volume: i32,
+    clarity: i32,
+    head_size: i32,
+    roughness: i32,
+    breathiness: i32,
+    sample_rate: i32,
+    wideband: i32,
+    pitch: f32,
+}
+
+struct Handle {
+    raw: *mut c_void,
+    language: CString,
+}
+// Clarus permits moving an idle engine between threads. The renderer owns
+// all other calls except cancel, protected against concurrent retirement.
 unsafe impl Send for Handle {}
 
 impl Drop for Handle {
     fn drop(&mut self) {
-        unsafe { clarus_engine_free(self.0) }
+        unsafe { clarus_engine_free(self.raw) }
     }
 }
 
 #[derive(Default)]
-pub struct Runtime(Mutex<Option<Handle>>);
+struct State {
+    active: Option<Handle>,
+    idle: Option<Handle>,
+    #[cfg(test)]
+    opens: usize,
+}
 
-struct Active<'a>(&'a Runtime);
+#[derive(Default)]
+pub struct Runtime(Mutex<State>);
+
+struct Active<'a> {
+    runtime: &'a Runtime,
+    reusable: bool,
+}
 impl Drop for Active<'_> {
     fn drop(&mut self) {
-        self.0.slot().take();
+        let mut state = self.runtime.slot();
+        let handle = state.active.take();
+        if self.reusable {
+            state.idle = handle;
+        }
     }
 }
 
 impl Runtime {
-    fn slot(&self) -> MutexGuard<'_, Option<Handle>> {
+    fn slot(&self) -> MutexGuard<'_, State> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
     pub fn stop(&self) {
-        if let Some(engine) = self.slot().as_ref() {
-            unsafe { clarus_engine_cancel(engine.0) }
+        if let Some(engine) = self.slot().active.as_ref() {
+            unsafe { clarus_engine_cancel(engine.raw) }
         }
     }
     pub fn busy(&self) -> bool {
-        self.slot().is_some()
+        self.slot().active.is_some()
+    }
+    #[cfg(test)]
+    pub fn opens(&self) -> usize {
+        self.slot().opens
     }
 
     pub fn render(
@@ -142,9 +187,11 @@ impl Runtime {
         request: &SynthesisRequest,
         language: &str,
         preset: &str,
-        clarity: i32,
+        style: Settings,
         stream: &mut Capture<'_>,
+        start: impl FnOnce(&mut Capture<'_>) -> Result<(), TtsError>,
     ) -> Result<(), TtsError> {
+        stream.check()?;
         let tag = CString::new(language).map_err(failed)?;
         let id = CString::new(preset).map_err(failed)?;
         let settings = &request.settings;
@@ -153,34 +200,59 @@ impl Runtime {
                 "Clarus requires finite pitch and volume".into(),
             ));
         }
-        let rate = native_rate(settings.rate);
-        let range = request
-            .normalized_acss
-            .pitch_range
-            .map_or(-1, |value| (100.0 * value.clamp(0., 1.)).round() as i32);
-        let volume = (settings.volume.clamp(0., 1.) * 100.).round() as i32;
-        let mut raw = ptr::null_mut();
+        let controls = NativeSettings {
+            rate: native_rate(settings.rate),
+            range: request
+                .normalized_acss
+                .pitch_range
+                .map_or(-1, |value| (100.0 * value.clamp(0., 1.)).round() as i32),
+            volume: (settings.volume.clamp(0., 1.) * 100.).round() as i32,
+            clarity: style.clarity.level(settings.rate),
+            head_size: style.head_size.unwrap_or(-1),
+            roughness: style.roughness.unwrap_or(-1),
+            breathiness: style.breathiness.unwrap_or(-1),
+            sample_rate: style.sample_rate() as i32,
+            wideband: style.wideband.into(),
+            pitch: settings.pitch.clamp(0.5, 2.),
+        };
+        // Opening a language may take time. Never hold the cancellation
+        // lock while opening, resetting or calling an engine callback.
+        let cached = self.slot().idle.take().filter(|h| h.language == tag);
+        let reuse = cached.is_some();
+        let handle = if let Some(handle) = cached {
+            handle
+        } else {
+            let mut raw = ptr::null_mut();
+            check(unsafe { clarus_engine_new(tag.as_ptr(), &mut raw) })?;
+            #[cfg(test)]
+            {
+                self.slot().opens += 1;
+            }
+            Handle { raw, language: tag }
+        };
+        let raw = handle.raw;
         check(unsafe {
-            ov_clarus_open(
-                tag.as_ptr(),
+            ov_clarus_configure(
+                raw,
+                handle.language.as_ptr(),
                 id.as_ptr(),
-                &mut raw,
-                rate,
-                settings.pitch.clamp(0.5, 2.),
-                range,
-                volume,
-                clarity,
+                &controls,
+                reuse.into(),
             )
         })?;
-        let handle = Handle(raw);
         {
-            let mut active = self.slot();
-            if active.is_some() {
+            let mut state = self.slot();
+            if state.active.is_some() {
                 return Err(failed("concurrent synthesis"));
             }
-            *active = Some(handle);
+            state.active = Some(handle);
         }
-        let _active = Active(self);
+        let mut active = Active {
+            runtime: self,
+            reusable: false,
+        };
+        stream.check()?;
+        start(stream)?;
         stream.check()?;
         let offsets = stream.offsets();
         // All inputs and the exclusively borrowed callback context live until
@@ -199,7 +271,10 @@ impl Runtime {
         if let Some(error) = stream.error.take() {
             return Err(error);
         }
-        check(status)
+        check(status)?;
+        stream.check()?;
+        active.reusable = true;
+        Ok(())
     }
 }
 
