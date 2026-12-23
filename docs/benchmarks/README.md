@@ -37,6 +37,7 @@ acceptance on every platform.
 
 | Concern | Retained comparison / reproduction source | Measurement boundary |
 | --- | --- | --- |
+| Clarus, Eloquence and OpenEVV | [Windows response and helper performance](2026-12-23-clarus-windows.md) | Time to start speech and resume after Stop through WSL, paragraph completion, CPU time and memory. |
 | OpenEVV letter clicks | [A click in lowercase o](2026-12-23-openevv-peaks.md) | Matched Windows x86 helper samples, marker positions and processed audio with the original and locally corrected OpenEVV DLLs. |
 | Built-in OpenEVV bridge | [Response with the corrected DLL](2026-12-23-openevv-bridge.md) | Lowercase o, a sentence, code and replacement speech from the Windows worker at rate 0.66. |
 | Windows Eloquence and OpenEVV | [Switching, interruption and speech rate](2026-12-23-openevv-windows.md) | WSL to Windows, both engines in one worker. First source, replacement after Stop, helper PCM, resource samples and generated speech duration. |
