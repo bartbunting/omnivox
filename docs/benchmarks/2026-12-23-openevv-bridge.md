@@ -29,7 +29,7 @@ handling, Emacs and speaker output.
 
 Use the [same Windows and WSL setup](2026-12-23-openevv-windows.md#repeat-the-comparison)
 and [voice-switching harness](data/2026-12-23-openevv-windows/compare.py).
-This run selected the [built-in bridge](../../windows-helpers/README.md#openevv)
+This run selected the historical bridge from revision `36d74013`
 through `OMNIVOX_OPENEVV_DLL` and replaced the harness's letter A with
 lowercase o. The helper tests use the same DLL and helper binary.
 

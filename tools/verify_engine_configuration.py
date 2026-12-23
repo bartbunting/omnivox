@@ -25,7 +25,7 @@ from verify_release import read_wav
 
 ROOT = Path(__file__).resolve().parents[1]
 SHIPPED = ["espeak", "winrt", "macos", "piper", "rhvoice", "flite", "rutts",
-           "tgspeechbox", "clarus", "eloquence", "openevv", "dectalk", "mbrola"]
+           "tgspeechbox", "clarus", "eloquence", "dectalk", "mbrola"]
 
 
 def main():
@@ -211,7 +211,7 @@ def main():
         assert activation == prepared["activation_id"] == initial["activation_id"]
         assert retained["engines"]["audio"] == dict(backend="null", target="left", pulse_latency_ms=45)
         assert retained["engines"]["speech"] == dict(max_chunk_words=3)
-        assert retained["engines"]["schema"] == 8
+        assert retained["engines"]["schema"] == 9
         assert retained["engines"]["punctuation"]["some"]["’"] == "curly quote"
         assert retained["engines"]["punctuation"]["some"]["$"] is None
         assert retained["engines"]["speech_defaults"]["voice"] == "saved"
@@ -219,9 +219,7 @@ def main():
         assert "engine_configuration_v1" in first.request("capabilities", control=True)["features"]
         first_ack = first.request("engine_configuration_status_v1", control=True)
         assert first_ack["activation_id"] == activation
-        openevv = next(row for row in first_ack["registrations"] if row["engine_id"] == "openevv")
-        assert openevv["origin"] == "shipped_helper" and not openevv["enabled"], openevv
-        assert openevv["availability"]["status"] == "unavailable", openevv
+        assert all(row["engine_id"] != "openevv" for row in first_ack["registrations"])
         # Windows canonicalization may add the native verbatim path prefix.
         assert local(first_ack["configuration_root"]).resolve() == configuration.resolve(), first_ack
         registration = next(row for row in first_ack["registrations"] if row["engine_id"] == "org.fixture")

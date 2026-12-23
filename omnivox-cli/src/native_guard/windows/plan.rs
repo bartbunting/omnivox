@@ -32,15 +32,6 @@ impl Plan {
             .registrations()
             .filter(|entry| entry.enabled)
         {
-            // A reserved OpenEVV ID without a runtime has no launch plan.
-            // Configured OpenEVV remains outside the qualified guard profile.
-            if entry.engine_id == "openevv"
-                && entry.origin == EngineOrigin::ShippedHelper
-                && entry.helper.is_none()
-                && entry.unavailable.is_some()
-            {
-                continue;
-            }
             anyhow::ensure!(
                 matches!(
                     entry.engine_id.as_str(),

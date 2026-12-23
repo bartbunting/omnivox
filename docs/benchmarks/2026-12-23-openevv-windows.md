@@ -3,9 +3,8 @@
 On 23 December 2026, Eloquence 6.1 started short requests sooner on this
 machine. After an interruption, OpenEVV 0.7 started the next line sooner at
 rate 0.5. Eloquence led at rates 0.8 and 1.0. At the usual rate of 0.5 both
-read the same passage at about 187 words per minute. Keep
-[OpenEVV optional](../../windows-helpers/README.md#openevv) and try
-both with the text and navigation commands you use.
+read the same passage at about 187 words per minute. These measurements
+used the optional OpenEVV bridge, which has since been retired.
 
 All timings are software observations. The Windows worker used null audio.
 A first source event tells us when Omnivox started consuming speech.
@@ -202,7 +201,8 @@ alone cannot recreate the local binaries. The x86 Windows releases of
 Eloquence 6.1 and [OpenEVV 0.7](https://github.com/Mudb0y/openevv/releases/tag/v0.7)
 were supplied independently. No speech runtimes or recordings are included.
 
-Install the [optional helper](../../windows-helpers/README.md#openevv).
+Use the historical Windows helper and setup instructions from Omnivox
+revision `36d74013` with the separately supplied OpenEVV 0.7 x86 DLL.
 In WSL, run the following from the Omnivox tree using Bash. Set `runtime`
 to the Windows-local directory of the matching build, `pinned` to the
 original Windows executable and `dll` to the native Windows OpenEVV DLL

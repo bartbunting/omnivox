@@ -71,11 +71,6 @@ builds. Try `target/debug/omnivox --engine clarus --check` after `make dev`.
 Its helper includes all 15 language packs. The default engine stays the same.
 Public packages await [redistribution review](docs/LICENSING.md#clarus-integration).
 
-On Windows you can also [compare OpenEVV with Eloquence](windows-helpers/README.md#openevv).
-With the development server and its matching helper, set `OMNIVOX_OPENEVV_DLL`
-to the absolute Windows path of your OpenEVV 0.7 x86 DLL. The two engines
-run separately. Enabling OpenEVV leaves your default speech unchanged.
-
 Linux development builds also stage separate
 [Eloquence/Outloud and DECtalk helpers](linux-helpers/README.md), which load
 user-installed libraries and voice data. DECtalk and Eloquence through Voxin

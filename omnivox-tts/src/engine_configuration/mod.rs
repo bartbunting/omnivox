@@ -15,6 +15,10 @@ pub mod shipped;
 mod snapshot;
 mod status;
 
+// Old local preferences may still name this engine. They must never authorise
+// a new manifest or prevent otherwise usable speech from starting.
+const RETIRED_ENGINE: &str = "openevv";
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use omnivox_core::punctuation::{PunctuationTable, PunctuationTables};
@@ -359,7 +363,10 @@ impl Configuration {
     /// Managed invocation ownership is validated by the launch resolver.
     pub fn validate_overrides(&self, external_ids: &BTreeSet<String>) -> Result<()> {
         for id in self.speech.capital_pitch.engines.keys() {
-            if shipped::definition(id).is_none() && !external_ids.contains(id) {
+            if id != RETIRED_ENGINE
+                && shipped::definition(id).is_none()
+                && !external_ids.contains(id)
+            {
                 return Err(ConfigurationError::new(
                     "speech.capital_pitch.engines",
                     "override requires a valid registered engine",
@@ -375,7 +382,7 @@ impl Configuration {
                     ));
                 }
                 Some(_) => (),
-                None if external_ids.contains(id) => (),
+                None if id == RETIRED_ENGINE || external_ids.contains(id) => (),
                 None => {
                     return Err(ConfigurationError::new(
                         "engine_overrides",

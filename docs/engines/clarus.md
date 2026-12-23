@@ -100,4 +100,4 @@ python3 tools/stress_helper.py target/release/clarus/omnivox-clarus-helper \
 Linux with the matching Rust target and MinGW tools.
 
 The [helper decision](../adr/0022-bundled-clarus.md) describes how Omnivox
-contains native failures. OpenEVV uses a separate engine ID and runtime.
+contains native failures.

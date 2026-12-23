@@ -6,31 +6,9 @@
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Threading;
 
-// Only the qualified Eloquence adapter offers helper 6 native parameters.
-// OpenEVV uses the common ECI controls and progressive helper 5 path.
-internal sealed class OmnivoxEloquenceAdapter : OmnivoxEciAdapter, IOmnivoxParameterEngine
-{
-    private readonly OmnivoxEloquenceParameterService parameterService;
-
-    internal OmnivoxEloquenceAdapter(string dllPath, bool phrasePrediction)
-        : base(dllPath, phrasePrediction, false)
-    {
-        parameterService = new OmnivoxEloquenceParameterService(
-            this, dllPath, NativeBindingsAvailable);
-    }
-
-    public Dictionary<string, object> GetParameters(IDictionary<string, object> query)
-    { return parameterService.Catalogue(query); }
-    public Dictionary<string, object> ExplainParameters(object source)
-    { return parameterService.Explain(source); }
-    public IOmnivoxParameterSynthesis PrepareParameters(IDictionary<string, object> settings, object parameters)
-    { return parameterService.Prepare(settings, parameters); }
-}
-
-internal class OmnivoxEciAdapter : IOmnivoxCaptureEngine
+internal sealed class OmnivoxEloquenceAdapter : IOmnivoxCaptureEngine, IOmnivoxParameterEngine
 {
     private sealed class SynthesisJob
     {
@@ -53,20 +31,18 @@ internal class OmnivoxEciAdapter : IOmnivoxCaptureEngine
             new ManualResetEvent(false);
     }
 
-    private static OmnivoxHelperVoice[] Presets(bool openEvv)
-    {
-        return new OmnivoxHelperVoice[]
+    private static readonly OmnivoxHelperVoice[] EngineVoices =
+        new OmnivoxHelperVoice[]
         {
             new OmnivoxHelperVoice("v1", "Adult male 1", "en-US", "male"),
             new OmnivoxHelperVoice("v2", "Adult female 1", "en-US", "female"),
             new OmnivoxHelperVoice("v3", "Child 1", "en-US", null),
             new OmnivoxHelperVoice("v4", "Adult male 2", "en-US", "male"),
             new OmnivoxHelperVoice("v5", "Adult male 3", "en-US", "male"),
-            new OmnivoxHelperVoice("v6", openEvv ? "Adult female 2" : "Elderly female 2", "en-US", "female"),
+            new OmnivoxHelperVoice("v6", "Elderly female 2", "en-US", "female"),
             new OmnivoxHelperVoice("v7", "Elderly female 1", "en-US", "female"),
-            new OmnivoxHelperVoice("v8", openEvv ? "Elderly male 1" : "Adult male 1 variant", "en-US", "male")
+            new OmnivoxHelperVoice("v8", "Adult male 1 variant", "en-US", "male")
         };
-    }
 
     private static readonly OmnivoxHelperCapabilities EngineCapabilities =
         new OmnivoxHelperCapabilities
@@ -113,20 +89,18 @@ internal class OmnivoxEciAdapter : IOmnivoxCaptureEngine
     private SynthesisJob active;
     private Exception ownerError;
     private string version;
-    protected bool NativeBindingsAvailable { get; private set; }
-    private readonly bool openEvv;
+    private bool nativeBindingsAvailable;
+    private readonly OmnivoxEloquenceParameterService parameterService;
     private bool shuttingDown;
 
     // ECI instances use a single-threaded-apartment contract.  OwnerLoop is
     // the only thread that constructs, calls, and disposes the native handle;
     // protocol synthesis threads submit one serialized job and wait for it.
 
-    internal OmnivoxEciAdapter(string dllPath, bool phrasePrediction, bool openEvv)
+    internal OmnivoxEloquenceAdapter(string dllPath, bool phrasePrediction)
     {
-        this.openEvv = openEvv;
-        Voices = Presets(openEvv);
         owner = new Thread(delegate() { OwnerLoop(dllPath, phrasePrediction); });
-        owner.Name = "omnivox-" + EngineId + "-owner";
+        owner.Name = "omnivox-eloquence-owner";
         owner.IsBackground = true;
         owner.SetApartmentState(ApartmentState.STA);
         owner.Start();
@@ -136,14 +110,22 @@ internal class OmnivoxEciAdapter : IOmnivoxCaptureEngine
             workReady.Close();
             initialized.Close();
             throw new InvalidOperationException(
-                DisplayName + " owner thread failed to initialize", ownerError);
+                "Eloquence owner thread failed to initialize", ownerError);
         }
+        parameterService = new OmnivoxEloquenceParameterService(this, dllPath, nativeBindingsAvailable);
     }
 
-    public string EngineId { get { return openEvv ? "openevv" : "eloquence"; } }
-    public string DisplayName { get { return openEvv ? "OpenEVV" : "Eloquence"; } }
+    public Dictionary<string, object> GetParameters(IDictionary<string, object> query)
+    { return parameterService.Catalogue(query); }
+    public Dictionary<string, object> ExplainParameters(object source)
+    { return parameterService.Explain(source); }
+    public IOmnivoxParameterSynthesis PrepareParameters(IDictionary<string, object> settings, object parameters)
+    { return parameterService.Prepare(settings, parameters); }
+
+    public string EngineId { get { return "eloquence"; } }
+    public string DisplayName { get { return "Eloquence"; } }
     public string Version { get { return version; } }
-    public string HelperName { get { return "Omnivox " + DisplayName + " x86 helper"; } }
+    public string HelperName { get { return "Omnivox Eloquence x86 helper"; } }
     public string DefaultVoiceId { get { return "v1"; } }
     public int SampleRate
     {
@@ -151,7 +133,7 @@ internal class OmnivoxEciAdapter : IOmnivoxCaptureEngine
     }
     public int Channels { get { return 1; } }
     public bool SupportsProgressiveSynthesis { get { return true; } }
-    public OmnivoxHelperVoice[] Voices { get; private set; }
+    public OmnivoxHelperVoice[] Voices { get { return EngineVoices; } }
     public OmnivoxHelperCapabilities Capabilities
     {
         get { return EngineCapabilities; }
@@ -186,8 +168,7 @@ internal class OmnivoxEciAdapter : IOmnivoxCaptureEngine
         Func<bool> cancellationRequested, IOmnivoxCaptureSink sink,
         OmnivoxEloquenceParameters edits, Action<int[]> applied)
     {
-        int?[] common = MapCommonParameters(voiceId, rate, pitch,
-            pitchRange, stress, richness, volume, openEvv);
+        int?[] common = MapCommonParameters(voiceId, rate, pitch, pitchRange, stress, richness, volume);
         int nativeRate = common[6].Value;
         int nativePitch = common[2].Value;
         int nativeVolume = common[7].Value;
@@ -211,13 +192,13 @@ internal class OmnivoxEciAdapter : IOmnivoxCaptureEngine
             {
                 job.Completed.Close();
                 throw new InvalidOperationException(
-                    DisplayName + " owner thread is not available", ownerError);
+                    "Eloquence owner thread is not available", ownerError);
             }
             if (active != null)
             {
                 job.Completed.Close();
                 throw new InvalidOperationException(
-                    DisplayName + " owner thread is already synthesizing");
+                    "Eloquence owner thread is already synthesizing");
             }
             active = job;
         }
@@ -232,16 +213,15 @@ internal class OmnivoxEciAdapter : IOmnivoxCaptureEngine
     }
 
     internal static int?[] MapCommonParameters(string voiceId, double rate, double pitch,
-        double? pitchRange, double? stress, double? richness, double volume, bool openEvv = false)
+        double? pitchRange, double? stress, double? richness, double volume)
     {
         // Existing Emacsvox Eloquence operation treats 75 as its normal
         // speed. Protocol v4's 2.0 maximum maps to 240, within ECI's native
         // 0-through-250 speed range.
         int nativeRate = (int)Math.Round(20.0 + rate * 110.0,
             MidpointRounding.AwayFromZero);
-        // OpenEVV 0.7's US English preset 4 has a lower pitch baseline.
-        int baseline = openEvv && voiceId == "v4" ? 52 : VoicePitchBaselines[voiceId];
-        int nativePitch = (int)Math.Round(baseline * pitch,
+        int nativePitch = (int)Math.Round(
+            VoicePitchBaselines[voiceId] * pitch,
             MidpointRounding.AwayFromZero);
         nativePitch = Math.Max(0, Math.Min(100, nativePitch));
         int nativeVolume = MapVolume(volume, richness);
@@ -318,7 +298,7 @@ internal class OmnivoxEciAdapter : IOmnivoxCaptureEngine
         workReady.Set();
         bool joined = owner.Join(TimeSpan.FromSeconds(10));
         OmnivoxHelperLog.Event("native_owner_stopped",
-            "engine=" + EngineId + " joined=" + (joined ? "true" : "false"));
+            "engine=eloquence joined=" + (joined ? "true" : "false"));
         if (joined)
         {
             workReady.Close();
@@ -332,10 +312,10 @@ internal class OmnivoxEciAdapter : IOmnivoxCaptureEngine
         try
         {
             using (OmnivoxEloquenceCapture capture =
-                new OmnivoxEloquenceCapture(dllPath, phrasePrediction, openEvv))
+                new OmnivoxEloquenceCapture(dllPath, phrasePrediction))
             {
                 version = capture.Version;
-                NativeBindingsAvailable = !openEvv && capture.HasNativeParameterUnits;
+                nativeBindingsAvailable = capture.HasNativeParameterUnits;
                 initialized.Set();
                 while (true)
                 {
@@ -426,21 +406,6 @@ internal static class OmnivoxEloquenceHelper
     {
         const string predictionFlag = "--phrase-prediction";
         bool phrasePrediction = Array.IndexOf(args, predictionFlag) >= 0;
-        if (Array.IndexOf(args, "--openevv") >= 0)
-        {
-            return OmnivoxHelperRuntime.Run("openevv", "OpenEVV",
-                "Omnivox OpenEVV x86 helper", delegate()
-                {
-                    string[] options = Array.FindAll(args, arg => arg != predictionFlag);
-                    if (options.Length != 2 || options[0] != "--openevv" ||
-                        !IsAbsolutePath(options[1]))
-                        throw new OmnivoxRuntimeUnavailableException(
-                            "--openevv requires an absolute path to the OpenEVV x86 DLL");
-
-                    return new OmnivoxEciAdapter(
-                        Path.GetFullPath(options[1]), phrasePrediction, true);
-                });
-        }
         string dllPath = Array.Find(args, arg => arg != predictionFlag) ??
             Environment.GetEnvironmentVariable("OMNIVOX_ECI_DLL");
         if (String.IsNullOrEmpty(dllPath))
@@ -457,12 +422,5 @@ internal static class OmnivoxEloquenceHelper
             {
                 return new OmnivoxEloquenceAdapter(dllPath, phrasePrediction);
             });
-    }
-
-    private static bool IsAbsolutePath(string path)
-    {
-        string root = Path.GetPathRoot(path);
-        return !String.IsNullOrEmpty(root) && root.Length >= 3 &&
-            !root.StartsWith(@"\\?\") && !root.StartsWith(@"\\.\");
     }
 }

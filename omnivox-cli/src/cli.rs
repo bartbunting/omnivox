@@ -372,7 +372,6 @@ pub fn print_help() {
     println!("    mbrola    Opt-in en1 prototype (requires OMNIVOX_MBROLA_HELPER)");
     if cfg!(target_os = "windows") {
         println!("    eloquence Windows Eloquence helper (user-installed ECI runtime)");
-        println!("    openevv   Windows OpenEVV helper (separately supplied 0.7 x86 DLL)");
         println!("    dectalk   Windows DECtalk helper (user-installed DECtalk runtime)");
     }
     println!();
@@ -389,7 +388,6 @@ pub fn print_help() {
     println!("    OMNIVOX_TGSPEECHBOX_HELPER Override path to omnivox-tgspeechbox-helper");
     if cfg!(target_os = "windows") {
         println!("    OMNIVOX_ELOQUENCE_HELPER Override path to OmnivoxEloquenceHelper32.exe");
-        println!("    OMNIVOX_OPENEVV_DLL    Enable OpenEVV with an absolute Windows DLL path");
         println!("    OMNIVOX_DECTALK_HELPER Override path to OmnivoxDectalkHelper32.exe");
     }
     println!("    OMNIVOX_AUDIO_TARGET   Same as --audio-target (process-wide routing)");

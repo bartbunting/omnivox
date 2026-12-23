@@ -83,17 +83,6 @@
       }
     },
     {
-      "engine_id": "openevv",
-      "origin": "shipped_helper",
-      "source": null,
-      "override_source": null,
-      "enabled": true,
-      "availability": {
-        "status": "unavailable",
-        "reason": "OpenEVV is available only on Windows"
-      }
-    },
-    {
       "engine_id": "org.example",
       "origin": "external_helper",
       "source": "helpers.d/example.json",

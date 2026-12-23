@@ -413,7 +413,7 @@ the process. A cancelled native task cannot return PCM to the pipeline. If its
 engine slot remains occupied after a bounded wait, routing chooses another
 engine rather than queueing behind stale work.
 
-Eloquence, OpenEVV, DECtalk, Piper, RHVoice, Flite, RuTTS, Clarus and TGSpeechBox use the
+Eloquence, DECtalk, Piper, RHVoice, Flite, RuTTS, Clarus and TGSpeechBox use the
 versioned helper protocol.
 The main server validates helper inventory, request/response order, PCM totals,
 markers, and exact requested voice realization. Protocol v5 can relay

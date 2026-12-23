@@ -12,8 +12,6 @@ The two executables deliberately remain separate from the 64-bit Rust server.
 Eloquence's ECI runtime is 32-bit, and the DECtalk callback ABI passes pointer
 state through a 32-bit integer. Process isolation also lets Omnivox terminate
 and replace a wedged native engine without losing the main speech server.
-The [OpenEVV add-on](#openevv) uses another instance of the Eloquence
-executable with its own runtime, engine ID and voice inventory.
 
 ## Build
 
@@ -125,79 +123,6 @@ Leave `ECI.DLL` with the installation's `ECI.INI`, dictionary, and `.SYN`
 voice data. Copying a DLL without its matching installed data is not a
 supported installation. If a licensed installation uses another location,
 set `OMNIVOX_ECI_DLL` to the absolute Windows path of its 32-bit `ECI.DLL`.
-
-### OpenEVV
-
-You can try OpenEVV alongside Eloquence. Each runs in its own process and
-has its own voice list. Enabling OpenEVV leaves your speech preference and
-Eloquence installation unchanged.
-
-Use the development Windows server and its matching
-`OmnivoxEloquenceHelper32.exe` from this tree. Supply the OpenEVV 0.7
-Windows **x86** runtime separately. Check the
-[OpenEVV notice](https://github.com/Mudb0y/openevv/blob/v0.7/NOTICE) first.
-The MIT licence excludes essential IBM and ETI data. Omnivox does not
-download or distribute the runtime. Keep its files separate from Eloquence.
-Leave `OMNIVOX_ECI_DLL` pointing to the original engine if you use it.
-
-In Emacsvox under WSL, open OpenEVV's engine details. Expand **Startup
-settings**, choose **Edit file settings** and select the DLL as seen by Emacs.
-For example, select `/mnt/c/Speech/OpenEVV/eci-x86/eci.dll`. Save the
-setting in Customize. **Check configured engine** tests discovery without
-interrupting either speech stream.
-
-For a shell test from the Emacsvox checkout in WSL, give the launcher
-the absolute **Windows** path. A nonempty environment setting takes
-precedence over the file selected in Emacs. Use the path to your own DLL.
-
-```sh
-export OMNIVOX_OPENEVV_DLL='C:\Speech\OpenEVV\eci-x86\eci.dll'
-servers/omnivox --engine openevv --audio-output null --check
-servers/omnivox --engine eloquence --audio-output null --check
-```
-
-Look for the requested engine and voice `v1` in the synthesis result.
-These checks are silent. If OpenEVV is unavailable, check the helper build,
-DLL path, product version and architecture. A missing or rejected DLL
-cannot fall through to the installed Eloquence runtime.
-
-In Emacsvox, restart speech with `M-x tts-restart` to load the DLL.
-For ordinary reading, use `C-e d e` to prefer OpenEVV for this session.
-Choose Eloquence with the same command to switch back. Explicit palette
-choices still take priority.
-
-To compare the same sentence, open the browser with `C-e H v b`, select
-Eloquence and press `v`. On Adult male 1 press `B`, choose **Search all
-engines**, then select OpenEVV's Adult male 1. See the
-[Emacsvox voice manual](https://github.com/bartbunting/emacsvox/blob/master/docs/manual/chapters/aural-presentation.org)
-for changing the sample and restoring preferences.
-
-To disable OpenEVV, clear its file setting, environment variable and any
-[manual launch arguments](../docs/reference/engine-configuration.md#openevv-on-windows)
-in use. Restart speech.
-
-If you used the earlier add-on, keep its `helpers.d\openevv.json` with the
-older server. The development server reserves `openevv` and reports a
-conflict if it finds that file. It ignores the file's program and arguments.
-Use separate [configuration directories](../docs/reference/engine-configuration.md#configuration-root-and-activation)
-when testing both servers. Both use the same engine and voice IDs.
-
-Use ordinary Windows workers. The experimental Windows startup guard
-does not support OpenEVV. The adapter exposes eight US
-English presets, progressive audio, word and sentence markers, exact requested
-anchors and common voice controls through helper protocol 5. Its rate mapping
-is provisional. Eloquence 6.1's native parameter profile remains exclusive
-to the qualified runtime.
-
-See the [Windows timing comparison](../docs/benchmarks/2026-12-23-openevv-windows.md)
-for speech speed, response after Stop and memory use on one installation.
-
-If you hear a click, type lowercase `o` and then capital `O` with Adult
-male 1. The [sample comparison](../docs/benchmarks/2026-12-23-openevv-peaks.md)
-shows a peak wrapping around in the original OpenEVV 0.7 DLL. A locally
-corrected DLL passed the same check. Both report version `0.7.0.0`.
-Changing the Omnivox playback volume cannot repair a sample that has
-already wrapped inside the engine.
 
 ### DECtalk
 

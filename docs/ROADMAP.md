@@ -82,12 +82,6 @@ Outstanding items are listed without a priority ranking:
   Keynote Gold, Klatter and Glottis TTS.
 - **[Synthesisers to investigate](#synthesisers-to-investigate)** include
   Eloquence alternatives, new formant engines and revived classic voices.
-- **Retire OpenEVV from Omnivox and Emacsvox.** Remove Windows and Linux
-  engine registration, launch options, helper support and editor settings.
-  Preserve Eloquence support and voice transfer between Eloquence and Clarus.
-  Check that saved OpenEVV choices remain readable, report the engine as
-  unavailable and allow ordinary speech to use the next available fallback.
-  Keep the [historical comparisons](benchmarks/README.md) for reference.
 
 The earlier companion-manager proposal is part of voice installation assistance.
 The earlier first-speech/navigation-latency proposal is part of responsiveness
