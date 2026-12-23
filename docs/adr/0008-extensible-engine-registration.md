@@ -5,6 +5,8 @@
   first implementation slice. See [status](../STATUS.md) for implementation and
   qualification; acceptance alone establishes neither.
 - Extends: [Engine isolation](0001-engine-isolation-and-distribution.md).
+- Refined by [ADR 0023](0023-bundled-english-helpers.md) for existing local
+  registrations of Keynote Gold, Klatter and Glottis TTS.
 - Related: [Local activation](0007-managed-voice-lifecycle.md),
   [speech-host boundary](0004-workstation-service-and-worker-ownership.md).
 - Proposed extension: [Session configuration and reload](0011-session-configuration-and-reload.md)

@@ -25,7 +25,8 @@ Proposed records do not override accepted decisions.
 | [0019: Windows native creation ownership](0019-windows-native-creation-ownership.md) | Accepted for implementation | Guard-created workers/helpers, retained process completion and direct helper pipes; starts with explicit eSpeak/Flite qualification. |
 | [0020: Audio output device selection](0020-audio-output-device-selection.md) | Accepted for implementation | Host-scoped device identity, independent lane choices, output-only Apply and explicit-device recovery. |
 | [0021: Prerelease distribution](0021-prerelease-distribution.md) | Accepted for implementation | Numbered testing releases, unchanged native gates, exclusion from Latest and a separate keg-only Homebrew formula. |
-| [0022: Bundle Clarus as an isolated speech helper](0022-bundled-clarus.md) | Accepted for implementation | Pinned static library in a dedicated helper. Redistribution review and target qualification remain open. |
+| [0022: Bundle Clarus as an isolated speech helper](0022-bundled-clarus.md) | Accepted for implementation | Pinned static library, compiled language packs and native verification in a dedicated helper. |
+| [0023: Bundle Keynote Gold, Klatter and Glottis TTS](0023-bundled-english-helpers.md) | Accepted for implementation | Isolated English helpers, existing local registrations and distribution checks. |
 
 Development main retains the earlier 0011 text and does not contain
 the session implementation. Accepted session records 0011 and 0013–0016 at

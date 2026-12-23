@@ -165,20 +165,25 @@ The staged directory includes both projects' licence files, the upstream
 `NOTICE` and `notices/` tree, the [input checksums](../omnivox-clarus-helper/source-inputs.json)
 and the target and executable digest in `SOURCE-PROVENANCE.json`.
 
-Public packages exclude Clarus pending review of the provenance and terms
-of the measured rules, voice tables and dictionaries. See
-[ADR 0022](adr/0022-bundled-clarus.md) for release requirements.
+On 2026-12-24 the maintainer confirmed that the redistribution review
+covered this pinned build, including the measured rules, voice tables and
+dictionaries. Preserve all data notices. Review any new revision separately.
+See [ADR 0022](adr/0022-bundled-clarus.md) for release requirements.
 
-## Local English helpers
+## English helpers
 
-The [local helper builds](engines/local-helpers.md) stay outside release
-archives. Their upstream sources and generated binaries stay out of Git.
+The [English helpers](engines/local-helpers.md) have separate upstream inputs
+and notices. [ADR 0023](adr/0023-bundled-english-helpers.md) covers distribution.
+Keep downloaded sources and generated binaries out of Git.
 
 The Keynote Gold helper builds the English 1995
 [BeSTspeech C89 engine](https://github.com/joshknnd1982/bestspeech-c89/tree/6c1ab44fb85969ba4eff3f3e706ecb84c2c0c1bc).
 This revision includes tables generated from the original DLL and provides
-no top-level licence file. Keep the source inputs and compiled helper local.
-Redistribution of the code and speech tables remains unresolved.
+no top-level licence file. On 2026-12-24 the maintainer confirmed clearance to
+redistribute this pinned implementation and the embedded dictionaries, voice
+tables and rules. This clearance applies to that revision only. The Omnivox
+licence covers its adapter and does not relicense the BeSTspeech material.
+The original DLL is outside the package.
 
 [Klatter](https://github.com/SaqibS/klatter/tree/7142b0b67af46c13b3b922f39f1a12362db47337)
 supplies an MIT licence and a separate CMU Pronouncing Dictionary notice.

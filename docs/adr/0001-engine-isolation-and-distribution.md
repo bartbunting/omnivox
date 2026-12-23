@@ -6,6 +6,8 @@
   Windows-only distribution restriction. Process isolation and licensing
   requirements remain in force.
 - Extended by [ADR 0022](0022-bundled-clarus.md) for the isolated Clarus helper.
+- Extended by [ADR 0023](0023-bundled-english-helpers.md) for the Keynote Gold,
+  Klatter and Glottis TTS helpers.
 - Consolidated: 2026-09-27 from the existing accepted process and companion policies.
 - Related: [Progressive synthesis](0003-progressive-audio-and-markers.md),
   [managed voices](0007-managed-voice-lifecycle.md).
