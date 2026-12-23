@@ -36,6 +36,12 @@ the applicable GPL notice and license text. Emacsvox stages that text as
 the generic Omnivox Windows archives do the same and include the exact helper
 source and build script as `windows-helpers-source`.
 
+The [OpenEVV adapter](../windows-helpers/README.md#openevv) uses the same
+GPL-licensed Windows helper as Eloquence. Supply the OpenEVV runtime
+separately. The [upstream notice](https://github.com/Mudb0y/openevv/blob/v0.7/NOTICE)
+distinguishes its MIT-licensed implementation from the IBM and ETI data.
+Omnivox packages contain neither the OpenEVV DLL nor its language data.
+
 ## Linux Eloquence/Outloud and DECtalk helpers
 
 The Rust adapters under [`linux-helpers`](../linux-helpers/README.md) carry

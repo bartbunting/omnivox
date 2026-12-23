@@ -113,7 +113,7 @@ impl ResolvedConfiguration {
         for definition in shipped::ENGINES {
             let id = definition.id;
             let override_value = loaded.configuration.engine_overrides.get(id);
-            let inputs = runtime.get(id).cloned().unwrap_or_default();
+            let mut inputs = runtime.get(id).cloned().unwrap_or_default();
             if matches!(inputs.invocation, Some(RuntimeInvocation::Managed(_)))
                 && override_value.is_some_and(|value| value.arguments.is_some())
             {
@@ -128,7 +128,7 @@ impl ResolvedConfiguration {
                     "arguments are owned by managed voice-library configuration",
                 ));
             }
-            let helper = if definition.in_process {
+            let mut helper = if definition.in_process {
                 None
             } else {
                 let environment_program = definition
@@ -163,6 +163,20 @@ impl ResolvedConfiguration {
                     helper
                 })
             };
+            if id == "openevv" {
+                let arguments = helper.as_ref().map_or(&[][..], |h| h.arguments.as_slice());
+                match shipped::openevv_arguments(platform, &environment, arguments) {
+                    Ok(arguments) => {
+                        if let Some(helper) = &mut helper {
+                            helper.arguments = arguments;
+                        }
+                    }
+                    Err(reason) => {
+                        helper = None;
+                        inputs.unavailable.get_or_insert_with(|| reason.into());
+                    }
+                }
+            }
             let enabled = override_value
                 .and_then(|value| value.enabled)
                 .unwrap_or(true)
@@ -288,7 +302,10 @@ impl ResolvedConfiguration {
                 .collect(),
             self.registrations
                 .values()
-                .filter(|entry| entry.origin == EngineOrigin::ExternalHelper)
+                // Preserve the opt-in selection policy of the original registration.
+                .filter(|entry| {
+                    entry.origin == EngineOrigin::ExternalHelper || entry.engine_id == "openevv"
+                })
                 .map(|entry| entry.engine_id.clone())
                 .collect(),
             &self.routing.automatic_engine_ids.iter().cloned().collect(),

@@ -1,0 +1,56 @@
+{
+  "pinned": {
+    "build_id": "ac269874d34fb5c2",
+    "emacsvox_commit": "bb43140ae0edc00433af908ecf5f53f0a2b3dc9b",
+    "omnivox_commit": "183c09a72099da94e8d14da26044cf2773b14769",
+    "build_kind": "local-dirty-worktree",
+    "emacsvox_worktree_sha256": "fb407ece5bb08cad4708d0dba7f82ec65cb01fd01e3268abecda9774be612229",
+    "omnivox_worktree_sha256": "fa526e6bc2776cd4364ffbcb996ef077bcc585382930c194c295b19864617bef",
+    "cargo_lock_sha256": "9ff2764393c9951a7ecc130af9bfb834458bdc7bf93b94c97515c95396141ae6",
+    "release_image_id": "sha256:cb4af60a0548e254de4cd040866e68b4463618fb36ed53050ffda477f2f8adac",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "mingw_gcc": "x86_64-w64-mingw32-gcc-win32 (GCC) 12-win32",
+    "roslyn_csc": "5.6.0-2.26263.10 (c0573ed0a7dc3e3b4d2e70da47f97cc51a35524f)",
+    "target": "x86_64-pc-windows-gnu",
+    "omnivox_features": "none",
+    "windows_rustflags": "-C link-arg=-Wl,--no-insert-timestamp",
+    "incremental_base_build_id": "eb6e64fb3f6f5916",
+    "server_sha256": "8ec5f9d2ee4a65751ae6fdd682b60dee5e0b1efbf143f74677c7007914d79a00",
+    "eloquence_helper_sha256": "d0f20c46ca346c23b86e60ffd51bcc7303f5cc00c20e20d8f0f2aaf0d4a8a064",
+    "openevv_helper_sha256": "193c8dd6c5a8cfc9951ded8e49f9732744501a3789277be35270e038437dabe7"
+  },
+  "matched": {
+    "build_id": "a776dd916c474396",
+    "emacsvox_commit": "ab46c4460cd8bda15b64cfb17409f631f2b3c9ec",
+    "omnivox_commit": "81f125a2136e2f84e9e2de4a93d7d2a027c4f57b",
+    "build_kind": "local-dirty-worktree",
+    "emacsvox_worktree_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "omnivox_worktree_sha256": "bb0f8e3a503c2206628b314f42ac89c86879958506f24c61c58a89804cf46c3d",
+    "cargo_lock_sha256": "9ff2764393c9951a7ecc130af9bfb834458bdc7bf93b94c97515c95396141ae6",
+    "release_image_id": "sha256:04b40ccc146772d16b3dfa87141945bd3e12690eb5eb71382c77344d16768f58",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "mingw_gcc": "x86_64-w64-mingw32-gcc-win32 (GCC) 12-win32",
+    "roslyn_csc": "5.6.0-2.26263.10 (c0573ed0a7dc3e3b4d2e70da47f97cc51a35524f)",
+    "target": "x86_64-pc-windows-gnu",
+    "omnivox_features": "none",
+    "windows_rustflags": "-C link-arg=-Wl,--no-insert-timestamp",
+    "server_sha256": "6490176d9bfda01adc02f3f7fdb246be50e37e1d1706a2bb89b8b8476aa32d47",
+    "eloquence_helper_sha256": "193c8dd6c5a8cfc9951ded8e49f9732744501a3789277be35270e038437dabe7",
+    "openevv_helper_sha256": "193c8dd6c5a8cfc9951ded8e49f9732744501a3789277be35270e038437dabe7"
+  },
+  "launcher_sha256": "c04483b4581717e1218a75f7570ed8ac5559e30379e7f126aaeaeae7cad366a3",
+  "eloquence_sha256": {
+    "ECI.DLL": "da99080288cdca14a7effba20274af1d6d5878840e32be5a315bd8691124703b",
+    "ECI.INI": "0a9544e6faaa06ac6c270737bf2244543a2ecbfef0e8d7c27a09b30da54b3024",
+    "ENU.SYN": "1a5f225f2d7c6fe1deff7df57eb285600430ac98dc3509e613051d20715996e9",
+    "ELOQMAIN.DCT": "f1bbd4d027baab479068e6d4e31f9979a6e935f692e6616e1419435c970ba4e4"
+  },
+  "openevv_sha256": {
+    "eci.dll": "86223343eea61f55e048ce62a4af4c586195f4824cf5583401225ee57f3e3a33",
+    "eci.ini": "b8ddf55791fa6767922e7c72bbf1d3fa6b39e1354652ab46d89b1cf251e02024",
+    "NOTICE": "08ce13fd4bebe13427001b7532ef764595bdace6e73ffec6a480ad0250255e95",
+    "LICENSE": "a9f235993e7c093cef097398cc622cd12a2040eb0c42ffae0e20ef2d1463890a",
+    "windows_archive": "bf660de218e9b34b8bdc065fca6a156ddf26728e7876710a3cdf58c8c595eb47"
+  },
+  "openevv_commit": "7ffd7549e985a46ac1dcb0264c95b9111cbde304"
+}

@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -78,7 +79,7 @@ internal sealed class OmnivoxNativeEci : IDisposable
     private readonly RegisterCallbackFunction registerCallback;
     private readonly SetOutputBufferFunction setOutputBuffer;
 
-    internal OmnivoxNativeEci(string path)
+    internal OmnivoxNativeEci(string path, string displayName)
     {
         string[] requiredExports = new string[]
         {
@@ -87,7 +88,7 @@ internal sealed class OmnivoxNativeEci : IDisposable
             "eciAddText", "eciInsertIndex", "eciSetParam",
             "eciRegisterCallback", "eciSetOutputBuffer"
         };
-        library = new OmnivoxNativeLibrary(path, "Eloquence ECI.DLL",
+        library = new OmnivoxNativeLibrary(path, displayName + " ECI.DLL",
             requiredExports);
         try
         {
@@ -245,6 +246,8 @@ internal sealed class OmnivoxEloquenceCapture : IDisposable
     private bool nativeParametersQualified;
     private readonly object synthesisLock = new object();
     private OmnivoxNativeEci native;
+    private readonly string engineId;
+    private readonly string displayName;
     private string runtimeVersion;
     private IntPtr handle;
     private IntPtr outputBuffer;
@@ -258,12 +261,40 @@ internal sealed class OmnivoxEloquenceCapture : IDisposable
     private ulong capturedFrames;
 
     internal OmnivoxEloquenceCapture(string dllPath, bool phrasePrediction)
+        : this(dllPath, phrasePrediction, false)
     {
+    }
+
+    internal OmnivoxEloquenceCapture(string dllPath, bool phrasePrediction, bool openEvv)
+    {
+        engineId = openEvv ? "openevv" : "eloquence";
+        displayName = openEvv ? "OpenEVV" : "Eloquence";
         this.phrasePrediction = phrasePrediction;
-        native = new OmnivoxNativeEci(dllPath);
+        if (openEvv)
+        {
+            // eciVersion alone cannot distinguish OpenEVV from IBM ViaVoice.
+            if (!File.Exists(dllPath))
+                throw new OmnivoxRuntimeUnavailableException(
+                    "OpenEVV DLL was not found at " + dllPath);
+            FileVersionInfo info = FileVersionInfo.GetVersionInfo(dllPath);
+            if (info.ProductName != "OpenEVV" || info.ProductVersion != "0.7.0.0")
+                throw new OmnivoxRuntimeUnavailableException(
+                    "Expected the OpenEVV 0.7 x86 DLL at " + dllPath);
+            runtimeVersion = info.ProductVersion;
+        }
+        native = new OmnivoxNativeEci(dllPath, displayName);
         runtimePath = Path.GetFullPath(dllPath);
         try
         {
+            StringBuilder versionBuffer = new StringBuilder(32);
+            native.Version(versionBuffer);
+            if (versionBuffer.Length == 0)
+                throw new OmnivoxRuntimeUnavailableException(
+                    displayName + " ECI.DLL did not report a runtime version");
+            if (openEvv && versionBuffer.ToString() != "7.0.0.0")
+                throw new OmnivoxRuntimeUnavailableException("Unexpected OpenEVV ECI version");
+            if (!openEvv) runtimeVersion = versionBuffer.ToString();
+
             handle = native.NewEx(GeneralAmericanEnglish);
             if (handle == IntPtr.Zero)
             {
@@ -278,15 +309,6 @@ internal sealed class OmnivoxEloquenceCapture : IDisposable
             callback = OnEciCallback;
             native.RegisterCallback(handle, callback, IntPtr.Zero);
             Configure();
-
-            StringBuilder versionBuffer = new StringBuilder(32);
-            native.Version(versionBuffer);
-            if (versionBuffer.Length == 0)
-            {
-                throw new OmnivoxRuntimeUnavailableException(
-                    "Eloquence ECI.DLL did not report a runtime version");
-            }
-            runtimeVersion = versionBuffer.ToString();
         }
         catch
         {
@@ -388,7 +410,7 @@ internal sealed class OmnivoxEloquenceCapture : IDisposable
             if (cancellationRequested())
             {
                 throw new OperationCanceledException(
-                    "Eloquence synthesis was cancelled before dispatch");
+                    displayName + " synthesis was cancelled before dispatch");
             }
             callbackError = null;
             this.cancellationRequested = cancellationRequested;
@@ -410,20 +432,19 @@ internal sealed class OmnivoxEloquenceCapture : IDisposable
                 AddTextWithIndexes(text, anchors);
                 Check(native.Synthesize(handle), "eciSynthesize");
                 OmnivoxHelperLog.Event("native_call_started",
-                    "engine=eloquence call=eciSynchronize");
-                // ECI invokes this instance's callback on its owner thread.
-                // A cancellation therefore aborts from OnEciCallback without
-                // making an unsupported cross-thread native call.
+                    "engine=" + engineId + " call=eciSynchronize");
+                // OpenEVV delivers callbacks from its synthesis thread. Abort
+                // there and leave all calls into ECI on the owner thread.
                 bool synchronized = native.Synchronize(handle);
                 if (cancellationRequested())
                 {
                     native.Stop(handle);
                     throw new OperationCanceledException(
-                        "Eloquence synthesis was cancelled");
+                        displayName + " synthesis was cancelled");
                 }
                 Check(synchronized, "eciSynchronize");
                 OmnivoxHelperLog.Event("native_call_completed",
-                    "engine=eloquence call=eciSynchronize frames=" +
+                    "engine=" + engineId + " call=eciSynchronize frames=" +
                     capturedFrames.ToString(
                         CultureInfo.InvariantCulture));
                 ThrowCallbackError();
@@ -703,7 +724,7 @@ internal sealed class OmnivoxEloquenceCapture : IDisposable
                 (ulong)(MaximumAudioBytes / 2 - byteCount / 2))
             {
                 throw new InvalidOperationException(
-                    "Eloquence synthesis exceeded the 128 MiB audio limit");
+                    displayName + " synthesis exceeded the 128 MiB audio limit");
             }
             byte[] bytes = new byte[byteCount];
             Marshal.Copy(outputBuffer, bytes, 0, byteCount);
@@ -732,7 +753,7 @@ internal sealed class OmnivoxEloquenceCapture : IDisposable
             Exception error = callbackError;
             callbackError = null;
             throw new InvalidOperationException(
-                "Eloquence PCM capture failed", error);
+                displayName + " PCM capture failed", error);
         }
     }
 

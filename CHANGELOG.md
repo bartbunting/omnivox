@@ -6,6 +6,10 @@ Versioning for published releases.
 
 ## [Unreleased]
 
+- Windows users can enable OpenEVV alongside Eloquence by setting
+  `OMNIVOX_OPENEVV_DLL` to a separately supplied OpenEVV 0.7 x86 DLL.
+  The two engines keep separate voice selections and runtime files.
+
 - Desktop speech workers accept a reading language with ordered preferred voices
   and regional fallbacks. Clients can request a notice and ordinary speech or a
   pause when matching voices run out.

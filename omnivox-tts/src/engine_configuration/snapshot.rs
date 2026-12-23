@@ -14,6 +14,13 @@ use crate::voice_library::{HostPlatform, ProviderOverrides, RuntimeLibrary};
 /// Includes native-string encoding and the exact managed generation. Individual
 /// configuration/manifest limits remain enforced at their original read boundary.
 pub const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
+const CURRENT_SCHEMA: u32 = 8;
+
+// Before schema 8 a retained activation could own an external OpenEVV
+// registration. Keep its exact launch data and origin until that owner retires.
+fn shipped_in_schema(id: &str, schema: u32) -> bool {
+    id != "openevv" || schema >= 8
+}
 
 #[derive(Clone)]
 pub struct ManagedLaunch {
@@ -61,7 +68,7 @@ impl LaunchSnapshot {
             }
         }
         let snapshot = Self {
-            schema: 7,
+            schema: CURRENT_SCHEMA,
             activation_id: crate::voice_library::local::new_uuid()
                 .map_err(|_| invalid("could not create activation identity"))?,
             resolved,
@@ -345,7 +352,7 @@ impl SnapshotWire {
                 max_chunk_words: speech.max_chunk_words,
                 ..SpeechConfiguration::default()
             },
-            (3..=7, Some(speech), Some(defaults)) => SpeechConfiguration {
+            (3..=CURRENT_SCHEMA, Some(speech), Some(defaults)) => SpeechConfiguration {
                 max_chunk_words: speech.max_chunk_words,
                 defaults,
                 ..SpeechConfiguration::default()
@@ -354,18 +361,18 @@ impl SnapshotWire {
         };
         speech.capital_pitch = match (self.schema, self.capital_pitch) {
             (1..=3, None) => CapitalPitchSettings::default(),
-            (4..=7, Some(settings)) => settings,
+            (4..=CURRENT_SCHEMA, Some(settings)) => settings,
             _ => return Err(invalid("unsupported or incomplete capital pitch settings")),
         };
         speech.punctuation = match (self.schema, self.punctuation) {
             (1..=5, None) => PunctuationTables::legacy(),
             (6, Some(tables)) if tables.profiles.is_empty() => tables,
-            (7, Some(tables)) => tables,
+            (7..=CURRENT_SCHEMA, Some(tables)) => tables,
             _ => return Err(invalid("unsupported or incomplete punctuation tables")),
         };
         let audio = match (self.schema, self.audio) {
             (1..=4, None) => AudioOutputSettings::default(),
-            (5..=7, Some(settings)) => settings,
+            (5..=CURRENT_SCHEMA, Some(settings)) => settings,
             _ => return Err(invalid("unsupported or incomplete audio settings")),
         };
         require(
@@ -389,7 +396,7 @@ impl SnapshotWire {
         let mut registrations = BTreeMap::new();
         let mut external_count = 0;
         for entry in self.registrations {
-            let registration = entry.restore(&environment, &routing)?;
+            let registration = entry.restore(&environment, &routing, self.schema)?;
             if registration.origin == EngineOrigin::ExternalHelper {
                 external_count += 1;
             }
@@ -407,6 +414,7 @@ impl SnapshotWire {
         require(
             shipped::ENGINES
                 .iter()
+                .filter(|entry| shipped_in_schema(entry.id, self.schema))
                 .all(|entry| registrations.contains_key(entry.id)),
             "incomplete shipped registration set",
         )?;
@@ -448,9 +456,12 @@ impl RegistrationWire {
         self,
         environment: &LaunchEnvironment,
         routing: &LocalRoutingPolicy,
+        schema: u32,
     ) -> Result<ResolvedRegistration> {
         validate_reference(&self.engine_id, "snapshot.engine_id")?;
-        let origin = match (shipped::definition(&self.engine_id), self.origin.as_str()) {
+        let definition = shipped::definition(&self.engine_id)
+            .filter(|entry| shipped_in_schema(entry.id, schema));
+        let origin = match (definition, self.origin.as_str()) {
             (Some(definition), "in_process") if definition.in_process => EngineOrigin::InProcess,
             (Some(definition), "shipped_helper") if !definition.in_process => {
                 EngineOrigin::ShippedHelper
@@ -535,6 +546,13 @@ impl HelperWire {
             self.arguments.iter().all(|arg| native_without_nul(arg)),
             "invalid snapshot helper argument",
         )?;
+        if id == "openevv" && origin == EngineOrigin::ShippedHelper {
+            require(
+                shipped::openevv_arguments(Platform::native(), environment, &self.arguments)
+                    .is_ok_and(|expected| expected == self.arguments),
+                "invalid OpenEVV helper invocation",
+            )?;
+        }
         if origin == EngineOrigin::ExternalHelper {
             Platform::native().validate_path(
                 self.program

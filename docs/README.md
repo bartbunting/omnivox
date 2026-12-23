@@ -62,6 +62,7 @@ to install separately, and how to check synthesis on your platform.
 | eSpeak NG variants | [On-demand combinations and exact identity](engines/espeak-variants.md) |
 | macOS voices | [Native streaming and verification](engines/macos.md) |
 | Eloquence and DECtalk | [Windows helpers](../windows-helpers/README.md), [Linux helpers](../linux-helpers/README.md) |
+| OpenEVV | [Windows setup and comparison with Eloquence](../windows-helpers/README.md#openevv) |
 
 The platform helper build READMEs remain with the code they maintain.
 

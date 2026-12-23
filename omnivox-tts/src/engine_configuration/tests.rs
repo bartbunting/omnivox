@@ -185,6 +185,152 @@ fn speech_defaults_are_sparse_bounded_and_strict() {
 }
 
 #[test]
+fn openevv_only_uses_an_explicit_windows_runtime_and_keeps_eloquence_separate() {
+    let directory = Directory::new();
+    let executable = directory.0.join("omnivox.exe");
+    let program = directory.0.join("OmnivoxEloquenceHelper32.exe");
+    fs::write(&program, b"helper").unwrap();
+    let dll = r"C:\Speech Files\OpenEVV\eci.dll";
+    let resolve = |platform, value: &str, settings: Value| {
+        let environment = LaunchEnvironment::from_variables([
+            ("OMNIVOX_ECI_DLL".into(), r"C:\Eloquence\eci.dll".into()),
+            ("OMNIVOX_ELOQUENCE_HELPER".into(), "licensed.exe".into()),
+            ("OMNIVOX_OPENEVV_DLL".into(), value.into()),
+        ]);
+        let input = LoadedConfiguration {
+            configuration: Configuration::parse(&serde_json::to_vec(&settings).unwrap(), platform)
+                .unwrap(),
+            ..LoadedConfiguration::default()
+        };
+        ResolvedConfiguration::resolve(
+            input,
+            &executable,
+            platform,
+            environment,
+            &Default::default(),
+        )
+        .unwrap()
+    };
+    for (platform, value) in [
+        (Platform::Windows, ""),
+        (Platform::Windows, "relative.dll"),
+        (Platform::Windows, r"C:drive-relative.dll"),
+        (Platform::Unix, dll),
+        (Platform::MacOs, dll),
+    ] {
+        let resolved = resolve(platform, value, json!({"schema":1}));
+        let entry = resolved.registration("openevv").unwrap();
+        assert!(entry.helper.is_none());
+        assert!(entry.unavailable.is_some());
+    }
+    let resolved = resolve(Platform::Windows, dll, json!({"schema":1}));
+    let entry = resolved.registration("openevv").unwrap();
+    assert_eq!(entry.origin, EngineOrigin::ShippedHelper);
+    assert!(entry.unavailable.is_none());
+    let helper = entry.helper.as_ref().unwrap();
+    assert_eq!(helper.program, program);
+    assert_eq!(helper.arguments, ["--openevv", dll]);
+    let licensed = resolved
+        .registration("eloquence")
+        .unwrap()
+        .helper
+        .as_ref()
+        .unwrap();
+    assert_eq!(licensed.program, PathBuf::from("licensed.exe"));
+    assert!(licensed.arguments.is_empty());
+    assert!(!resolved
+        .selection_permissions()
+        .permits_automatic("openevv"));
+    assert_eq!(
+        resolved.startup_order("", &["winrt", "espeak"], "winrt"),
+        ["winrt", "espeak"]
+    );
+    assert_eq!(
+        resolved.startup_order("openevv", &["winrt"], "winrt"),
+        ["openevv", "winrt"]
+    );
+    let definition = shipped::definition("openevv").unwrap();
+    assert_eq!(
+        definition
+            .helper_config(&executable, Platform::Windows, &resolved.environment)
+            .unwrap()
+            .arguments,
+        helper.arguments
+    );
+    let settings = json!({"schema":1, "routing":{"automatic_engine_ids":["openevv"]},
+        "engine_overrides":{"openevv":{"arguments":["--openevv",dll]}}});
+    let manual = resolve(Platform::Windows, "", settings.clone());
+    assert!(manual.selection_permissions().permits_automatic("openevv"));
+    assert_eq!(
+        manual
+            .registration("openevv")
+            .unwrap()
+            .helper
+            .as_ref()
+            .unwrap()
+            .arguments,
+        helper.arguments
+    );
+    let replacement = r"D:\Other\eci.dll";
+    let selected = resolve(Platform::Windows, replacement, settings);
+    assert_eq!(
+        selected
+            .registration("openevv")
+            .unwrap()
+            .helper
+            .as_ref()
+            .unwrap()
+            .arguments,
+        ["--openevv", replacement]
+    );
+    let disabled = resolve(
+        Platform::Windows,
+        dll,
+        json!({"schema":1, "routing":{"disabled_engine_ids":["openevv"]}}),
+    );
+    assert!(!disabled.registration("openevv").unwrap().enabled);
+    assert!(disabled
+        .registration("openevv")
+        .unwrap()
+        .unavailable
+        .is_some());
+}
+
+#[test]
+fn openevv_reserves_the_pilot_id_and_cannot_fall_back_to_the_licensed_mode() {
+    let directory = Directory::new();
+    directory.write("openevv.json", &manifest("openevv"));
+    let loaded = directory.load().unwrap();
+    assert!(!loaded.external.contains_key("openevv"));
+    assert!(loaded
+        .diagnostics
+        .iter()
+        .any(|d| d.to_string().contains("openevv")));
+    fs::write(directory.0.join("OmnivoxEloquenceHelper32.exe"), b"helper").unwrap();
+    for arguments in [
+        json!([]),
+        json!(["eci.dll"]),
+        json!(["--openevv", "relative.dll"]),
+    ] {
+        let mut loaded = directory.load().unwrap();
+        loaded.configuration = parse_config(&json!({"schema":1,
+            "engine_overrides":{"openevv":{"arguments":arguments}}}))
+        .unwrap();
+        let resolved = ResolvedConfiguration::resolve(
+            loaded,
+            &directory.0.join("omnivox.exe"),
+            Platform::Windows,
+            LaunchEnvironment::from_variables([]),
+            &Default::default(),
+        )
+        .unwrap();
+        let entry = resolved.registration("openevv").unwrap();
+        assert!(entry.helper.is_none());
+        assert!(entry.unavailable.is_some());
+    }
+}
+
+#[test]
 fn shipped_metadata_preserves_platform_paths_and_explicit_overrides() {
     let directory = Directory::new();
     let executable = directory.0.join("omnivox");

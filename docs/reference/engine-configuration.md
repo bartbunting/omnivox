@@ -117,7 +117,7 @@ Null preserves a character; omission inherits the base. Unknown fields,
 duplicate decoded keys and null outside character overrides remain invalid.
 This does not introduce a fourth built-in `most` level.
 
-Startup schema 7 freezes all resolved profiles with the built-in fallback and
+Startup schemas 7 and 8 freeze all resolved profiles with the built-in fallback and
 complete character table. Retained-startup recovery does not reread definitions.
 A worker advertising `host_preferences_v1` can independently reload punctuation
 through the [control contract](../protocols/control.md#independent-local-punctuation-reload).
@@ -681,15 +681,15 @@ removal or installation on another machine. They never cause executable search.
 | `preferred_engine_ids` | Existing platform startup preference. | No configured preference; use ordinary shipped startup defaults. |
 | `fallback_engine_ids` | Existing server fallback behavior. | No policy engine fallback; explicit logical alternatives still apply. |
 | `disabled_engine_ids` | No additional local disablement. | No additional local disablement. |
-| `automatic_engine_ids` | No external engine joins unrestricted matching. | Same as omission. |
+| `automatic_engine_ids` | External engines and OpenEVV stay out of unrestricted matching. | Same as omission. |
 
 Startup still needs a usable default engine when the configured preferred list
 is empty. Choosing that default does not populate an explicitly empty policy
 list. Fallback lists govern voice resolution after startup; initial engine
 creation retains the startup selection sequence specified below.
 
-`automatic_engine_ids` is an additional permission set for enabled external
-registrations. It does not reorder engines, select the startup engine, enable a
+`automatic_engine_ids` grants additional permission to enabled external
+registrations and OpenEVV. It does not reorder engines, select the startup engine, enable a
 disabled engine, or remove existing shipped-engine eligibility. Other external
 engines remain selectable only through explicit selectors or policy references.
 Local disablement is a floor: session policy can add disabled engines but cannot
@@ -720,6 +720,36 @@ error, including when the external set has been rejected. Optional-manifest
 failure isolation therefore applies when the main configuration remains valid;
 explicit launch overrides require their referenced registration. Runtime-file
 selection remains the adapter's responsibility.
+
+### OpenEVV on Windows
+
+The Windows server reserves `openevv` and uses a separate instance of
+`OmnivoxEloquenceHelper32.exe` beside the server. Set `OMNIVOX_OPENEVV_DLL`
+to the absolute Windows path of a separately supplied OpenEVV 0.7 x86 DLL.
+The helper receives `--openevv` and that path as two literal arguments.
+The Eloquence runtime and helper environment variables apply only to
+`eloquence`.
+
+If the environment variable is empty or absent, you can supply both
+arguments in `config.json` instead. The following example keeps the
+installation's helper and selects a DLL.
+
+```json
+{
+  "schema": 1,
+  "engine_overrides": {
+    "openevv": {
+      "arguments": ["--openevv", "C:\\Speech\\OpenEVV\\eci-x86\\eci.dll"]
+    }
+  }
+}
+```
+
+Missing or malformed OpenEVV launch arguments leave the engine unavailable.
+The bridge never falls back to the licensed ECI runtime. An old external
+manifest for `openevv` produces a conflict diagnostic. The server ignores
+that manifest and keeps the shipped definition. OpenEVV retains its original
+explicit selection policy. See [setup and switching](../../windows-helpers/README.md#openevv).
 
 ### Identity, conflicts and error behavior
 
@@ -850,11 +880,11 @@ Registering a helper does not install or package its runtime.
 ## Selection eligibility
 
 Discovery, permission to synthesize and permission to participate in automatic
-matching are separate. External helpers default to explicit selection. Their
+matching are separate. External helpers and OpenEVV default to explicit selection. Their
 registration authorizes launch and discovery, but not a change in the user's
 default speech merely because a matching voice appeared.
 
-| Selection source | External helper eligible by default? |
+| Selection source | External helper or OpenEVV eligible by default? |
 | --- | --- |
 | Exact physical voice or explicit engine selector | Yes, if enabled and available. |
 | Preferred/fallback policy explicitly naming the engine | Yes, within that policy's scope. |

@@ -37,6 +37,9 @@ acceptance on every platform.
 
 | Concern | Retained comparison / reproduction source | Measurement boundary |
 | --- | --- | --- |
+| OpenEVV letter clicks | [A click in lowercase o](2026-12-23-openevv-peaks.md) | Matched Windows x86 helper samples, marker positions and processed audio with the original and locally corrected OpenEVV DLLs. |
+| Built-in OpenEVV bridge | [Response with the corrected DLL](2026-12-23-openevv-bridge.md) | Lowercase o, a sentence, code and replacement speech from the Windows worker at rate 0.66. |
+| Windows Eloquence and OpenEVV | [Switching, interruption and speech rate](2026-12-23-openevv-windows.md) | WSL to Windows, both engines in one worker. First source, replacement after Stop, helper PCM, resource samples and generated speech duration. |
 | Kitten Nano replacement speech | [Kitten and Piper chunk comparison](2026-12-12-kitten-chunks.md) and [short-request interruption](2026-12-12-kitten-interruption.md) | First source and completion on null output, fresh speech after Stop, helper restarts and UTF-8 word positions. |
 | Windows stream recovery | [WASAPI recovery checks](2026-11-21-windows-stream-recovery.md) | Injected stream failure on an available endpoint, failed Apply and real Windows silent playback after endpoint replacement. |
 | Windows device and channel listening | [Listening acceptance](2026-11-13-audio-device-listening.md) | Repeated Left/Right switching and different main/notification devices accepted on the development candidate; no physical disconnect or acoustic timing claim. |
