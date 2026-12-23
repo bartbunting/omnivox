@@ -685,7 +685,9 @@ const WAV_FORMAT_IEEE_FLOAT: u16 = 3;
 const WAV_BITS_PER_SAMPLE: u16 = 32;
 
 pub fn write_wav(path: &str, samples: &[f32], sample_rate: u32, channels: u16) -> Result<()> {
-    let mut f = std::fs::File::create(path)?;
+    // A Windows diagnostic may write into a WSL checkout. Avoid a round
+    // trip across the filesystem boundary for every four-byte sample.
+    let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
 
     let num_samples = samples.len() as u32;
     let byte_rate = sample_rate * channels as u32 * (WAV_BITS_PER_SAMPLE as u32 / 8);
@@ -709,6 +711,7 @@ pub fn write_wav(path: &str, samples: &[f32], sample_rate: u32, channels: u16) -
     for &s in samples {
         f.write_all(&s.to_le_bytes())?;
     }
+    f.flush()?;
     Ok(())
 }
 
@@ -857,6 +860,16 @@ pub fn cmd_play_wav(cli: &CliArgs, path: &str) -> Result<()> {
 mod tests {
     use super::*;
     use omnivox_tts::{VoiceInfo, VoiceQuality};
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn short_wav_reports_failure_when_flushing_the_last_buffer() {
+        let err = write_wav("/dev/full", &[0.2, -0.2], 44_100, 2).unwrap_err();
+        assert_eq!(
+            err.downcast_ref::<std::io::Error>().unwrap().raw_os_error(),
+            Some(libc::ENOSPC)
+        );
+    }
 
     #[test]
     fn raw_wav_name_is_distinct_and_does_not_rewrite_parent_directories() {
