@@ -78,13 +78,39 @@ Outstanding items are listed without a priority ranking:
 - **Another compact neural engine:** evaluate an isolated sherpa-onnx helper,
   including Kitten Nano, against latency, cancellation, memory, intelligibility,
   and model-licence requirements.
+- **[Synthesisers to implement](#synthesisers-to-implement)** include
+  Keynote Gold, Klatter and Glottis TTS.
 - **[Synthesisers to investigate](#synthesisers-to-investigate)** include
   Eloquence alternatives, new formant engines and revived classic voices.
+- **Retire OpenEVV from Omnivox and Emacsvox.** Remove Windows and Linux
+  engine registration, launch options, helper support and editor settings.
+  Preserve Eloquence support and voice transfer between Eloquence and Clarus.
+  Check that saved OpenEVV choices remain readable, report the engine as
+  unavailable and allow ordinary speech to use the next available fallback.
+  Keep the [historical comparisons](benchmarks/README.md) for reference.
 
 The earlier companion-manager proposal is part of voice installation assistance.
 The earlier first-speech/navigation-latency proposal is part of responsiveness
 and the cross-platform evidence work below. Existing engine hardening remains a
 release requirement throughout this feature work.
+
+### Synthesisers to implement
+
+- **Keynote Gold** — Start with English [BeSTspeech C89](https://github.com/joshknnd1982/bestspeech-c89).
+  Stream audio, support Stop and report index marks. Compare pronunciation
+  and voice controls with [OpenBST](https://github.com/Mudb0y/openbst).
+  Resolve the terms for the original speech tables before redistribution.
+- **[Klatter](https://github.com/SaqibS/klatter)** — Request audio in small
+  blocks and support cancellation during text processing and playback.
+  Verify that word markers point to the original text when the engine
+  expands numbers and abbreviations.
+- **[Glottis TTS](https://github.com/rommix0/glottis-tts)** — Stream English
+  speech, expose the voice presets and support interruption. Check mark
+  timing and compare consonant clarity across voices at high rates.
+
+Compare all three with Clarus and DECtalk using the same
+[listening and interruption checks](#synthesisers-to-investigate).
+Review the code and data terms for each engine before packaging it.
 
 ### First delivery slice
 
@@ -269,15 +295,14 @@ markers. Measure physical output, underruns, device changes and competing load.
 
 ### Synthesisers to investigate
 
-Compare [OpenEVV](https://github.com/Mudb0y/openevv), Clarus, ReLoq C,
-Klatter, Glottis and [TGSpeechBox](engines/tgspeechbox.md) on the same
+Compare candidates with Clarus and [TGSpeechBox](engines/tgspeechbox.md) on the same
 characters, filenames, code, punctuation and prose. Listen at 300, 450 and
 600 words per minute where achievable. Record actual rates, time to first
 sound, stop to silence and time to hear a replacement after interrupting a
 long passage. Check that markers still match the original text.
 
 Review the terms for code, dictionaries, tables and firmware separately
-before distribution. These are research candidates only.
+before distribution.
 
 #### Eloquence alternatives and new formant engines
 
@@ -286,22 +311,15 @@ before distribution. These are research candidates only.
   [Development builds](engines/clarus.md) include a helper under
   [ADR 0022](adr/0022-bundled-clarus.md). Review the pinned data before
   redistribution and qualify cancellation, recovery and marks on each target.
-  Its optional ECI interface is deprecated. Compare how soon synthesis can
-  restart after Stop with [OpenEVV's ECI behaviour](https://github.com/Mudb0y/openevv/blob/main/docs/api.md).
+  Its optional ECI interface is deprecated. Use the [Windows comparison](benchmarks/2026-12-23-clarus-windows.md)
+  as a baseline for restarting speech after Stop.
 - [ReLoq C](https://github.com/hozosch/Reloq-C) uses Apple Eloquence as a
-  reference. Compare pronunciation, pauses and intonation with OpenEVV.
-- [Klatter](https://github.com/SaqibS/klatter) supplies audio on demand.
-  Check word positions after expanding numbers and abbreviations.
-- [Glottis TTS](https://github.com/rommix0/glottis-tts) streams English
-  speech from Rust. Compare its voices at high rates.
+  reference. Compare pronunciation, pauses and intonation with Clarus.
 - [SharpVox TTS (KonTalk)](https://github.com/dectalk/SharpVoxTTS) draws
   on TGSpeechBox's high-rate work. Compare consonant clarity at speed.
 
 #### Classic voices
 
-- Compare [OpenBST](https://github.com/Mudb0y/openbst) and
-  [BeSTspeech C89](https://github.com/joshknnd1982/bestspeech-c89) for
-  Keynote Gold pronunciation, voice controls and index marks.
 - Test [OpenTV](https://github.com/RetroBunn/OpenTV) for native 64-bit
   Centigram TruVoice playback and interruption.
 - Measure start-up and replacement delays with the original firmware in

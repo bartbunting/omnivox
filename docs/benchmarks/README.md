@@ -39,6 +39,7 @@ acceptance on every platform.
 | --- | --- | --- |
 | Clarus, Eloquence and OpenEVV | [Windows response and helper performance](2026-12-23-clarus-windows.md) | Time to start speech and resume after Stop through WSL, paragraph completion, CPU time and memory. |
 | OpenEVV letter clicks | [A click in lowercase o](2026-12-23-openevv-peaks.md) | Matched Windows x86 helper samples, marker positions and processed audio with the original and locally corrected OpenEVV DLLs. |
+| Linux Eloquence and OpenEVV | [Switching and response on Linux](2026-12-23-openevv-linux.md) | Native Linux worker under WSL2. First source, replacement after Stop, letter peaks and streaming checks for all eight OpenEVV voices. |
 | Built-in OpenEVV bridge | [Response with the corrected DLL](2026-12-23-openevv-bridge.md) | Lowercase o, a sentence, code and replacement speech from the Windows worker at rate 0.66. |
 | Windows Eloquence and OpenEVV | [Switching, interruption and speech rate](2026-12-23-openevv-windows.md) | WSL to Windows, both engines in one worker. First source, replacement after Stop, helper PCM, resource samples and generated speech duration. |
 | Kitten Nano replacement speech | [Kitten and Piper chunk comparison](2026-12-12-kitten-chunks.md) and [short-request interruption](2026-12-12-kitten-interruption.md) | First source and completion on null output, fresh speech after Stop, helper restarts and UTF-8 word positions. |
