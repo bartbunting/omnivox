@@ -295,7 +295,10 @@ Helpers initialize concurrently with built-in discovery and join the registry
 in deterministic order before the command loop. External helpers use four separate
 initialization slots and a 120-second batch admission budget. Their inventory is
 available for explicit selection; unrestricted matching requires local automatic
-permission. Failed attempts retain their helper owner until cleanup is confirmed.
+permission. The [local English helpers](engines/local-helpers.md) exercise
+this path with a separate Cargo workspace and one synthesiser per process.
+Their builds generate host-specific manifests outside the release payload.
+Failed attempts retain their helper owner until cleanup is confirmed.
 An opt-in [private early-speech experiment](benchmarks/2026-11-10-early-speech.md)
 instead publishes selected speech before optional shipped-helper discovery in
 eligible unmanaged local owners. It reuses bounded asynchronous registry rescans

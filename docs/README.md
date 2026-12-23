@@ -59,6 +59,7 @@ to install separately, and how to check synthesis on your platform.
 | RuTTS | [Russian companion and text repertoire](engines/rutts.md) |
 | TGSpeechBox | [Bundled formant engine](engines/tgspeechbox.md) |
 | Clarus | [Try the bundled development helper and adjust consonant clarity](engines/clarus.md) |
+| Klatter | [Build and try local English helpers](engines/local-helpers.md) |
 | MBROLA | [Explicit development companion](engines/mbrola.md) |
 | eSpeak NG variants | [On-demand combinations and exact identity](engines/espeak-variants.md) |
 | macOS voices | [Native streaming and verification](engines/macos.md) |

@@ -169,6 +169,16 @@ Public packages exclude Clarus pending review of the provenance and terms
 of the measured rules, voice tables and dictionaries. See
 [ADR 0022](adr/0022-bundled-clarus.md) for release requirements.
 
+## Local English helpers
+
+The [local helper builds](engines/local-helpers.md) stay outside release
+archives. Their upstream sources and generated binaries stay out of Git.
+
+[Klatter](https://github.com/SaqibS/klatter/tree/7142b0b67af46c13b3b922f39f1a12362db47337)
+supplies an MIT licence and a separate CMU Pronouncing Dictionary notice.
+The build stages both alongside the local executable as `KLATTER-LICENSE.md`
+and `CMUDICT-LICENSE.txt`.
+
 ## TGSpeechBox integration
 
 Generic archives and the Debian package include TGSpeechBox by default. Its

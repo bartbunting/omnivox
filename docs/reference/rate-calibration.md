@@ -60,6 +60,10 @@ host and native rate pairs, then rounds to the nearest native integer.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Clarus | 20 | 30 | 42 | 185 | 250 |
 
+The [Klatter audit](../rate-audits/README.md#klatter) measured 186.5 WPM
+at `0.5` with the US English voice. Klatter interpolates between the
+native targets in the [helper table](../../local-helpers/src/klatter.rs).
+
 The equivalent Russian acceptance illustrates the shared-language anchor:
 
 | Engine | `0.3` | `0.5` | `0.8` |

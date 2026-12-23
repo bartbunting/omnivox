@@ -322,6 +322,14 @@ also requires the checksum manifest to name every archive exactly once; names
 mode protects the uploaded draft and the final publication step from missing,
 duplicate, or stale cached assets.
 
+## Local speech helpers
+
+[Build and check the local English helpers](../docs/engines/local-helpers.md)
+with `build_local_helpers.py` and `verify_local_helpers.py`. The latter
+uses the real server with null output and checks voice identity through
+interruption and replacement. Keep these external registrations outside
+release staging.
+
 ## Speech-rate audit
 
 `audit_speech_rates.py` measures both the raw synthesized WAV and the canonical

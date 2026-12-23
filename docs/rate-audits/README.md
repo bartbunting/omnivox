@@ -1,5 +1,34 @@
 # Speech rate audits
 
+## Klatter
+
+The [baseline](2026-12-23-klatter-before.json) set Klatter's native target
+to 187 WPM at the normal rate. The short passage ran at 117.4 WPM.
+The [calibrated run](2026-12-23-klatter-after.json) measured 186.5 WPM.
+The largest difference from [Eloquence](2026-09-03-eloquence-v1-reference.json)
+was under 0.14% at the measured rates through `1.5`. At `2.0`, Klatter
+reached 2,025 WPM against 2,242 for Eloquence. The measurements describe
+duration. Listening at these speeds still needs assessment.
+
+Both Linux x64 builds used the release profile and Klatter `7142b0b6`.
+The reports identify the corpus, server and samples for each run. The
+first used one repetition and the second used three.
+
+| Build | Helper SHA-256 |
+| --- | --- |
+| Initial | `cf5726af0b4ffd03a9aaf88ea7ec2cd8950e71cc3f8f82af37b02594f3e49145` |
+| Calibrated | `99378c15e82e052448ac95cfa6854862111758f0195692efe52c1da9116cd2f9` |
+
+After `make build` and `make local-helpers LOCAL_SYNTHS=klatter`, run
+the following command from the checkout.
+
+```sh
+OMNIVOX_CONFIG_DIR="$PWD/target/local-helpers/$(rustc --print host-tuple)" \
+  python3 tools/audit_speech_rates.py target/release/omnivox \
+  --target klatter=en-us --rates 0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1,1.2,1.5,2 \
+  --repetitions 3 --json-output target/rate-audit-klatter.json
+```
+
 ## Clarus
 
 The [baseline](2026-12-23-clarus-before.json) uses one repetition with

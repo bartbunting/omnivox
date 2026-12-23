@@ -1,0 +1,21 @@
+# Independent lock and build. The release workspace never fetches these sources.
+[workspace]
+resolver = "2"
+
+[package]
+name = "omnivox-local-helpers"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[[bin]]
+name = "omnivox-klatter-helper"
+path = "src/klatter.rs"
+required-features = ["klatter"]
+
+[dependencies]
+omnivox-audio = { path = "../omnivox-audio" }
+omnivox-helper-host = { path = "../omnivox-helper-host" }
+omnivox-tts = { path = "../omnivox-tts", default-features = false }
+klatter = { git = "https://github.com/SaqibS/klatter", rev = "7142b0b67af46c13b3b922f39f1a12362db47337", optional = true }

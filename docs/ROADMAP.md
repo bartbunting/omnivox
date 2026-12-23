@@ -94,10 +94,8 @@ release requirement throughout this feature work.
   Stream audio, support Stop and report index marks. Compare pronunciation
   and voice controls with [OpenBST](https://github.com/Mudb0y/openbst).
   Resolve the terms for the original speech tables before redistribution.
-- **[Klatter](https://github.com/SaqibS/klatter)** — Request audio in small
-  blocks and support cancellation during text processing and playback.
-  Verify that word markers point to the original text when the engine
-  expands numbers and abbreviations.
+- **[Klatter](engines/local-helpers.md#klatter)** now streams English locally.
+  Check how the voice sounds on short edits, abbreviations and currency.
 - **[Glottis TTS](https://github.com/rommix0/glottis-tts)** — Stream English
   speech, expose the voice presets and support interruption. Check mark
   timing and compare consonant clarity across voices at high rates.
