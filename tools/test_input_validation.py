@@ -16,7 +16,7 @@ import tempfile
 import unittest
 import wave
 
-from verify_release import read_wav
+from verify_release import SHIPPED_ENGINE_IDS, read_wav
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = os.environ.get("OMNIVOX_INPUT_TEST_PROGRAM", str(ROOT / "target/debug/omnivox"))
@@ -34,11 +34,11 @@ class InputValidationTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="omnivox-input-test-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        disabled = ["winrt", "macos", "piper", "rhvoice", "flite", "rutts",
-                    "tgspeechbox", "clarus", "mbrola", "eloquence", "dectalk"]
         (self.root / "config.json").write_text(json.dumps({
             "schema": 1,
-            "engine_overrides": {engine: {"enabled": False} for engine in disabled},
+            "engine_overrides": {
+                engine: {"enabled": False} for engine in SHIPPED_ENGINE_IDS if engine != "espeak"
+            },
         }))
         self.environment = {
             key: value for key, value in os.environ.items()

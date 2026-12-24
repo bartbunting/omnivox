@@ -31,6 +31,12 @@ LEGACY_RELEASES_WITHOUT_PROJECT_LICENSES = {"1.4.1"}
 FIRST_RELEASE_WITH_RHVOICE_HELPER = (1, 5, 1)
 FIRST_RELEASE_WITH_WINDOWS_RUNTIME_HELPERS = (1, 7, 1)
 FIRST_RELEASE_WITH_BUNDLED_SYNTHS = (1, 20, 0)
+# Both isolated test configurations must cover every built-in registration,
+# including helpers unavailable on the current platform.
+SHIPPED_ENGINE_IDS = (
+    "espeak", "winrt", "macos", "piper", "rhvoice", "flite", "rutts",
+    "tgspeechbox", *bundled_helpers.ENGINES, "eloquence", "dectalk", "mbrola",
+)
 MAX_ARCHIVE_MEMBERS = 100_000
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 4 * 1024 * 1024 * 1024
 

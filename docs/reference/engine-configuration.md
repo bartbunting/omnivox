@@ -117,7 +117,7 @@ Null preserves a character; omission inherits the base. Unknown fields,
 duplicate decoded keys and null outside character overrides remain invalid.
 This does not introduce a fourth built-in `most` level.
 
-Startup schemas 7–9 freeze all resolved profiles with the built-in fallback and
+Startup schemas 7–10 freeze all resolved profiles with the built-in fallback and
 complete character table. Retained-startup recovery does not reread definitions.
 A worker advertising `host_preferences_v1` can independently reload punctuation
 through the [control contract](../protocols/control.md#independent-local-punctuation-reload).

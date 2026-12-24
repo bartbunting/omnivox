@@ -20,12 +20,10 @@ import time
 import uuid
 
 from verify_local_voice_owner import Peer, startup_environment
-from verify_release import read_wav
+from verify_release import SHIPPED_ENGINE_IDS, read_wav
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SHIPPED = ["espeak", "winrt", "macos", "piper", "rhvoice", "flite", "rutts",
-           "tgspeechbox", "clarus", "eloquence", "dectalk", "mbrola"]
 
 
 def main():
@@ -66,7 +64,7 @@ def main():
                 voice="saved", rate=0.7, pitch=1.1, voice_volume=0.6,
                 punctuation="none", split_caps=False, character_scale=1.4)),
             audio=dict(backend="null", target="left", pulse_latency_ms=45),
-            engine_overrides={name: dict(enabled=False) for name in SHIPPED},
+            engine_overrides={name: dict(enabled=False) for name in SHIPPED_ENGINE_IDS},
             routing=dict(preferred_engine_ids=["org.fixture"]))))
         helper = root / ("helper with spaces.exe" if args.windows else "helper with spaces")
         if args.windows:
@@ -211,7 +209,7 @@ def main():
         assert activation == prepared["activation_id"] == initial["activation_id"]
         assert retained["engines"]["audio"] == dict(backend="null", target="left", pulse_latency_ms=45)
         assert retained["engines"]["speech"] == dict(max_chunk_words=3)
-        assert retained["engines"]["schema"] == 9
+        assert retained["engines"]["schema"] == 10, retained["engines"]["schema"]
         assert retained["engines"]["punctuation"]["some"]["’"] == "curly quote"
         assert retained["engines"]["punctuation"]["some"]["$"] is None
         assert retained["engines"]["speech_defaults"]["voice"] == "saved"
@@ -219,7 +217,8 @@ def main():
         assert "engine_configuration_v1" in first.request("capabilities", control=True)["features"]
         first_ack = first.request("engine_configuration_status_v1", control=True)
         assert first_ack["activation_id"] == activation
-        assert all(row["engine_id"] != "openevv" for row in first_ack["registrations"])
+        enabled = {row["engine_id"]: row["enabled"] for row in first_ack["registrations"]}
+        assert enabled == {**dict.fromkeys(SHIPPED_ENGINE_IDS, False), "org.fixture": True}, enabled
         # Windows canonicalization may add the native verbatim path prefix.
         assert local(first_ack["configuration_root"]).resolve() == configuration.resolve(), first_ack
         registration = next(row for row in first_ack["registrations"] if row["engine_id"] == "org.fixture")
