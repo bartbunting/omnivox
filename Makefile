@@ -19,11 +19,11 @@ deb-package-test:
 	$(PYTHON) tools/test_package_deb.py
 
 # Build release binary
-build: stage-rhvoice stage-flite stage-rutts stage-tgspeechbox stage-clarus
+build: stage-rhvoice stage-flite stage-rutts stage-tgspeechbox stage-clarus stage-english-helpers
 	$(PYTHON) tools/build.py --release --package omnivox-cli --features piper
 
 # Build debug binary
-dev: stage-rhvoice-dev stage-flite-dev stage-rutts-dev stage-tgspeechbox-dev stage-clarus-dev
+dev: stage-rhvoice-dev stage-flite-dev stage-rutts-dev stage-tgspeechbox-dev stage-clarus-dev stage-english-helpers-dev
 	$(PYTHON) tools/build.py --package omnivox-cli --features piper
 
 .PHONY: prepare-clarus build-clarus build-clarus-windows stage-clarus stage-clarus-dev
@@ -34,7 +34,14 @@ build-clarus: stage-clarus
 build-clarus-windows:
 	$(PYTHON) tools/build_clarus.py --release --target x86_64-pc-windows-gnu
 
-# Opt-in external registrations. No default build or archive consumes them.
+.PHONY: stage-english-helpers stage-english-helpers-dev
+stage-english-helpers:
+	$(PYTHON) -B tools/build_local_helpers.py --bundle keynote klatter glottis
+
+stage-english-helpers-dev:
+	$(PYTHON) -B tools/build_local_helpers.py --bundle --debug keynote klatter glottis
+
+# Keep the separate, explicit local registrations available for comparisons.
 LOCAL_SYNTHS ?= klatter glottis keynote
 .PHONY: local-helpers local-helpers-windows check-local-helpers
 local-helpers:
@@ -228,8 +235,10 @@ install: build
 	cp -R target/release/rhvoice/. "$(OMNIVOX_INSTALL_BIN)/rhvoice/"
 	cp -R target/release/flite/. "$(OMNIVOX_INSTALL_BIN)/flite/"
 	cp -R target/release/rutts/. "$(OMNIVOX_INSTALL_BIN)/rutts/"
-	mkdir -p "$(OMNIVOX_INSTALL_BIN)/clarus"
-	cp -R target/release/clarus/. "$(OMNIVOX_INSTALL_BIN)/clarus/"
+	for engine in clarus keynote klatter glottis; do \
+		mkdir -p "$(OMNIVOX_INSTALL_BIN)/$$engine" && \
+		cp -R "target/release/$$engine/." "$(OMNIVOX_INSTALL_BIN)/$$engine/" || exit 1; \
+	done
 	cp target/release/LICENSE target/release/LICENSING.md "$(OMNIVOX_INSTALL_BIN)/"
 
 # Build the portable RHVoice helper. The user supplies the separately licensed

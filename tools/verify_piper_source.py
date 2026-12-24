@@ -245,25 +245,39 @@ def verify_inputs(root: Path, source: Path, manifest: dict[str, object]) -> None
         require(specification.get("size") == actual[name].stat().st_size, f"input provenance size mismatch: {name}")
 
 
-def verify_offline_cargo(source: Path, working: Path) -> None:
+def verify_offline_cargo(source: Path, working: Path, *,
+                         git_sources: dict[str, str] | None = None) -> None:
     configuration = source / ".cargo/config.toml"
-    require(configuration.read_text(encoding="utf-8") == VENDOR_CONFIG, "wrong Cargo vendor configuration")
+    config = configuration.read_text(encoding="utf-8")
+    if git_sources:
+        expected = tomllib.loads(VENDOR_CONFIG)
+        for url, revision in git_sources.items():
+            expected["source"][f"git+{url}?rev={revision}"] = {
+                "git": url, "rev": revision, "replace-with": "vendored-sources",
+            }
+        require(tomllib.loads(config) == expected, "wrong Cargo vendor configuration")
+    else:
+        require(config == VENDOR_CONFIG, "wrong Cargo vendor configuration")
     require((source / "vendor").is_dir(), "vendored Cargo sources are missing")
     environment = dict(os.environ)
     environment["CARGO_HOME"] = str(working / "cargo-home")
     environment["CARGO_NET_OFFLINE"] = "true"
-    result = subprocess.run(
-        ["cargo", "metadata", "--locked", "--offline", "--no-deps", "--format-version", "1"],
-        cwd=source,
-        env=environment,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
-    require(result.returncode == 0, f"vendored Cargo graph is not offline-complete:\n{result.stderr}")
+    graphs = [["--no-deps"]]
+    if git_sources:
+        graphs = [[], ["--manifest-path", "local-helpers/Cargo.toml", "--all-features"]]
+    for options in graphs:
+        result = subprocess.run(
+            ["cargo", "metadata", "--locked", "--offline", "--format-version", "1", *options],
+            cwd=source,
+            env=environment,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        require(result.returncode == 0, f"vendored Cargo graph is not offline-complete:\n{result.stderr}")
 
 
 def verify(arguments: argparse.Namespace, repository: Path) -> None:

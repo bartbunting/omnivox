@@ -3,13 +3,17 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 import shutil
 import struct
 import tempfile
 import unittest
 
+import bundled_helpers
 import verify_release
+from prepare_piper_inputs import PreparationError
 
 
 class ReleaseLayoutTests(unittest.TestCase):
@@ -77,6 +81,63 @@ class ReleaseLayoutTests(unittest.TestCase):
         # verifier's file list here hid newly added build inputs from this test.
         for directory in ("common", "dectalk", "eloquence"):
             shutil.copytree(helpers / directory, source / directory)
+
+    def test_new_releases_require_each_bundled_engine_including_prereleases(self) -> None:
+        for version in ("1.20.0-pre.1", "1.20.0"):
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                self.make_payload(root, version, windows_helpers=True)
+                for engine in ("tgspeechbox", "clarus", "keynote", "klatter", "glottis"):
+                    (root / engine).mkdir()
+                for engine in ("tgspeechbox", "clarus", "keynote", "klatter", "glottis"):
+                    with self.subTest(version=version, engine=engine):
+                        (root / engine).rmdir()
+                        with self.assertRaisesRegex(verify_release.VerificationError,
+                                                    "unexpected archive root"):
+                            verify_release.verify_layout(root, "windows", version, arch="x86_64")
+                        (root / engine).mkdir()
+
+    def test_keynote_bundle_binds_notices_program_source_and_target(self) -> None:
+        repository = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "keynote"
+            root.mkdir()
+            target = "x86_64-pc-windows-msvc"
+            program = root / "omnivox-keynote-helper.exe"
+            self.write_pe(program, 0x8664)
+            shutil.copyfile(repository / "LICENSE", root / "OMNIVOX-LICENSE")
+            notice = root / "KEYNOTE-NOTICE.txt"
+            shutil.copyfile(repository / "local-helpers" / notice.name, notice)
+            provenance = root / "SOURCE-PROVENANCE.json"
+            data = {"target": target, "source": bundled_helpers.SOURCES["keynote"],
+                    "executable_sha256": hashlib.sha256(program.read_bytes()).hexdigest()}
+            provenance.write_text(json.dumps(data))
+
+            def verify(arch="x86_64"):
+                helper = bundled_helpers.verify_payload(root, "keynote",
+                                                         bundled_helpers.release_target("windows", arch))
+                verify_release.verify_architecture(helper, "windows", arch)
+                return helper
+
+            self.assertEqual(verify(), program)
+            with self.assertRaisesRegex(PreparationError, "target"):
+                verify("aarch64")
+            for path, content in ((program, b"changed"), (notice, b"wrong notice"),
+                                  (provenance, json.dumps({**data, "source": {}}).encode())):
+                with self.subTest(name=path.name):
+                    original = path.read_bytes()
+                    path.write_bytes(content)
+                    with self.assertRaises(PreparationError):
+                        verify()
+                    path.write_bytes(original)
+            self.write_pe(program, 0xAA64)
+            data["executable_sha256"] = hashlib.sha256(program.read_bytes()).hexdigest()
+            provenance.write_text(json.dumps(data))
+            with self.assertRaisesRegex(verify_release.VerificationError, "architecture mismatch"):
+                verify()
+            (root / "helpers.d").mkdir()
+            with self.assertRaisesRegex(PreparationError, "unexpected"):
+                verify()
 
     def test_required_tgspeechbox_rejects_old_core_only_archive(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

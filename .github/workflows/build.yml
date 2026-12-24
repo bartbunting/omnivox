@@ -82,6 +82,7 @@ jobs:
         uses: dtolnay/rust-toolchain@1.97.1
         with:
           targets: ${{ matrix.target }}
+          components: clippy, rustfmt
 
       - name: Install Python
         uses: actions/setup-python@v7
@@ -121,7 +122,6 @@ jobs:
       - name: Build portable RHVoice helper
         run: python tools/build_rhvoice.py --release --target ${{ matrix.target }}
 
-      # Exercise the private build without adding an unreviewed engine to release artifacts.
       - name: Build and test the isolated Clarus helper
         shell: bash
         run: |
@@ -132,9 +132,11 @@ jobs:
           helper="target/${{ matrix.target }}/release/clarus/omnivox-clarus-helper"
           if [[ "$RUNNER_OS" == "Windows" ]]; then helper="$helper.exe"; fi
           python tools/stress_helper.py "$helper" --engine-id clarus --iterations 50 --require-streaming --cancel-every 1
-          server="target/${{ matrix.target }}/release/omnivox"
-          if [[ "$RUNNER_OS" == "Windows" ]]; then server="$server.exe"; fi
-          python tools/verify_clarus.py "$server"
+
+      - name: Build and test Keynote Gold, Klatter and Glottis
+        run: >-
+          python tools/build_local_helpers.py --bundle --check --target ${{ matrix.target }}
+          keynote klatter glottis
 
       - name: Build Windows proprietary-runtime bridge helpers
         if: runner.os == 'Windows'
@@ -177,6 +179,16 @@ jobs:
           cp -R target/${{ matrix.target }}/release/rhvoice artifacts/rhvoice
           chmod +x artifacts/omnivox
           chmod +x artifacts/rhvoice/omnivox-rhvoice-helper
+
+      - name: Stage and verify bundled speech helpers in the relocated payload
+        shell: bash
+        run: |
+          for engine in clarus keynote klatter glottis; do
+            cp -R "target/${{ matrix.target }}/release/$engine" artifacts/
+          done
+          server=artifacts/omnivox
+          if [[ "$RUNNER_OS" == "Windows" ]]; then server="$server.exe"; fi
+          python tools/verify_local_helpers.py "$server" --bundled-target ${{ matrix.target }}
 
       - name: Validate artifact payload (Windows)
         if: runner.os == 'Windows'
@@ -758,7 +770,7 @@ jobs:
           if-no-files-found: error
 
   package_tgspeechbox_source:
-    name: Package TGSpeechBox Source
+    name: Package TGSpeechBox and Bundled Helper Source
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     if: startsWith(github.ref, 'refs/tags/v')
@@ -779,7 +791,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cargo/registry
-          key: tgspeechbox-source-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          key: tgspeechbox-source-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: tgspeechbox-source-${{ runner.os }}-
 
       - name: Prepare and verify locked TGSpeechBox source
@@ -1048,12 +1060,14 @@ jobs:
           done
 
       - name: Restore Unix executable permissions
-        run: >-
-          chmod +x
-          artifacts/omnivox-linux-x64/omnivox
-          artifacts/omnivox-macos-*/omnivox
-          artifacts/omnivox-linux-x64/rhvoice/omnivox-rhvoice-helper
-          artifacts/omnivox-macos-*/rhvoice/omnivox-rhvoice-helper
+        run: |
+          for suffix in linux-x64 macos-arm64 macos-x64; do
+            dir="artifacts/omnivox-$suffix"
+            chmod +x "$dir/omnivox"
+            for engine in rhvoice clarus keynote klatter glottis; do
+              chmod +x "$dir/$engine/omnivox-$engine-helper"
+            done
+          done
 
       - name: Validate release version
         id: release_version
@@ -1075,11 +1089,11 @@ jobs:
             archive="omnivox-${VERSION}-${suffix}"
             if [[ "$suffix" == *"windows"* ]]; then
               cd "$dir"
-              zip -r "../${archive}.zip" omnivox.exe LICENSE LICENSING.md omnivox-voices.el espeak-ng-data third-party-licenses rhvoice tgspeechbox OmnivoxEloquenceHelper32.exe OmnivoxDectalkHelper32.exe WINDOWS-HELPERS-COPYING windows-helpers-source
+              zip -r "../${archive}.zip" omnivox.exe LICENSE LICENSING.md omnivox-voices.el espeak-ng-data third-party-licenses rhvoice tgspeechbox clarus keynote klatter glottis OmnivoxEloquenceHelper32.exe OmnivoxDectalkHelper32.exe WINDOWS-HELPERS-COPYING windows-helpers-source
               cd ..
             else
               cd "$dir"
-              tar czf "../${archive}.tar.gz" omnivox LICENSE LICENSING.md omnivox-voices.el espeak-ng-data third-party-licenses rhvoice tgspeechbox
+              tar czf "../${archive}.tar.gz" omnivox LICENSE LICENSING.md omnivox-voices.el espeak-ng-data third-party-licenses rhvoice tgspeechbox clarus keynote klatter glottis
               cd ..
             fi
           done
@@ -1212,6 +1226,7 @@ jobs:
             cp -R third-party-licenses/. "$binary_directory/third-party-licenses/"
             cp -R rhvoice/. "$binary_directory/rhvoice/"
             cp -R tgspeechbox/. "$binary_directory/tgspeechbox/"
+            cp -R clarus keynote klatter glottis "$binary_directory/"
             ```
 
             After extracting on Windows:
@@ -1230,6 +1245,7 @@ jobs:
             Copy-Item -Recurse -Force third-party-licenses\* "$destination\third-party-licenses"
             Copy-Item -Recurse -Force rhvoice\* "$destination\rhvoice"
             Copy-Item -Recurse -Force tgspeechbox $destination
+            Copy-Item -Recurse -Force clarus, keynote, klatter, glottis $destination
             ```
 
             `omnivox-voices.el` is the upstream Emacspeak adapter. Emacsvox uses
@@ -1327,7 +1343,12 @@ jobs:
             source and Omnivox build integration are in
             `omnivox-${{ needs.package_release.outputs.version }}-rutts-source.tar.gz`.
 
-            ### Included TGSpeechBox engine
+            ### Included speech engines
+
+            Clarus supplies 120 voices across 15 language packs. Keynote Gold,
+            Klatter and Glottis TTS add ten English voices. Keep each helper
+            directory beside Omnivox, including its notices. Existing local
+            registrations for the three English helpers take precedence.
 
             Every generic archive and the Debian package includes TGSpeechBox,
             its seven voice profiles and 22 languages. Keep the `tgspeechbox/`
@@ -1337,7 +1358,8 @@ jobs:
 
             Separate companion downloads remain available for Linux, macOS and
             Windows on x64 and ARM64. Each platform must pass native verification
-            before publication. Complete matching source is in
+            before publication. Matching source for TGSpeechBox, Clarus,
+            Keynote Gold, Klatter and Glottis TTS is in
             `omnivox-${{ needs.package_release.outputs.version }}-tgspeechbox-source.tar.gz`.
 
             These binaries are not code-signed or notarized, so Gatekeeper or

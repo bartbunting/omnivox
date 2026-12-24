@@ -642,13 +642,13 @@ def verify(arguments: argparse.Namespace, configuration: PlatformConfig) -> None
                 common.extract_archive(
                     main_archive, main_extracted, configuration.platform_name
                 )
-                omnivox = common.verify_layout(
-                    main_extracted, configuration.platform_name, arguments.version
-                )
                 architecture = (
                     "aarch64"
                     if configuration.architecture == "arm64"
                     else "x86_64"
+                )
+                omnivox = common.verify_layout(
+                    main_extracted, configuration.platform_name, arguments.version, arch=architecture
                 )
                 common.verify_architecture(
                     omnivox,

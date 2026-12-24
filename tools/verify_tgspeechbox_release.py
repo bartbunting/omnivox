@@ -245,7 +245,7 @@ def verify_omnivox_synthesis(
     installed = working.parent / "Installed Omnivox with TGSpeechBox"
     installed.mkdir()
     common.extract_archive(archive, installed, platform)
-    omnivox = common.verify_layout(installed, platform, version, require_tgspeechbox=True)
+    omnivox = common.verify_layout(installed, platform, version, require_tgspeechbox=True, arch=arch)
     common.verify_architecture(omnivox, platform, arch)
     if os.name != "nt":
         omnivox.chmod(omnivox.stat().st_mode | 0o755)

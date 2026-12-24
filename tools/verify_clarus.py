@@ -7,39 +7,37 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from build_clarus import CACHE, HELPER, LOCK, sha256_file, tree_digest
+from build_local_helpers import native_path
+from bundled_helpers import verify_payload
 from verify_release import clean_environment, read_wav, require, run
 
 
-def verify(server: Path, working: Path) -> None:
-    install = working / "Omnivox development"
+def verify(server: Path, working: Path, target: str | None = None) -> None:
+    install = working / "Omnivox installation"
     install.mkdir()
     binary = Path(shutil.copy2(server, install))
     shutil.copytree(server.parent / "espeak-ng-data", install / "espeak-ng-data")
     config = working / "config"
     config.mkdir()
     environment = clean_environment()
-    environment.update(OMNIVOX_CONFIG_DIR=str(config), OMNIVOX_AUDIO_OUTPUT="null")
+    windows = server.suffix.lower() == ".exe"
+    environment.update(OMNIVOX_VOICE_ROOT=native_path(working, windows))
+    if windows:
+        environment["WSLENV"] = environment.get("WSLENV", "") + ":OMNIVOX_VOICE_ROOT"
 
     def invoke(*args: str) -> str:
-        return run([str(binary), *args], working, environment)
+        return run([str(binary), "--audio-output", "null", "--config-dir",
+                    native_path(config, windows), *args], working, environment)
 
     # No flat Cargo executable or build-tree data is available here.
     require("engine espeak," in invoke("--engine", "espeak", "--check"),
             "eSpeak failed without Clarus")
     payload = install / "clarus"
     shutil.copytree(server.parent / "clarus", payload)
-    executable = payload / (HELPER + server.suffix)
-    provenance = json.loads((payload / "SOURCE-PROVENANCE.json").read_text(encoding="utf-8"))
-    lock = json.loads(LOCK.read_text(encoding="utf-8"))
-    require(provenance["source"] == lock and (payload / LOCK.name).read_bytes() == LOCK.read_bytes(),
-            "wrong Clarus source provenance")
-    require(provenance["executable_sha256"] == sha256_file(executable), "wrong helper digest")
-    upstream = CACHE / f"clarus-{lock['revision']}"
-    for name in ("LICENSE", "NOTICE"):
-        require((payload / name).read_bytes() == (upstream / name).read_bytes(), f"wrong {name}")
-    require(tree_digest(payload / "notices") == tree_digest(upstream / "notices"),
-            "incomplete Clarus data notices")
+    if target is None:
+        from build_tgspeechbox import host_target
+        target = host_target()
+    verify_payload(payload, "clarus", target)
 
     voices = invoke("--engine", "clarus", "--list-voices")
     require("Found 120 voices" in voices and "[ja-jp:adult-female-1]" in voices,
@@ -53,7 +51,7 @@ def verify(server: Path, working: Path) -> None:
             "engine_overrides": {"clarus": {"arguments": arguments}},
         }), encoding="utf-8")
         output = working / f"{name}.wav"
-        invoke("--engine", "clarus", "--rate", rate, "--dump-wav", voice, str(output),
+        invoke("--engine", "clarus", "--rate", rate, "--dump-wav", voice, native_path(output, windows),
                "The water is better today. Tell him to put it away. Six fresh fish.")
         read_wav(output, canonical=True)
         return output.read_bytes()

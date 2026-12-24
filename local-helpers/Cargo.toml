@@ -1,4 +1,4 @@
-# Independent lock and build. The release workspace never fetches these sources.
+# Independent lock keeps the three helper dependencies out of the server.
 [workspace]
 resolver = "2"
 

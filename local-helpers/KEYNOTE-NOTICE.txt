@@ -1,0 +1,9 @@
+Keynote Gold English speech
+
+This helper incorporates the BeSTspeech portable C89 implementation at
+https://github.com/joshknnd1982/bestspeech-c89/tree/6c1ab44fb85969ba4eff3f3e706ecb84c2c0c1bc
+
+The embedded dictionaries, speech rules and voice tables derive from
+BeSTspeech B32_TTS.DLL V1.01, Berkeley Speech Technologies, 1995.
+No vendor DLL is included. The Omnivox licence covers the adapter.
+See LICENSING.md for the scope of the redistribution review.

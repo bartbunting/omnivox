@@ -16,6 +16,7 @@ import sys
 import tempfile
 import tomllib
 
+import bundled_helpers
 from release_version import parse_version
 
 
@@ -129,6 +130,13 @@ def stage(profile: Path, root: Path) -> list[Path]:
     bundled_helper = runtime / "tgspeechbox" / helper.name
     bundled_helper.chmod(0o755)
     binaries.append(bundled_helper)
+    for engine in bundled_helpers.ENGINES:
+        helper = bundled_helpers.verify_payload(profile / engine, engine, NATIVE_TARGET)
+        check_elf(helper)
+        copy_tree(profile / engine, runtime / engine)
+        installed = runtime / engine / helper.name
+        installed.chmod(0o755)
+        binaries.append(installed)
     copy_tree(profile / "espeak-ng-data", shared / "espeak-ng-data")
     if not (shared / "espeak-ng-data/phontab").is_file():
         raise RuntimeError("packaged eSpeak data has no phontab")
@@ -147,6 +155,8 @@ def stage(profile: Path, root: Path) -> list[Path]:
         "Omnivox-authored source: MIT; see LICENSE.\n"
         "The main executable incorporates eSpeak NG: GPL-3.0-or-later.\n"
         "See LICENSING.md and third-party-licenses for component terms and notices.\n"
+        "Clarus, Keynote Gold, Klatter and Glottis notices accompany each helper "
+        "under /usr/lib/omnivox/.\n"
         "omnivox-voices.el retains its GPL-2.0-or-later notice; see GPL-2.\n\n"
         + (docs / "LICENSE").read_text(), encoding="utf-8",
     )
@@ -229,9 +239,10 @@ def package(arguments: argparse.Namespace) -> Path:
             f"Maintainer: {MAINTAINER}\nSection: sound\nPriority: optional\n"
             f"Installed-Size: {size}\nDepends: {dependencies[len(prefix):]}\n"
             "Homepage: https://github.com/bartbunting/omnivox\n"
-            "Description: speech server for Emacs with eSpeak NG and TGSpeechBox\n"
+            "Description: speech server for Emacs with bundled synthesis engines\n"
             " Provides speech synthesis, audio mixing, and optional engine helpers.\n"
-            " Includes matching eSpeak NG data and the RHVoice integration helper.\n"
+            " Includes eSpeak NG, TGSpeechBox, Clarus, Keynote Gold, Klatter,\n"
+            " Glottis TTS and the RHVoice integration helper.\n"
             " RHVoice libraries and voices are supplied separately by the user.\n"
             + (" This package was built from a verified release tag.\n" if arguments.release
                else " This package is a local development build.\n")

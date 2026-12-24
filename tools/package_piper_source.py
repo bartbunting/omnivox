@@ -265,11 +265,12 @@ def extract_git_source(repository: Path, commit: str, destination: Path) -> Path
     return destination
 
 
-def vendor_cargo_sources(source: Path) -> None:
+def vendor_cargo_sources(source: Path, *, sync: str | None = None) -> None:
+    options = ["--sync", sync] if sync else []
     result = subprocess.run(
-        ["cargo", "vendor", "--locked", "--versioned-dirs", "vendor"],
+        ["cargo", "vendor", "--locked", "--versioned-dirs", *options, "vendor"],
         cwd=source,
-        stdout=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
@@ -279,7 +280,7 @@ def vendor_cargo_sources(source: Path) -> None:
     require(result.returncode == 0, f"cargo vendor failed:\n{result.stderr}")
     configuration = source / ".cargo/config.toml"
     configuration.parent.mkdir(parents=True, exist_ok=True)
-    configuration.write_text(VENDOR_CONFIG, encoding="utf-8")
+    configuration.write_text(result.stdout if sync else VENDOR_CONFIG, encoding="utf-8")
 
 
 def link_or_copy(source: Path, destination: Path) -> None:

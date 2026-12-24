@@ -19,6 +19,8 @@ import tempfile
 import zipfile
 
 import archive_paths
+import bundled_helpers
+from prepare_piper_inputs import PreparationError
 
 
 class VerificationError(RuntimeError):
@@ -28,6 +30,7 @@ class VerificationError(RuntimeError):
 LEGACY_RELEASES_WITHOUT_PROJECT_LICENSES = {"1.4.1"}
 FIRST_RELEASE_WITH_RHVOICE_HELPER = (1, 5, 1)
 FIRST_RELEASE_WITH_WINDOWS_RUNTIME_HELPERS = (1, 7, 1)
+FIRST_RELEASE_WITH_BUNDLED_SYNTHS = (1, 20, 0)
 MAX_ARCHIVE_MEMBERS = 100_000
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 4 * 1024 * 1024 * 1024
 
@@ -164,7 +167,7 @@ def extract_archive(archive: Path, destination: Path, platform: str) -> None:
 
 
 def verify_layout(root: Path, platform: str, version: str, *,
-                  require_tgspeechbox: bool = False) -> Path:
+                  require_tgspeechbox: bool = False, arch: str | None = None) -> Path:
     binary_name = "omnivox.exe" if platform == "windows" else "omnivox"
     project_license_entries = {"LICENSE", "LICENSING.md"}
     expected_root = {
@@ -176,6 +179,9 @@ def verify_layout(root: Path, platform: str, version: str, *,
     if version not in LEGACY_RELEASES_WITHOUT_PROJECT_LICENSES:
         expected_root.update(project_license_entries)
     version_numbers = tuple(int(value) for value in version.split("-", 1)[0].split(".")[:3])
+    if version_numbers >= FIRST_RELEASE_WITH_BUNDLED_SYNTHS:
+        expected_root.update(bundled_helpers.ENGINES)
+        expected_root.add("tgspeechbox")
     if version_numbers >= FIRST_RELEASE_WITH_RHVOICE_HELPER:
         expected_root.add("rhvoice")
     if (
@@ -297,6 +303,15 @@ def verify_layout(root: Path, platform: str, version: str, *,
         for relative in (helper_name, "SOURCE-PROVENANCE.json", "SHA256SUMS",
                          "espeak-ng-data/phontab", "packs/phonemes.yaml"):
             require((payload / relative).is_file(), f"missing TGSpeechBox file: {relative}")
+    if version_numbers >= FIRST_RELEASE_WITH_BUNDLED_SYNTHS:
+        require(arch is not None, "bundled helpers require an expected architecture")
+        target = bundled_helpers.release_target(platform, arch)
+        for engine in bundled_helpers.ENGINES:
+            try:
+                helper = bundled_helpers.verify_payload(root / engine, engine, target)
+            except PreparationError as error:
+                raise VerificationError(str(error)) from error
+            verify_architecture(helper, platform, arch)
     return binary
 
 
@@ -479,6 +494,9 @@ def verify_execution(
     platform: str,
 ) -> None:
     environment = clean_environment()
+    config = working / "empty verification configuration"
+    config.mkdir(exist_ok=True)
+    environment.update(OMNIVOX_CONFIG_DIR=str(config), OMNIVOX_VOICE_ROOT=str(working))
     command = str(binary.resolve())
     version_output = run([command, "--version"], working, environment).strip()
     require(
@@ -521,6 +539,13 @@ def verify_execution(
         read_wav(output, canonical=True)
 
 
+def verify_bundled_execution(binary: Path, target: str, working: Path) -> None:
+    script = Path(__file__).with_name("verify_local_helpers.py").resolve()
+    command = [sys.executable, "-B", str(script), str(binary.resolve()), "--bundled-target", target]
+    result = subprocess.run(command, cwd=working, env=clean_environment(), timeout=600)
+    require(result.returncode == 0, f"bundled synthesis or recovery failed on {target}")
+
+
 def verify(arguments: argparse.Namespace) -> None:
     archive = arguments.archive.resolve()
     checksums = arguments.checksums.resolve()
@@ -539,7 +564,7 @@ def verify(arguments: argparse.Namespace) -> None:
         working.mkdir()
         extract_archive(archive, extracted, arguments.platform)
         binary = verify_layout(extracted, arguments.platform, arguments.version,
-                               require_tgspeechbox=arguments.require_tgspeechbox)
+                               require_tgspeechbox=arguments.require_tgspeechbox, arch=arguments.arch)
         if (extracted / "tgspeechbox").is_dir():
             from verify_tgspeechbox_release import verify_layout as verify_tgs_layout, verify_helper
             provenance = json.loads((extracted / "tgspeechbox/SOURCE-PROVENANCE.json").read_text())
@@ -570,6 +595,9 @@ def verify(arguments: argparse.Namespace) -> None:
             int(value)
             for value in arguments.version.split("-", 1)[0].split(".")[:3]
         )
+        if engines and version_numbers >= FIRST_RELEASE_WITH_BUNDLED_SYNTHS:
+            target = bundled_helpers.release_target(arguments.platform, arguments.arch)
+            verify_bundled_execution(binary, target, working)
         if (
             arguments.platform == "windows"
             and version_numbers >= FIRST_RELEASE_WITH_WINDOWS_RUNTIME_HELPERS

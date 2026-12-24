@@ -12,8 +12,9 @@ import sys
 import tarfile
 import tempfile
 
+import bundled_helpers
 from release_version import parse_version
-from verify_release import require, verify_checksum, verify_execution
+from verify_release import require, verify_bundled_execution, verify_checksum, verify_execution
 
 
 def run(*command: str) -> str:
@@ -53,6 +54,11 @@ def check_archive(archive: Path) -> None:
                          "third-party-licenses/TGSpeechBox-LICENSE.txt"):
             require(f"usr/lib/omnivox/tgspeechbox/{relative}" in names,
                     f"missing bundled TGSpeechBox file: {relative}")
+        for engine in bundled_helpers.ENGINES:
+            for entry in (f"omnivox-{engine}-helper", "SOURCE-PROVENANCE.json",
+                          "OMNIVOX-LICENSE", *bundled_helpers.NOTICES[engine]):
+                require(f"usr/lib/omnivox/{engine}/{entry}" in names,
+                        f"missing bundled {engine} file: {entry}")
         for engine in ("flite", "rutts", "piper"):
             require(not any(f"/{engine}/" in name for name in names),
                     f"optional companion bundled: {engine}")
@@ -63,6 +69,7 @@ def speech_check(version: str) -> None:
     with tempfile.TemporaryDirectory(prefix="omnivox speech test ") as temporary:
         verify_execution(Path("/usr/bin/omnivox"), version, ["espeak", "tgspeechbox"],
                          Path(temporary), "linux")
+        verify_bundled_execution(Path("/usr/bin/omnivox"), "x86_64-unknown-linux-gnu", Path(temporary))
     print("Unprivileged voice discovery and non-silent WAV synthesis passed")
 
 
@@ -93,6 +100,9 @@ def installed_check(archive: Path, version: str | None, commit: str | None) -> N
             require(link.exists(), f"broken installed link: {link}")
     from verify_tgspeechbox_release import verify_layout as verify_tgs_layout
     verify_tgs_layout(Path("/usr/lib/omnivox"), "x86_64-unknown-linux-gnu", bundled=True)
+    for engine in bundled_helpers.ENGINES:
+        bundled_helpers.verify_payload(Path("/usr/lib/omnivox") / engine, engine,
+                                       "x86_64-unknown-linux-gnu")
     require(not Path("/usr/share/espeak-ng-data").exists(), "unexpected system eSpeak data")
     subprocess.run(["runuser", "-u", "nobody", "--", "python3", __file__,
                     "--speech-only", binary_version], check=True)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create the deterministic TGSpeechBox corresponding-source archive."""
+"""Create the matching source bundle for TGSpeechBox and the bundled synths."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from build_tgspeechbox import COMMIT, RELEASE, SUPPORTED_TARGETS
+from build_local_helpers import prepare_keynote
 from package_piper_source import (
     SourcePackagingError,
     extract_git_source,
@@ -26,7 +27,7 @@ from package_piper_source import (
     write_checksum,
     write_tar_archive,
 )
-from prepare_piper_inputs import PreparationError
+from prepare_piper_inputs import PreparationError, download
 
 
 class TGSpeechBoxSourcePackagingError(SourcePackagingError):
@@ -63,17 +64,38 @@ def parse_arguments(repository: Path) -> argparse.Namespace:
 
 
 def source_readme(version: str, commit: str, archive_name: str) -> str:
-    return f"""# Omnivox {version} TGSpeechBox source and build inputs
+    return f"""# Omnivox {version} bundled speech helper source and build inputs
 
-This archive supplies matching source for bundled TGSpeechBox payloads and
-standalone companions on every supported platform. It contains:
+This archive supplies matching source for TGSpeechBox, Clarus, Keynote
+Gold, Klatter and Glottis TTS.
 
-- `omnivox/`: the exact Omnivox Git tree at commit `{commit}`;
-- `omnivox/vendor/`: every Cargo registry package selected by `Cargo.lock`,
-  including the pinned eSpeak NG source;
-- `inputs/{archive_name}`: TGSpeechBox revision `{RELEASE}` at commit
-  `{COMMIT}`; and
-- `SOURCE-MANIFEST.json`: an exhaustive size, mode, and SHA-256 manifest.
+- `omnivox/` contains the Omnivox Git tree at commit `{commit}`.
+- `omnivox/vendor/` covers both locked Cargo workspaces, including the pinned
+  eSpeak NG, Klatter, CMU dictionary, Glottis and libm sources.
+- `inputs/{archive_name}` contains TGSpeechBox revision `{RELEASE}` at
+  commit `{COMMIT}`.
+- `inputs/bundled/` supplies the Clarus source archive with language data
+  and the exact BeSTspeech C source and tables used to build Keynote Gold.
+- `SOURCE-MANIFEST.json` lists every file, its size, mode and SHA-256 digest.
+
+## Clarus, Keynote Gold, Klatter and Glottis
+
+Use the pinned Rust toolchain, Python 3.11 or newer and a native C compiler.
+For Clarus also obtain the Zig archive for your build host specified by
+`omnivox/omnivox-clarus-helper/source-inputs.json`. The build checks its hash.
+From `omnivox/`, run the following after placing that tool archive in
+`target/clarus-inputs/` under its original filename.
+
+```sh
+mkdir -p target/clarus-inputs target/local-helpers/inputs
+cp ../inputs/bundled/clarus-*.tar.gz target/clarus-inputs/
+cp -R ../inputs/bundled/bestspeech-c89-* target/local-helpers/inputs/
+export CARGO_NET_OFFLINE=true
+python3 tools/build_clarus.py --release
+python3 tools/build_local_helpers.py --bundle keynote klatter glottis
+```
+
+## TGSpeechBox
 
 For an offline Windows GNU build, copy the input archive into an empty
 `build-inputs/downloads/` directory, then run from `omnivox/`:
@@ -90,6 +112,23 @@ The build requires the pinned Rust toolchain, Python, CMake, and a matching
 MinGW-w64 C/C++ toolchain. The input archive and vendored Cargo graph make no
 network request during this reproduction.
 """
+
+
+def bundle_inputs(repository: Path, source: Path, inputs: Path) -> None:
+    lock_path = Path("omnivox-clarus-helper/source-inputs.json")
+    require((repository / lock_path).read_bytes() == (source / lock_path).read_bytes(),
+            "committed Clarus inputs differ from the checkout")
+    lock = json.loads((source / lock_path).read_bytes())
+    revision = lock["revision"]
+    archive = repository / "target/clarus-inputs" / f"clarus-{revision}.tar.gz"
+    if not archive.exists():
+        download(f"https://codeload.github.com/Mudb0y/clarus/tar.gz/{revision}", archive, lock["sha256"])
+    require(sha256_file(archive) == lock["sha256"], "Clarus input checksum mismatch")
+    keynote = prepare_keynote(repository / "target/local-helpers/inputs")
+    inputs.mkdir()
+    shutil.copyfile(archive, inputs / archive.name)
+    # Upstream also carries Windows binaries. Only src/ enters this build.
+    shutil.copytree(keynote, inputs / keynote.name)
 
 
 def package(repository: Path, arguments: argparse.Namespace) -> Path:
@@ -136,10 +175,11 @@ def package(repository: Path, arguments: argparse.Namespace) -> Path:
             sha256_file(source / lock_path.relative_to(repository)) == sha256_file(lock_path),
             "committed source lock does not match the packaging checkout",
         )
-        vendor_cargo_sources(source)
+        vendor_cargo_sources(source, sync="local-helpers/Cargo.toml")
         inputs = staging / "inputs"
         inputs.mkdir()
         shutil.copy2(input_archive, inputs / input_archive.name)
+        bundle_inputs(repository, source, inputs / "bundled")
         (staging / "README.md").write_text(
             source_readme(arguments.version, arguments.commit, input_archive.name),
             encoding="utf-8",

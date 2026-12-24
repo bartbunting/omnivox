@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Exercise staged local synths through a real Linux or Windows server."""
+"""Exercise private or bundled synths through a real, isolated server."""
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,12 +18,20 @@ from benchmark_server import (
     configure_exact_voice, decode_record, execute_case, require_completed, timeline_for_case,
 )
 from build_local_helpers import ENGINES, OUT, WINDOWS, native_path
+from bundled_helpers import ENGINES as BUNDLED, verify_payload
 from verify_release import clean_environment, read_wav, require
 
 VOICES = {
     "klatter": ["en-us"],
     "glottis": ["male", "large-head", "female", "child", "giant", "tiny-head", "pulled-apart", "shaky"],
     "keynote": ["en-us"],
+    "clarus": [
+        f"{language}:{preset}"
+        for language in ("en-us", "en-gb", "de-de", "es-es", "es-mx", "fr-fr", "fr-ca", "it-it",
+                         "pl-pl", "ja-jp", "fi-fi", "pt-br", "ko-kr", "zh-cn", "zh-tw")
+        for preset in ("adult-male-1", "adult-female-1", "child-1", "adult-male-2",
+                       "adult-male-3", "adult-female-2", "elderly-female-1", "elderly-male-1")
+    ],
 }
 
 
@@ -57,22 +67,77 @@ def exercise(command: list[str], engine: str, voice: str) -> None:
         require(results[next_id]["actual_voice"] == expected, f"replacement lost {expected}")
     finally:
         session.close()
+    require(session.process.returncode == 0, f"{engine} server failed to shut down cleanly")
 
 
-def verify(server: Path, engines: list[str], work: Path) -> None:
+def verify_recovery(server: Path, work: Path, engine: str, helper: Path) -> None:
+    """Restore the missing program at its captured path without a worker restart."""
     windows = server.suffix.lower() == ".exe"
-    target = WINDOWS if windows else subprocess.check_output(
-        ["rustc", "--print", "host-tuple"], text=True).strip()
-    root = OUT / target
+    root = work / f"recover {engine}"
+    root.mkdir()
+    restored = root / helper.name
+    (root / "config.json").write_text(json.dumps({
+        "schema": 4, "engine_overrides": {engine: {"program": native_path(restored, windows)}}
+    }), encoding="utf-8")
+    session = ServerSession([str(server), "--audio-output", "null", "--engine", "espeak",
+                             "--config-dir", native_path(root, windows)], None, 30)
+
+    def control(identifier, operation, **fields):
+        response, _ = session.request_control(dict(protocol_version=1, request_id=identifier,
+                                                   type=operation, **fields))
+        return response
+
+    def entry(identifier):
+        return next(e for e in control(identifier, "inventory")["engines"] if e["id"] == engine)
+
+    try:
+        capabilities, _ = session.negotiate(1)
+        missing = entry(2)
+        require(missing["availability"]["status"] == "unavailable" and not missing["voices"],
+                f"{engine} ignored a missing explicit program")
+        ids = IdentitySequence()
+        execute_case(session, "word", ids, "espeak", 0)
+        shutil.copy2(helper, restored)
+        reply = control(3, "request_engine_recovery_probe", engine_id=engine)
+        require(reply["type"] == "engine_recovery_probe_requested" and reply["engine_id"] == engine,
+                f"{engine} failed to accept recovery: {reply}")
+        identifier = 4
+        deadline = time.monotonic() + session.timeout
+        while entry(identifier)["availability"]["status"] != "available":
+            require(time.monotonic() < deadline, f"{engine} failed to recover")
+            identifier += 1
+            time.sleep(0.05)
+        voice = VOICES[engine][0]
+        configure_exact_voice(session, capabilities, engine, voice, identifier + 1)
+        execute_case(session, "word", ids, engine, 0, voice)
+    finally:
+        session.close()
+    require(session.process.returncode == 0, f"{engine} recovery server failed to shut down")
+    print(f"{engine} passed failure, independent eSpeak and live recovery")
+
+
+def verify(server: Path, engines: list[str], work: Path, bundled_target: str | None = None) -> None:
+    windows = server.suffix.lower() == ".exe"
+    if bundled_target:
+        root = work / "empty configuration"
+        root.mkdir()
+    else:
+        target = WINDOWS if windows else subprocess.check_output(
+            ["rustc", "--print", "host-tuple"], text=True).strip()
+        root = OUT / target
     command = [str(server), "--audio-output", "null", "--config-dir", native_path(root, windows)]
     for engine in engines:
-        helper = root / f"omnivox-{engine}-helper{server.suffix}"
+        if bundled_target:
+            helper = verify_payload(server.parent / engine, engine, bundled_target)
+            verify_recovery(server, work, engine, helper)
+        else:
+            helper = root / f"omnivox-{engine}-helper{server.suffix}"
         subprocess.run([
             sys.executable, "-B", str(Path(__file__).with_name("stress_helper.py")), str(helper),
             "--engine-id", engine, "--iterations", "20", "--cancel-every", "5",
             "--health-every", "4", "--require-streaming", "--require-acss", "rate",
             "--require-acss", "average_pitch", "--require-acss", "volume",
-        ], check=True)
+        ], check=True, timeout=180)
         session = ServerSession(command, None, 30)
         try:
             session.negotiate(1)
@@ -85,7 +150,8 @@ def verify(server: Path, engines: list[str], work: Path) -> None:
         finally:
             session.close()
         hashes = set()
-        for voice in VOICES[engine]:
+        probes = VOICES[engine][:1] if engine == "clarus" else VOICES[engine]
+        for voice in probes:
             output = work / f"{engine}-{voice}.wav"
             subprocess.run([
                 *command, "--engine", engine, "--dump-wav", voice, native_path(output, windows),
@@ -95,13 +161,18 @@ def verify(server: Path, engines: list[str], work: Path) -> None:
             hashes.add(hashlib.sha256(output.read_bytes()).digest())
             exercise(command, engine, voice)
             print(f"{engine}/{voice} passed playback, stop and replacement")
-        require(len(hashes) == len(VOICES[engine]), f"{engine} returned identical recordings")
+        require(len(hashes) == len(probes), f"{engine} returned identical recordings")
+    if bundled_target:
+        from verify_clarus import verify as verify_clarus
+        verify_clarus(server, work, bundled_target)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("server", type=Path)
-    parser.add_argument("--engine", choices=ENGINES, action="append")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--engine", choices=ENGINES, action="append")
+    mode.add_argument("--bundled-target", help="check all bundled directories for this target")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="omnivox local ") as directory:
         work = Path(directory)
@@ -110,4 +181,5 @@ if __name__ == "__main__":
         os.environ.update(environment, OMNIVOX_VOICE_ROOT=native_path(work, args.server.suffix == ".exe"))
         if args.server.suffix == ".exe" and os.name != "nt":
             os.environ["WSLENV"] = os.environ.get("WSLENV", "") + ":OMNIVOX_VOICE_ROOT"
-        verify(args.server.resolve(), args.engine or list(ENGINES), work)
+        engines = list(BUNDLED) if args.bundled_target else args.engine or list(ENGINES)
+        verify(args.server.resolve(), engines, work, args.bundled_target)

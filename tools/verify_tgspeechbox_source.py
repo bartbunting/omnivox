@@ -15,6 +15,8 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from build_tgspeechbox import COMMIT, RELEASE, SUPPORTED_TARGETS
+from bundled_helpers import KEYNOTE_REVISION, KEYNOTE_TREE, SOURCES
+from prepare_piper_inputs import tree_digest
 import verify_release as common
 from verify_piper_source import (
     repository_version,
@@ -100,6 +102,23 @@ def verify_manifest(root: Path, version: str, commit: str) -> dict[str, object]:
     return manifest
 
 
+def verify_bundled_inputs(source: Path, inputs: Path) -> None:
+    lock = load_json(source / "omnivox-clarus-helper/source-inputs.json")
+    archive = inputs / f"clarus-{lock['revision']}.tar.gz"
+    keynote = inputs / f"bestspeech-c89-{KEYNOTE_REVISION}"
+    require(set(inputs.iterdir()) == {archive, keynote}, "wrong bundled source inputs")
+    require(sha256_file(archive) == lock["sha256"], "wrong Clarus source archive")
+    require(tree_digest(keynote) == KEYNOTE_TREE, "wrong BeSTspeech source tree")
+    # The git dependencies have no registry checksum in Cargo.lock. Verify
+    # the exact source trees produced by the pinned Cargo vendor command.
+    for crate, digest in {
+        "klatter-0.1.0": "823f0d4af97675a2433d57e2405a406cbf4f96181953294d07c99cb37feda7d2",
+        "glottis-1.2.0": "95062bdc0731eb9aca78f30fd2383dbce4ca8f1102488998c59abe84eb1ff53c",
+        "libm-0.2.16": "30ac96ea2eaf3ce24eb5a89729843f40845fbf804fc33814231b9d1d35617612",
+    }.items():
+        require(tree_digest(source / "vendor" / crate) == digest, f"wrong vendored {crate}")
+
+
 def verify_input(
     root: Path, source: Path, manifest: dict[str, object], working: Path
 ) -> None:
@@ -117,10 +136,12 @@ def verify_input(
     name = str(lock.get("archive", ""))
     require(name == Path(name).name, "unsafe packaged input name")
     input_archive = root / "inputs" / name
-    require(
-        {path.name for path in (root / "inputs").iterdir() if path.is_file()} == {name},
-        "source input archive set mismatch",
-    )
+    expected = {name}
+    version = tuple(map(int, str(manifest["version"]).split("-", 1)[0].split(".")))
+    if version >= common.FIRST_RELEASE_WITH_BUNDLED_SYNTHS or (root / "inputs/bundled").exists():
+        expected.add("bundled")
+        verify_bundled_inputs(source, root / "inputs/bundled")
+    require({p.name for p in (root / "inputs").iterdir()} == expected, "source input archive set mismatch")
     require(sha256_file(input_archive) == lock.get("sha256"), "input checksum mismatch")
     require(input_specification.get("name") == name, "input provenance name mismatch")
     require(
@@ -194,7 +215,11 @@ def verify(arguments: argparse.Namespace, repository: Path) -> None:
         manifest = verify_manifest(root, arguments.version, arguments.commit)
         verify_committed_source(source, repository, arguments.commit)
         verify_input(root, source, manifest, working)
-        verify_offline_cargo(source, working)
+        git_sources = None
+        if (root / "inputs/bundled").is_dir():
+            git_sources = {SOURCES[name]["repository"]: SOURCES[name]["revision"]
+                           for name in ("klatter", "glottis")}
+        verify_offline_cargo(source, working, git_sources=git_sources)
     print(f"PASS {archive.name}: source, input, manifest, and offline Cargo verification")
 
 
