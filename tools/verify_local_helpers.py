@@ -158,7 +158,11 @@ def verify_clarus_routing(command: list[str]) -> None:
                     if event["type"] == "utterance_started":
                         require(event["dispatch_id"] == dispatch, "unexpected playback dispatch")
                         actual = event["actual_voice"]
-                        starts.append((event["text"].strip(), (actual["engine_id"], actual["voice_id"])))
+                        engine, preset = actual["engine_id"], actual["voice_id"]
+                        # eSpeak reports its voice data paths with native separators.
+                        if engine == "espeak":
+                            preset = preset.replace("\\", "/")
+                        starts.append((event["text"].strip(), (engine, preset)))
             require(starts == expected, f"unexpected playback for {text!r}: {starts}")
     finally:
         session.close()
