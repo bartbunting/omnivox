@@ -381,9 +381,12 @@ logging setup so damaged settings cannot obstruct cleanup.
 
 ### Windows qualification gate
 
-Windows `--guarded` startup is opt-in. Qualified Windows x64 profiles may enable
-eSpeak, WinRT, Flite, RuTTS, TGSpeechBox, Eloquence, DECtalk and RHVoice, subject
-to their usual runtime/data requirements. Ordinary unguarded speech and independent
+Windows `--guarded` startup is opt-in. The original Windows x64 qualification
+covered eSpeak, WinRT, Flite, RuTTS, TGSpeechBox, Eloquence, DECtalk and RHVoice,
+subject to their usual runtime and data requirements. In 1.20 the guard also
+accepts the shipped Clarus, Keynote Gold, Klatter and Glottis TTS registrations.
+A local manifest that takes the place of a bundled engine remains external and
+ineligible. Ordinary unguarded speech and independent
 preference reload remain available for other engines. Unsupported guarded profiles fail preparation before
 native creation; they do not silently disable engines or replace working speech.
 The [multi-engine qualification](../benchmarks/2026-11-10-windows-multi-engine.md)
@@ -408,7 +411,7 @@ records the earlier milestone; integrated qualification is separate.
 Preparation accepts only the supported engine registration snapshots listed above.
 It rejects other enabled engines and external registrations without silently
 disabling them.
-Creation uses one bounded background task, with at most one worker and eight helper
+Creation uses one bounded background task, with at most one worker and ten helper
 slots. Each slot is bound to one retained registration; a replacement requires
 actual completion of its previous helper. Other live helpers remain independent.
 Each process starts suspended, atomically assigned to the guard's
@@ -448,7 +451,7 @@ failed handoff closes admission and retires the receiving worker to close any
 handles installed by a partial transfer; its peer remains independent.
 
 The worker serializes these exchanges. Waiting to acquire that channel has a
-separate bound of 96 seconds: eight helper slots times two six-second phases.
+separate bound of 120 seconds, allowing ten helper slots two six-second phases each.
 A waiting caller transfers no handles and does not consume another helper's
 creation deadline. The lock is released after the start acknowledgement, before
 native engine initialization. This is a maximum queue wait, not a startup delay

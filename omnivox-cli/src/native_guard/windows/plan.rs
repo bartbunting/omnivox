@@ -19,7 +19,7 @@ pub(super) struct Plan {
 }
 
 // Below the native wait-set limit, including control I/O and the worker.
-pub(super) const MAX_HELPERS: usize = 8;
+pub(super) const MAX_HELPERS: usize = 10;
 
 impl Plan {
     pub fn validate(startup: &Startup) -> Result<()> {
@@ -41,6 +41,9 @@ impl Plan {
                         | "rutts"
                         | "tgspeechbox"
                         | "clarus"
+                        | "keynote"
+                        | "klatter"
+                        | "glottis"
                         | "eloquence"
                         | "dectalk"
                         | "rhvoice"
@@ -84,5 +87,80 @@ impl Helper {
             "guard helper requires an absolute program"
         );
         Ok(Self { config, identity })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use omnivox_tts::engine_configuration::{
+        EngineOverride, HelperManifest, LaunchEnvironment, LaunchSnapshot, LoadedConfiguration,
+        ManifestRegistration, Platform, ResolvedConfiguration,
+    };
+
+    #[test]
+    fn full_shipped_plan_accepts_all_helpers_but_not_a_local_substitute() {
+        let mut startup = crate::emergency::startup("null", None).unwrap();
+        let root = std::env::temp_dir().join("guard plan fixture");
+        let mut loaded = LoadedConfiguration {
+            root: Some(root.clone()),
+            ..Default::default()
+        };
+        loaded.configuration.routing.disabled_engine_ids =
+            ["macos", "piper", "mbrola"].map(String::from).into();
+        for id in [
+            "flite",
+            "rutts",
+            "tgspeechbox",
+            "clarus",
+            "keynote",
+            "klatter",
+            "glottis",
+            "eloquence",
+            "dectalk",
+            "rhvoice",
+        ] {
+            loaded.configuration.engine_overrides.insert(
+                id.into(),
+                EngineOverride {
+                    program: Some(root.join(format!("{id}.exe")).to_str().unwrap().into()),
+                    ..Default::default()
+                },
+            );
+        }
+        let snapshot = |config| {
+            let resolved = ResolvedConfiguration::resolve(
+                config,
+                &root.join("omnivox.exe"),
+                Platform::Windows,
+                LaunchEnvironment::from_variables([]),
+                &Default::default(),
+            )
+            .unwrap();
+            LaunchSnapshot::prepare(resolved, None, "espeak".into(), false).unwrap()
+        };
+        startup.engines = Some(snapshot(loaded.clone()));
+        assert_eq!(Plan::prepare(&startup).unwrap().helpers.len(), 10);
+
+        for id in ["keynote", "klatter", "glottis"] {
+            let mut local = loaded.clone();
+            local.configuration.engine_overrides.remove(id);
+            local.external.insert(
+                id.into(),
+                ManifestRegistration {
+                    source: root.join(format!("helpers.d/{id}.json")),
+                    manifest: HelperManifest {
+                        engine_id: id.into(),
+                        enabled: true,
+                        program: root.join("local.exe").to_str().unwrap().into(),
+                        arguments: Vec::new(),
+                        timeouts: Default::default(),
+                    },
+                },
+            );
+            startup.engines = Some(snapshot(local));
+            let error = Plan::validate(&startup).unwrap_err();
+            assert!(error.to_string().ends_with(id), "{error}");
+        }
     }
 }
