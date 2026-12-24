@@ -127,6 +127,20 @@ class PackageIdentityTests(unittest.TestCase):
     def test_downloaded_release_identity_matches_binary_and_tag(self) -> None:
         check_release_identity(self.release, "1.8.0", "1.8.0", "a" * 40)
 
+    def test_bundled_helpers_require_the_matching_source_archive(self) -> None:
+        for version in ("1.20.0-pre.1", "1.20.0"):
+            source = f"omnivox-{version}-tgspeechbox-source.tar.gz"
+            info = {**self.release,
+                    "package_version": f"{package.parse_version(version).debian_version}-1",
+                    "corresponding_source": f"omnivox-{version}-piper-source.tar.gz"}
+            check_release_identity({**info, "tgspeechbox_corresponding_source": source},
+                                   version, version, self.source["commit"])
+            for invalid in (info, {**info, "tgspeechbox_corresponding_source":
+                                   "omnivox-1.19.2-tgspeechbox-source.tar.gz"}):
+                with self.subTest(version=version, info=invalid), self.assertRaisesRegex(
+                        VerificationError, "bundled helper source"):
+                    check_release_identity(invalid, version, version, self.source["commit"])
+
     def test_downloaded_release_rejects_wrong_binary(self) -> None:
         with self.assertRaisesRegex(VerificationError, "binary"):
             check_release_identity(self.release, "1.7.1", "1.8.0", "a" * 40)

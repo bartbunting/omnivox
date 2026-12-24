@@ -29,12 +29,14 @@ The release build runs on Ubuntu 24.04. Before publication, clean 24.04 and
 installed files, version and source commit, and exercise synthesis, upgrades
 and removal.
 
-The release also includes `omnivox-VERSION-piper-source.tar.gz`. Despite its
-historical name, this archive contains the complete tagged Omnivox source tree,
-all locked Cargo dependency sources, and the matching eSpeak NG and Sonic
-sources used by the core server, as well as Piper's inputs. The package's
-`BUILD-INFO.json` identifies this corresponding-source archive. Its existing
-source verification gate remains required before publishing the release.
+From 1.20, the release package's `BUILD-INFO.json` identifies two source
+archives. Verify both against the same release before publication.
+
+- `omnivox-VERSION-piper-source.tar.gz` contains the tagged Omnivox tree,
+  the server's locked Cargo dependencies, eSpeak NG, Sonic and Piper inputs.
+- `omnivox-VERSION-tgspeechbox-source.tar.gz` includes the matching inputs
+  for TGSpeechBox, Clarus, Keynote Gold, Klatter and Glottis TTS.
+
 The [licensing policy](../LICENSING.md) describes the component boundaries.
 
 `make package-deb-release` (or `python3 tools/package_deb.py --release`) builds
@@ -85,7 +87,7 @@ The package includes no RHVoice runtime or voices, Flite, RuTTS, Piper,
 proprietary runtime, or downloaded voice model. Other optional engines
 retain their existing separately installed companion boundaries.
 
-Library dependencies are computed from all three executables with `dpkg-shlibdeps`.
+The build runs `dpkg-shlibdeps` on the server and every packaged helper.
 Build on the oldest Ubuntu release you intend to support and test installation
 and synthesis on every claimed release. A package built on Ubuntu 26.04 must
 not be assumed compatible with 24.04. This initial target supports amd64 only;

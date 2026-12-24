@@ -14,7 +14,10 @@ import tempfile
 
 import bundled_helpers
 from release_version import parse_version
-from verify_release import require, verify_bundled_execution, verify_checksum, verify_execution
+from verify_release import (
+    FIRST_RELEASE_WITH_BUNDLED_SYNTHS, require, verify_bundled_execution, verify_checksum,
+    verify_execution,
+)
 
 
 def run(*command: str) -> str:
@@ -81,6 +84,10 @@ def check_release_identity(info: dict, binary_version: str,
         require(info["distribution"] == "tagged release candidate", "development package in release")
         require(info["corresponding_source"] == f"omnivox-{version}-piper-source.tar.gz",
                 "wrong corresponding-source identity")
+        if tuple(map(int, version.split("-", 1)[0].split("."))) >= FIRST_RELEASE_WITH_BUNDLED_SYNTHS:
+            require(info.get("tgspeechbox_corresponding_source")
+                    == f"omnivox-{version}-tgspeechbox-source.tar.gz",
+                    "wrong or missing bundled helper source archive")
     if commit is not None:
         require(info["commit"] == commit, "package was built from a different commit")
 
