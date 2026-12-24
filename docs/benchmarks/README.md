@@ -37,6 +37,7 @@ acceptance on every platform.
 
 | Concern | Retained comparison / reproduction source | Measurement boundary |
 | --- | --- | --- |
+| Clarus revisions | [Startup, language switching and memory](2026-12-24-clarus-revisions.md) | The 1.20 pin and a newer upstream build on Linux and Windows from WSL2. |
 | Keynote Gold, Klatter and Glottis | [Response, interruption and processing cost](2026-12-24-local-synths.md) | Windows and Linux workers from WSL2, rapid navigation with Clarus, Eloquence and DECtalk, and Windows helper CPU and memory. |
 | Clarus, Eloquence and OpenEVV | [Windows response and helper performance](2026-12-23-clarus-windows.md) | Time to start speech and resume after Stop through WSL, paragraph completion, CPU time and memory. |
 | OpenEVV letter clicks | [A click in lowercase o](2026-12-23-openevv-peaks.md) | Matched Windows x86 helper samples, marker positions and processed audio with the original and locally corrected OpenEVV DLLs. |
