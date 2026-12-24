@@ -4,7 +4,7 @@ use anyhow::Result;
 use omnivox_core::state::ChannelMode;
 use omnivox_core::TtsState;
 use omnivox_tts::contracts::EngineDescriptor;
-use omnivox_tts::engine_configuration::{LaunchEnvironment, Platform};
+use omnivox_tts::engine_configuration::{LaunchEnvironment, Platform, ResolvedRegistration};
 use omnivox_tts::engine_registry::EngineRegistry;
 use omnivox_tts::espeak::EspeakTtsEngine;
 use omnivox_tts::helper_engine::{
@@ -547,6 +547,33 @@ pub fn create_engine(
         .map(|(engine, _, _)| engine)
 }
 
+/// Use only registration metadata here. Helper arguments and local executable
+/// paths can contain private data and never belong in the upgrade hint.
+fn diagnostic_failure(entry: &ResolvedRegistration, error: anyhow::Error) -> anyhow::Error {
+    let id = &entry.engine_id;
+    if let Some(name) = entry.source.as_deref().and_then(Path::file_name) {
+        let file = format!("helpers.d/{}", name.to_string_lossy().escape_debug());
+        if !entry.enabled {
+            return error.context(format!("{id} is disabled. Check {file} and config.json."));
+        }
+        if omnivox_tts::engine_configuration::shipped::definition(id).is_some() {
+            return error.context(format!(
+                "The local {id} registration in {file} takes precedence. To use the bundled helper, \
+                 move that file outside helpers.d, check config.json for overrides and restart Omnivox."
+            ));
+        }
+        return error.context(format!(
+            "Could not start {id}. Check {file} and config.json."
+        ));
+    }
+    if entry.enabled && entry.override_source.is_some() {
+        return error.context(format!(
+            "Could not start {id}. Check engine_overrides.{id} in config.json."
+        ));
+    }
+    error
+}
+
 /// Return speech and audio defaults from the same capture that selected the engine.
 pub fn create_diagnostic_engine(
     engine_name: &str,
@@ -570,12 +597,11 @@ pub fn create_diagnostic_engine(
     };
     let mut last_error = None;
     for id in ids {
+        let Some(registration) = startup.snapshot.resolved().registration(&id) else {
+            last_error = Some(anyhow::anyhow!("unknown TTS engine: {id}"));
+            continue;
+        };
         let attempt = (|| -> Result<Arc<dyn TtsEngine>> {
-            let registration = startup
-                .snapshot
-                .resolved()
-                .registration(&id)
-                .ok_or_else(|| anyhow::anyhow!("unknown TTS engine: {id}"))?;
             anyhow::ensure!(
                 registration.unavailable.is_none(),
                 "{id}: {}",
@@ -614,7 +640,7 @@ pub fn create_diagnostic_engine(
                     startup.snapshot.resolved().audio,
                 ))
             }
-            Err(error) => last_error = Some(error),
+            Err(error) => last_error = Some(diagnostic_failure(registration, error)),
         }
     }
     Err(last_error.unwrap_or_else(|| anyhow::anyhow!("No eligible TTS engine available")))

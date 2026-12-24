@@ -510,9 +510,8 @@ pub fn cmd_check(cli: &CliArgs) -> Result<()> {
             e
         }
         Err(e) => {
-            println!("  Status: FAILED - {}", e);
-            println!("\nDiagnostic check failed: no TTS engine available.");
-            return Err(e.context("Diagnostic check failed: no TTS engine available"));
+            println!("  Status: FAILED");
+            return Err(e.context("Diagnostic check failed"));
         }
     };
 

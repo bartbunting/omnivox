@@ -21,8 +21,10 @@ Keep the `keynote/`, `klatter/` and `glottis/` directories beside the
 server, including the [source and data notices](../LICENSING.md#english-helpers).
 Existing voice choices keep their IDs. A valid registration in
 [`helpers.d`](../reference/engine-configuration.md#english-helpers)
-takes precedence for that engine, even if you disabled it. If that program
-goes missing, Omnivox reports the problem and leaves the bundled copy unused.
+takes precedence for that engine, even if you disabled it. If the registered
+program goes missing, run `omnivox --engine klatter --audio-output null --check`
+with the affected engine ID. The error names the registration file. A disabled
+registration also keeps the bundled copy disabled.
 
 To switch to the bundled copy, move the corresponding JSON file outside
 `helpers.d`. Check for any explicit program override in `config.json`.

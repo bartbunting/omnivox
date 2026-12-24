@@ -361,7 +361,7 @@ impl Configuration {
         for id in self.speech.capital_pitch.engines.keys() {
             if shipped::definition(id).is_none() && !external_ids.contains(id) {
                 return Err(ConfigurationError::new(
-                    "speech.capital_pitch.engines",
+                    format!("speech.capital_pitch.engines.{id}"),
                     "override requires a valid registered engine",
                 ));
             }
@@ -378,7 +378,7 @@ impl Configuration {
                 None if external_ids.contains(id) => (),
                 None => {
                     return Err(ConfigurationError::new(
-                        "engine_overrides",
+                        format!("engine_overrides.{id}"),
                         "override requires a valid registered engine",
                     ))
                 }

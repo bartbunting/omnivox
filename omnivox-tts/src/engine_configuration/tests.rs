@@ -730,7 +730,8 @@ fn retired_manifest_stays_unavailable_and_overrides_require_registration() {
         let config = directory.0.join("config.json");
         let bytes = serde_json::to_vec(&policy).unwrap();
         fs::write(&config, &bytes).unwrap();
-        assert!(directory.load().is_err());
+        let error = directory.load().err().unwrap();
+        assert!(error.field.contains("openevv"));
         assert_eq!(fs::read(config).unwrap(), bytes);
     }
 }

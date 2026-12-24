@@ -117,6 +117,33 @@ def verify_recovery(server: Path, work: Path, engine: str, helper: Path) -> None
     print(f"{engine} passed failure, independent eSpeak and live recovery")
 
 
+def verify_local_registration(server: Path, work: Path, engine: str) -> None:
+    """A local manifest must win, with an actionable failure and no silent substitution."""
+    windows = server.suffix.lower() == ".exe"
+    root = work / f"upgrade {engine}"
+    manifest = root / "helpers.d" / "previous copy.json"
+    manifest.parent.mkdir(parents=True)
+    command = [str(server), "--audio-output", "null", "--config-dir", native_path(root, windows),
+               "--engine", engine, "--check"]
+    for enabled in (True, False):
+        manifest.write_text(json.dumps({
+            "schema": 1, "engine_id": engine, "enabled": enabled,
+            "program": native_path(root / "private-program", windows), "arguments": ["private-arg"],
+        }), encoding="utf-8")
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        message = result.stdout + result.stderr
+        require(result.returncode != 0 and engine in message and manifest.name in message,
+                f"{engine} failed to identify the local registration")
+        require("no TTS engine available" not in message and "private-program" not in message
+                and "private-arg" not in message, f"{engine} returned an unsafe or misleading error")
+        expected = "bundled" if enabled else "disabled"
+        require(expected in message, f"{engine} did not explain the registration's effect")
+    manifest.rename(root / manifest.name)
+    result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    require(result.returncode == 0 and f"engine {engine}, voice " in result.stdout,
+            f"{engine} failed to return to the bundled program")
+
+
 def verify(server: Path, engines: list[str], work: Path, bundled_target: str | None = None) -> None:
     windows = server.suffix.lower() == ".exe"
     if bundled_target:
@@ -131,6 +158,8 @@ def verify(server: Path, engines: list[str], work: Path, bundled_target: str | N
         if bundled_target:
             helper = verify_payload(server.parent / engine, engine, bundled_target)
             verify_recovery(server, work, engine, helper)
+            if engine in ENGINES:
+                verify_local_registration(server, work, engine)
         else:
             helper = root / f"omnivox-{engine}-helper{server.suffix}"
         subprocess.run([
