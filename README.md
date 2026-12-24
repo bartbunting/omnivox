@@ -338,8 +338,9 @@ If you built Omnivox from source, install the binary and its runtime files:
 make install
 ```
 
-`make install` keeps the Clarus, Keynote, Klatter and Glottis helper directories,
-`espeak-ng-data` and `third-party-licenses` beside the installed executable.
+`make install` keeps the TGSpeechBox, Clarus, Keynote, Klatter and Glottis
+helper directories, `espeak-ng-data` and `third-party-licenses` beside the
+installed executable.
 It defaults to `~/.cargo/bin`. Set
 `OMNIVOX_INSTALL_BIN` when Cargo installs binaries elsewhere.
 

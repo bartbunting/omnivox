@@ -225,19 +225,14 @@ clean:
 watch:
 	cargo watch -x build
 
-# Install the binary and its eSpeak runtime payload to ~/.cargo/bin. Override
+# Install the binary, speech data, helpers and notices to ~/.cargo/bin. Override
 # OMNIVOX_INSTALL_BIN when Cargo is configured with a different install root.
 install: build
 	cargo install --locked --path omnivox-cli --features piper
-	mkdir -p "$(OMNIVOX_INSTALL_BIN)/espeak-ng-data" "$(OMNIVOX_INSTALL_BIN)/third-party-licenses" "$(OMNIVOX_INSTALL_BIN)/rhvoice" "$(OMNIVOX_INSTALL_BIN)/flite" "$(OMNIVOX_INSTALL_BIN)/rutts"
-	cp -R target/release/espeak-ng-data/. "$(OMNIVOX_INSTALL_BIN)/espeak-ng-data/"
-	cp -R target/release/third-party-licenses/. "$(OMNIVOX_INSTALL_BIN)/third-party-licenses/"
-	cp -R target/release/rhvoice/. "$(OMNIVOX_INSTALL_BIN)/rhvoice/"
-	cp -R target/release/flite/. "$(OMNIVOX_INSTALL_BIN)/flite/"
-	cp -R target/release/rutts/. "$(OMNIVOX_INSTALL_BIN)/rutts/"
-	for engine in clarus keynote klatter glottis; do \
-		mkdir -p "$(OMNIVOX_INSTALL_BIN)/$$engine" && \
-		cp -R "target/release/$$engine/." "$(OMNIVOX_INSTALL_BIN)/$$engine/" || exit 1; \
+	for dir in espeak-ng-data third-party-licenses rhvoice flite rutts \
+			tgspeechbox clarus keynote klatter glottis; do \
+		mkdir -p "$(OMNIVOX_INSTALL_BIN)/$$dir" && \
+		cp -R "target/release/$$dir/." "$(OMNIVOX_INSTALL_BIN)/$$dir/" || exit 1; \
 	done
 	cp target/release/LICENSE target/release/LICENSING.md "$(OMNIVOX_INSTALL_BIN)/"
 
