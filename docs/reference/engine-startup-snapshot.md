@@ -21,7 +21,7 @@ configuration permits null only as an explicit punctuation character value.
 
 | Field | Value |
 | --- | --- |
-| `schema` | New records use integer `10`. Historical schemas `1`–`9` remain readable. |
+| `schema` | New records use integer `10`. Schemas `1`–`7` and `9` remain readable. Development schema `8` is rejected. |
 | `speech` | Required in schemas 2–10: object containing required integer `max_chunk_words` from 1 through 100. Unknown fields and null fail. Absent in schema 1, which means the historical fixed 15 words. |
 | `speech_defaults` | Required non-null object in schemas 3–10, absent in schemas 1 and 2. Every [saved-default member](engine-configuration.md#saved-speech-defaults) is required, with the same validated ranges. `voice` is required but nullable: null retains the historical default selection. |
 | `capital_pitch` | Required non-null object in schemas 4–10, absent in earlier schemas. Both `default` and `engines` are required, with the [public value and registered-ID rules](engine-configuration.md#capital-letter-pitch). Earlier schemas imply the historical fixed cue. |
@@ -43,7 +43,7 @@ Paths use this representation too. Non-Unicode legacy arguments and environment
 values survive without lossy conversion; external-manifest inputs retain their
 UTF-8 requirements. No shell interpretation occurs.
 
-Historical schemas 1–9 retain their original schema and field shape when
+Supported historical records retain their original schema and field shape when
 serialized again. Schema 1 cannot carry `speech`; schemas 1 and 2 cannot
 carry `speech_defaults`. Both imply the old built-in speech defaults. This permits
 retained owners to restart the older executable whose identity they pin. New
@@ -70,16 +70,10 @@ Schema 10 requires one registration apiece for `keynote`, `klatter` and
 `glottis`. Each can be a shipped helper or a retained
 [external registration](engine-configuration.md#english-helpers).
 Earlier schemas can contain these IDs only as external registrations.
-Schemas 9 and 10 require the shipped `clarus` entry. Development schema 8
-existed both before and after Clarus was bundled. Schemas 1–7 can contain
+Schemas 9 and 10 require the shipped `clarus` entry. Schemas 1–7 can contain
 Clarus only as an external helper. Recovery never adds new registrations.
-
-Schemas 9 and 10 omit the retired `openevv` registration. Schema 8 requires
-its shipped entry and validates any recorded arguments against the
-original platform and environment. Schemas 1–7 can contain an external
-registration for that ID. New workers preserve these records when
-serialising an old snapshot but omit the retired entry from their live
-registry. See [retired voice choices](engine-configuration.md#retired-voice-choices).
+Records containing a [retired helper](engine-configuration.md#retired-voice-choices)
+are rejected. Prepare a fresh launch after removing its configuration.
 
 A helper contains required native `program`, native `arguments` array and integer
 `startup_ms`, `request_ms`, `synthesis_idle_ms`. The original timeout ranges apply.

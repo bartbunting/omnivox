@@ -724,16 +724,10 @@ selection remains the adapter's responsibility.
 
 ### Retired voice choices
 
-Omnivox no longer starts the OpenEVV development bridge. A saved
-`openevv` choice remains unavailable. Keep an eligible second choice for
-ordinary speech or select a replacement such as Clarus or Eloquence.
-An exact preview cannot substitute a different voice.
-
-An old manifest, launch override or capital pitch setting for this ID
-produces a diagnostic and has no effect. This exception lets other voices
-start without rewriting your files. Remove those entries and restart the
-workers to clear the diagnostic. Other unknown launch overrides still fail.
-The [historical comparisons](../benchmarks/README.md) remain available.
+If you tested the OpenEVV development bridge, remove its `openevv` manifest
+and any launch or capital pitch overrides before restarting the workers.
+Omnivox rejects that helper ID. Overrides for an unregistered engine prevent
+startup. Choose a replacement voice such as Clarus or Eloquence explicitly.
 
 ### Clarus
 

@@ -100,27 +100,12 @@ impl ResolvedConfiguration {
     }
 
     pub fn resolve(
-        mut loaded: LoadedConfiguration,
+        loaded: LoadedConfiguration,
         executable: &Path,
         platform: Platform,
         environment: LaunchEnvironment,
         runtime: &BTreeMap<String, RuntimeInputs>,
     ) -> Result<Self> {
-        let retired = super::RETIRED_ENGINE;
-        let old_manifest = loaded.external.remove(retired);
-        let old_override = loaded.configuration.engine_overrides.remove(retired);
-        let old_pitch = loaded
-            .configuration
-            .speech
-            .capital_pitch
-            .engines
-            .remove(retired);
-        if old_manifest.is_some() || old_override.is_some() || old_pitch.is_some() {
-            loaded.diagnostics.push(ConfigurationError::new(
-                retired,
-                "engine has been retired, ignoring its launch and pitch settings",
-            ));
-        }
         let external_ids = loaded.external.keys().cloned().collect();
         loaded.configuration.validate_overrides(&external_ids)?;
         let mut registrations = BTreeMap::new();

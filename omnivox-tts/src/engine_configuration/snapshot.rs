@@ -17,7 +17,6 @@ pub const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
 const CURRENT_SCHEMA: u32 = 10;
 
 // A recovery must never discover a newer installation's additional engines.
-// Development schema 8 existed both before and after Clarus was added.
 fn required_in_schema(id: &str, schema: u32) -> bool {
     match id {
         "clarus" => schema >= 9,
@@ -39,9 +38,6 @@ pub struct ManagedLaunch {
 #[derive(Clone)]
 pub struct LaunchSnapshot {
     schema: u32,
-    // Keep historical owner records round-trippable without exposing a
-    // retired program to discovery, launch, recovery or the Windows guard.
-    retired: Option<Box<ResolvedRegistration>>,
     activation_id: String,
     resolved: ResolvedConfiguration,
     managed: Option<ManagedLaunch>,
@@ -76,7 +72,6 @@ impl LaunchSnapshot {
         }
         let snapshot = Self {
             schema: CURRENT_SCHEMA,
-            retired: None,
             activation_id: crate::voice_library::local::new_uuid()
                 .map_err(|_| invalid("could not create activation identity"))?,
             resolved,
@@ -276,11 +271,6 @@ struct ManagedWire {
 impl From<&LaunchSnapshot> for SnapshotWire {
     fn from(snapshot: &LaunchSnapshot) -> Self {
         let resolved = &snapshot.resolved;
-        let mut registrations: Vec<_> = resolved.registrations().collect();
-        if let Some(retired) = snapshot.retired.as_deref() {
-            let index = registrations.partition_point(|r| r.engine_id < retired.engine_id);
-            registrations.insert(index, retired);
-        }
         Self {
             schema: snapshot.schema,
             speech: (snapshot.schema >= 2).then_some(ChunkSpeechWire {
@@ -292,8 +282,8 @@ impl From<&LaunchSnapshot> for SnapshotWire {
             punctuation: (snapshot.schema >= 6).then(|| resolved.speech.punctuation.clone()),
             platform: std::env::consts::OS.into(),
             activation_id: snapshot.activation_id.clone(),
-            registrations: registrations
-                .into_iter()
+            registrations: resolved
+                .registrations()
                 .map(|entry| RegistrationWire {
                     engine_id: entry.engine_id.clone(),
                     origin: match entry.origin {
@@ -355,6 +345,8 @@ impl From<&LaunchSnapshot> for SnapshotWire {
 
 impl SnapshotWire {
     fn restore(self) -> Result<LaunchSnapshot> {
+        // Schema 8 was a private development build with a different registry.
+        require(self.schema != 8, "unsupported launch snapshot schema")?;
         let mut speech = match (self.schema, self.speech, self.speech_defaults) {
             (1, None, None) => SpeechConfiguration {
                 // Schema 1 carried no field for its fixed 15-word limit.
@@ -403,8 +395,7 @@ impl SnapshotWire {
         validate_source(root.as_deref())?;
         let routing = self.routing.restore()?;
         require(
-            self.registrations.len()
-                <= shipped::ENGINES.len() + MAX_MANIFESTS + usize::from(self.schema == 8),
+            self.registrations.len() <= shipped::ENGINES.len() + MAX_MANIFESTS,
             "too many snapshot registrations",
         )?;
         let mut registrations = BTreeMap::new();
@@ -429,8 +420,7 @@ impl SnapshotWire {
             shipped::ENGINES
                 .iter()
                 .filter(|entry| required_in_schema(entry.id, self.schema))
-                .all(|entry| registrations.contains_key(entry.id))
-                && (self.schema != 8 || registrations.contains_key(RETIRED_ENGINE)),
+                .all(|entry| registrations.contains_key(entry.id)),
             "incomplete shipped registration set",
         )?;
         require(
@@ -441,14 +431,12 @@ impl SnapshotWire {
                 .all(|id| registrations.contains_key(id)),
             "capital pitch engine is not registered",
         )?;
-        let retired = registrations.remove(RETIRED_ENGINE).map(Box::new);
         let managed = self.managed.map(ManagedWire::restore).transpose()?;
         if let Some(managed) = &managed {
             validate_managed_invocations(managed, &registrations)?;
         }
         Ok(LaunchSnapshot {
             schema: self.schema,
-            retired,
             activation_id: self.activation_id,
             resolved: ResolvedConfiguration {
                 registrations,
@@ -476,17 +464,9 @@ impl RegistrationWire {
         schema: u32,
     ) -> Result<ResolvedRegistration> {
         validate_reference(&self.engine_id, "snapshot.engine_id")?;
-        let definition = shipped::definition(&self.engine_id).filter(|entry| {
-            required_in_schema(entry.id, schema)
-                || (schema == 8 && entry.id == "clarus" && self.origin == "shipped_helper")
-        });
+        let definition = shipped::definition(&self.engine_id)
+            .filter(|entry| required_in_schema(entry.id, schema));
         let origin = match (definition, self.origin.as_str()) {
-            (None, "shipped_helper") if self.engine_id == RETIRED_ENGINE && schema == 8 => {
-                EngineOrigin::ShippedHelper
-            }
-            (None, _) if self.engine_id == RETIRED_ENGINE && schema >= 8 => {
-                return Err(invalid("invalid retired registration"));
-            }
             (Some(definition), "in_process") if definition.in_process => EngineOrigin::InProcess,
             (Some(definition), "shipped_helper") if !definition.in_process => {
                 EngineOrigin::ShippedHelper
@@ -577,28 +557,6 @@ impl HelperWire {
             self.arguments.iter().all(|arg| native_without_nul(arg)),
             "invalid snapshot helper argument",
         )?;
-        if id == RETIRED_ENGINE && origin == EngineOrigin::ShippedHelper {
-            let [mode, path] = self.arguments.as_slice() else {
-                return Err(invalid("invalid historical helper arguments"));
-            };
-            let variable = match Platform::native() {
-                Platform::Windows => "OMNIVOX_OPENEVV_DLL",
-                Platform::Unix => "OMNIVOX_OPENEVV_LIBRARY",
-                Platform::MacOs => return Err(invalid("invalid historical helper platform")),
-            };
-            require(
-                mode == "--openevv"
-                    && path.to_str().is_some_and(|s| {
-                        Platform::native()
-                            .validate_path(s, "snapshot.arguments")
-                            .is_ok()
-                    })
-                    && environment
-                        .get(variable)
-                        .is_none_or(|captured| captured.is_empty() || captured == path),
-                "invalid historical helper arguments",
-            )?;
-        }
         if origin == EngineOrigin::ExternalHelper {
             Platform::native().validate_path(
                 self.program

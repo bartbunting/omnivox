@@ -713,47 +713,25 @@ fn optional_roots_and_missing_files_preserve_defaults_without_writes() {
 }
 
 #[test]
-fn retired_settings_cannot_launch_a_helper_or_block_other_speech() {
+fn retired_manifest_stays_unavailable_and_overrides_require_registration() {
     let directory = Directory::new();
-    let config = directory.0.join("config.json");
-    let policy = serde_json::to_vec(&json!({
-        "schema": 4,
-        "engine_overrides": {"openevv": {"arguments": ["--openevv", "private"]}},
-        "speech": {"capital_pitch": {"engines":{"openevv":1.3,"clarus":1.6}}},
-        "routing": {"preferred_engine_ids":["openevv","clarus"],"disabled_engine_ids":["flite"]}
-    }))
-    .unwrap();
-    fs::write(&config, &policy).unwrap();
-    for legacy_manifest in [false, true] {
-        if legacy_manifest {
-            directory.write("old.json", &manifest("openevv"));
-        }
-        let resolved = ResolvedConfiguration::resolve(
-            directory.load().unwrap(),
-            &directory.0.join("omnivox"),
-            Platform::native(),
-            LaunchEnvironment::from_variables([
-                ("OMNIVOX_OPENEVV_DLL".into(), "private".into()),
-                ("OMNIVOX_OPENEVV_LIBRARY".into(), "private".into()),
-            ]),
-            &Default::default(),
-        )
-        .unwrap();
-        assert!(resolved.registration("openevv").is_none());
-        assert!(resolved.registration("eloquence").is_some());
-        assert!(resolved.registration("clarus").is_some());
-        assert!(!resolved.registration("flite").unwrap().enabled);
-        assert_eq!(resolved.speech.capital_pitch.pitch_for("clarus", 0.8), 1.6);
-        assert!(resolved
-            .diagnostics
-            .iter()
-            .any(|d| d.to_string().contains("retired")));
-        assert!(resolved
-            .diagnostics
-            .iter()
-            .all(|d| !d.to_string().contains("private")));
-        LaunchSnapshot::prepare(resolved, None, String::new(), false).unwrap();
-        assert_eq!(fs::read(&config).unwrap(), policy);
+    directory.write("old.json", &manifest("openevv"));
+    directory.write("fixture.json", &manifest("org.fixture"));
+    let loaded = directory.load().unwrap();
+    assert!(loaded.external.contains_key("org.fixture"));
+    assert!(!loaded.external.contains_key("openevv"));
+    assert_eq!(loaded.diagnostics.len(), 1);
+    assert!(loaded.diagnostics[0].to_string().contains("retired"));
+
+    for policy in [
+        json!({"schema": 1, "engine_overrides": {"openevv": {"enabled": true}}}),
+        json!({"schema": 4, "speech": {"capital_pitch": {"engines": {"openevv": 1.3}}}}),
+    ] {
+        let config = directory.0.join("config.json");
+        let bytes = serde_json::to_vec(&policy).unwrap();
+        fs::write(&config, &bytes).unwrap();
+        assert!(directory.load().is_err());
+        assert_eq!(fs::read(config).unwrap(), bytes);
     }
 }
 

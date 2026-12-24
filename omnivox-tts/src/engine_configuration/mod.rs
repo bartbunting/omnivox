@@ -15,10 +15,6 @@ pub mod shipped;
 mod snapshot;
 mod status;
 
-// Old local preferences may still name this engine. They must never authorise
-// a new manifest or prevent otherwise usable speech from starting.
-const RETIRED_ENGINE: &str = "openevv";
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use omnivox_core::punctuation::{PunctuationTable, PunctuationTables};
@@ -363,10 +359,7 @@ impl Configuration {
     /// Managed invocation ownership is validated by the launch resolver.
     pub fn validate_overrides(&self, external_ids: &BTreeSet<String>) -> Result<()> {
         for id in self.speech.capital_pitch.engines.keys() {
-            if id != RETIRED_ENGINE
-                && shipped::definition(id).is_none()
-                && !external_ids.contains(id)
-            {
+            if shipped::definition(id).is_none() && !external_ids.contains(id) {
                 return Err(ConfigurationError::new(
                     "speech.capital_pitch.engines",
                     "override requires a valid registered engine",
@@ -382,7 +375,7 @@ impl Configuration {
                     ));
                 }
                 Some(_) => (),
-                None if id == RETIRED_ENGINE || external_ids.contains(id) => (),
+                None if external_ids.contains(id) => (),
                 None => {
                     return Err(ConfigurationError::new(
                         "engine_overrides",
@@ -453,6 +446,13 @@ impl HelperManifest {
 }
 
 fn validate_external_id(id: &str) -> Result<()> {
+    // Never turn the former development bridge into a runnable external helper.
+    if id == "openevv" {
+        return Err(ConfigurationError::new(
+            "manifest.engine_id",
+            "OpenEVV has been retired",
+        ));
+    }
     let mut segments = id.split(['.', '_', '-']);
     let valid = id.len() <= 128
         && id.as_bytes().first().is_some_and(u8::is_ascii_lowercase)

@@ -72,7 +72,7 @@ fn historical_registrations(wire: &mut Value, schema: u32) {
         .unwrap()
         .retain(|entry| match entry["engine_id"].as_str().unwrap() {
             "keynote" | "klatter" | "glottis" => false,
-            "clarus" => schema >= 8,
+            "clarus" => schema >= 9,
             _ => true,
         });
 }
@@ -105,55 +105,21 @@ fn upgrading_preserves_old_programs_without_discovering_new_helpers() {
 }
 
 #[test]
-fn retired_helpers_round_trip_only_as_inert_historical_records() {
+fn recovery_rejects_development_schema_and_retired_programs() {
     let snapshot = prepared();
-    let mut old = serde_json::to_value(&snapshot).unwrap();
-    assert_eq!(old["schema"], CURRENT_SCHEMA);
-    assert!(snapshot.resolved().registration("openevv").is_none());
-    reject_mutation(&snapshot, |wire| wire["schema"] = json!(8));
     for schema in [6, 7] {
+        let mut old = serde_json::to_value(&snapshot).unwrap();
         historical_registrations(&mut old, schema);
         let decoded = LaunchSnapshot::parse(&serde_json::to_vec(&old).unwrap()).unwrap();
-        assert_eq!(serde_json::to_value(decoded).unwrap(), old);
-    }
-    let pilot = old["registrations"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|entry| entry["engine_id"] == "org.fixture")
-        .unwrap();
-    pilot["engine_id"] = json!("openevv");
-    pilot["helper"]["arguments"] = serde_json::to_value([
-        OsString::from("--openevv"),
-        std::env::temp_dir().join("eci.dll").into_os_string(),
-    ])
-    .unwrap();
-    let decoded = LaunchSnapshot::parse(&serde_json::to_vec(&old).unwrap()).unwrap();
-    assert!(decoded.resolved().registration("openevv").is_none());
-    assert_eq!(serde_json::to_value(decoded).unwrap(), old);
-    old["schema"] = json!(8);
-    assert!(LaunchSnapshot::parse(&serde_json::to_vec(&old).unwrap()).is_err());
-    let index = old["registrations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .position(|entry| entry["engine_id"] == "openevv")
-        .unwrap();
-    let entry = &mut old["registrations"][index];
-    entry["origin"] = json!("shipped_helper");
-    entry["source"] = Value::Null;
-    if cfg!(target_os = "macos") {
-        entry["helper"] = Value::Null;
-        entry["unavailable"] = json!("unavailable");
-    }
-    let decoded = LaunchSnapshot::parse(&serde_json::to_vec(&old).unwrap()).unwrap();
-    assert!(decoded.resolved().registration("openevv").is_none());
-    assert_eq!(serde_json::to_value(&decoded).unwrap(), old);
-    reject_mutation(&decoded, |wire| wire["schema"] = json!(9));
-    reject_mutation(&decoded, |wire| wire["schema"] = json!(7));
-    if !cfg!(target_os = "macos") {
+        assert_eq!(serde_json::to_value(&decoded).unwrap(), old);
+        reject_mutation(&decoded, |wire| wire["schema"] = json!(8));
         reject_mutation(&decoded, |wire| {
-            wire["registrations"][index]["helper"]["arguments"] = json!([])
+            let entries = wire["registrations"].as_array_mut().unwrap();
+            let helper = entries
+                .iter_mut()
+                .find(|entry| entry["engine_id"] == "org.fixture")
+                .unwrap();
+            helper["engine_id"] = json!("openevv");
         });
     }
 }
