@@ -1,27 +1,27 @@
 # Clarus
 
-Clarus is a multilingual formant synthesiser. Local Omnivox builds include
-the voices and the helper that speaks them. You can use Clarus without
-installing a speech runtime or changing your default engine.
-Public packages await [redistribution review](../LICENSING.md#clarus-integration).
+Omnivox 1.20 includes Clarus, a multilingual formant synthesiser, with all
+15 language packs. You can use it without installing a speech runtime or
+changing your default engine. Keep the [licences and data notices](../LICENSING.md#clarus-integration)
+in the `clarus/` directory.
 
 ## Try a voice
 
-From the Omnivox checkout, build once and check US English.
+Try the first US English voice. On Windows, run `.\omnivox.exe` from the
+extracted directory in PowerShell.
 
 ```sh
-make dev
-target/debug/omnivox --engine clarus --voice en-us:adult-male-1 --check
+omnivox --engine clarus --voice en-us:adult-male-1 --check
 ```
 
 To compare British English at a faster rate, write a WAV file.
 
 ```sh
-target/debug/omnivox --engine clarus --rate 0.8 \
+omnivox --engine clarus --rate 0.8 \
   --dump-wav en-gb:adult-female-1 clarus.wav "Please read the next line."
 ```
 
-Use `target/debug/omnivox --engine clarus --list-voices` to find another
+Use `omnivox --engine clarus --list-voices` to find another
 voice. Each ID combines a language tag and a preset. Eight presets in
 15 language packs give 120 choices. The packs cover US and British English,
 German, Spanish from Spain and Mexico, French from France and Canada,

@@ -46,11 +46,25 @@ release or in this repository's `elisp/` directory. It sends the
 
 ## Current engines
 
-| Platform | Default/native engine | Other available engines |
+Omnivox 1.20 includes eSpeak NG, TGSpeechBox, [Clarus](docs/engines/clarus.md),
+and the [Keynote Gold, Klatter and Glottis TTS voices](docs/engines/local-helpers.md)
+on all three desktop platforms. Each can speak without a separate runtime.
+Your platform default stays the same.
+
+| Platform | Default/native engine | Optional engines |
 |---|---|---|
-| macOS | AVSpeechSynthesizer | eSpeak NG and bundled TGSpeechBox; optional Piper, RHVoice, Flite, and RuTTS helpers |
-| Windows | WinRT SpeechSynthesizer | eSpeak NG and bundled TGSpeechBox; optional Eloquence, DECtalk, Piper, RHVoice, Flite, and RuTTS helpers |
-| Linux | eSpeak NG | optional Piper, RHVoice, Flite, and RuTTS helpers; bundled TGSpeechBox; development Eloquence/Outloud and DECtalk companions |
+| macOS | AVSpeechSynthesizer | Piper, RHVoice, Flite and RuTTS |
+| Windows | WinRT SpeechSynthesizer | Eloquence, DECtalk, Piper, RHVoice, Flite and RuTTS |
+| Linux | eSpeak NG | Piper, RHVoice, Flite and RuTTS, plus development Eloquence/Outloud and DECtalk companions |
+
+Try any of the four new engines without changing your saved voice.
+
+```sh
+omnivox --engine clarus --voice en-us:adult-male-1 --check
+omnivox --engine keynote --voice en-us --check
+omnivox --engine klatter --voice en-us --check
+omnivox --engine glottis --voice female --check
+```
 
 The Windows Eloquence and DECtalk engines run in separate 32-bit helper
 processes and require user-supplied proprietary runtimes. Windows release
@@ -65,11 +79,6 @@ Flite, and RuTTS are source-built companions; RHVoice loads a user-installed
 runtime. Their native code never enters the main server process. The
 [RHVoice guide](docs/engines/rhvoice.md) covers runtime installation and verification.
 Speech Dispatcher remains a design proposal, not an implemented backend.
-
-[Clarus](docs/engines/clarus.md) comes with local `make dev` and `make build`
-builds. Try `target/debug/omnivox --engine clarus --check` after `make dev`.
-Its helper includes all 15 language packs. The default engine stays the same.
-Public packages await [redistribution review](docs/LICENSING.md#clarus-integration).
 
 Linux development builds also stage separate
 [Eloquence/Outloud and DECtalk helpers](linux-helpers/README.md), which load
@@ -329,8 +338,9 @@ If you built Omnivox from source, install the binary and its runtime files:
 make install
 ```
 
-`make install` keeps `espeak-ng-data` and `third-party-licenses` beside the
-installed executable. It defaults to `~/.cargo/bin`; set
+`make install` keeps the Clarus, Keynote, Klatter and Glottis helper directories,
+`espeak-ng-data` and `third-party-licenses` beside the installed executable.
+It defaults to `~/.cargo/bin`. Set
 `OMNIVOX_INSTALL_BIN` when Cargo installs binaries elsewhere.
 
 Make `omnivox` discoverable on `PATH` or place it in Emacspeak's `servers`

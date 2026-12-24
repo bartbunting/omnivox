@@ -1,73 +1,42 @@
-# Try a local English synthesiser
+# Try the bundled English voices
 
-You can try [Keynote Gold](#keynote-gold), [Klatter](#klatter) and
-[Glottis TTS](#glottis-tts) without changing your usual voice.
-The build creates a private configuration
-directory and a separate executable for each engine. Omnivox discovers
-the helpers when you select that directory. Standard builds and release
-archives omit them. See the [source and data notices](../LICENSING.md#english-helpers).
-
-To compare the engines before listening, see the
-[Windows and Linux response times](../benchmarks/2026-12-24-local-synths.md).
-The tests cover short prompts, long passages and repeated Stop commands.
-
-## On Linux
-
-Run these commands from the Omnivox checkout. The first helper build
-downloads the [pinned Rust inputs](../../local-helpers/Cargo.toml).
-For Keynote you also need a C compiler. The [build script](../../tools/build_local_helpers.py)
-checks the BeSTspeech archive and extracted C source against pinned
-checksums.
+Omnivox 1.20 includes [Keynote Gold](#keynote-gold), [Klatter](#klatter)
+and [Glottis TTS](#glottis-tts). Each runs in its own process. These
+commands select a voice for one run and leave your usual voice unchanged.
+On Windows, use `.\omnivox.exe` from the extracted directory in PowerShell.
 
 ```sh
-make build
-make local-helpers
-root="$PWD/target/local-helpers/$(rustc --print host-tuple)"
-target/release/omnivox --config-dir "$root" --engine klatter --list-voices
-target/release/omnivox --config-dir "$root" --engine klatter --voice en-us --check
+omnivox --engine klatter --list-voices
+omnivox --engine klatter --voice en-us --check
 ```
 
-The list should include `en-us`. With a working output device, the
-diagnostic should speak and report Klatter as the engine. Add
-`--audio-output null` to run the check silently. To return to your
-usual configuration, omit `--config-dir` on the next launch.
+The list should include `en-us`. The second command speaks a test phrase.
+Add `--audio-output null` to check synthesis silently. To compare engines,
+see the [Windows and Linux response times](../benchmarks/2026-12-24-local-synths.md)
+for short prompts, long passages and repeated Stop commands.
 
-## On Windows from WSL
+## Upgrade from a local build
 
-Use the Windows x64 GNU Rust target and MinGW cross-compiler. Set
-`server` to the WSL path of your Windows Omnivox executable. The server
-needs a Windows path for its configuration directory.
+Keep the `keynote/`, `klatter/` and `glottis/` directories beside the
+server, including the [source and data notices](../LICENSING.md#english-helpers).
+Existing voice choices keep their IDs. A valid registration in
+[`helpers.d`](../reference/engine-configuration.md#english-helpers)
+takes precedence for that engine, even if you disabled it. If that program
+goes missing, Omnivox reports the problem and leaves the bundled copy unused.
 
-```sh
-make local-helpers-windows
-root="$PWD/target/local-helpers/x86_64-pc-windows-gnu"
-"$server" --config-dir "$(wslpath -w "$root")" --engine klatter --voice en-us --check
-```
-
-## Keep a helper available
-
-To build just one helper, add `LOCAL_SYNTHS=keynote`, `LOCAL_SYNTHS=klatter`
-or `LOCAL_SYNTHS=glottis` to either make command. Each build writes an
-absolute program path into `helpers.d` under its
-own platform directory. Rebuilding one helper leaves the others in place.
-If a helper is missing, check the platform and rebuild after moving the
-checkout. Use `--engine` for an exact diagnostic.
-
-To add one helper to [your usual configuration](../guides/configuration.md#local-engine-configuration),
-copy its JSON file into that configuration's `helpers.d` directory.
-Check the executable path first. Keep the executable in place. Restart
-both Emacsvox speech workers and choose the voice explicitly. To undo
-the change, remove the registration you added and restart both workers.
-The helper stays outside automatic voice matching by default.
+To switch to the bundled copy, move the corresponding JSON file outside
+`helpers.d`. Check for any explicit program override in `config.json`.
+Restart both Emacsvox speech workers. These voices remain outside automatic
+voice matching unless you grant permission.
 
 ## Keynote Gold
 
 Select engine `keynote` and voice `en-us` for the English 1995
 BeSTspeech synthesiser. For the original speed and pitch, try this
-command on Linux after the build.
+command.
 
 ```sh
-target/release/omnivox --config-dir "$root" --engine keynote --voice en-us --rate 0.25 --check
+omnivox --engine keynote --voice en-us --rate 0.25 --check
 ```
 
 At `0.5`, the [rate audit](../rate-audits/README.md#keynote-gold)
@@ -92,7 +61,7 @@ Omnivox, run this command from the Omnivox directory.
 
 ```sh
 python3 -B tools/verify_keynote.py \
-  "$root/omnivox-keynote-helper" ../bestspeech-c89/build/say2wav \
+  target/release/keynote/omnivox-keynote-helper ../bestspeech-c89/build/say2wav \
   --openbst ../openbst/build/bstspeak
 ```
 
@@ -128,10 +97,10 @@ word boundary so that adding a mark preserves pronunciation.
 Select engine `glottis`. Voice `male` is the default. In upstream
 order the other choices are `large-head`, `female`, `child`, `giant`,
 `tiny-head`, `pulled-apart` and `shaky`. To try the third preset, run
-this command after the Linux build.
+this command.
 
 ```sh
-target/release/omnivox --config-dir "$root" --engine glottis --voice female --rate 0.8 --check
+omnivox --engine glottis --voice female --rate 0.8 --check
 ```
 
 Rate, average pitch, pitch range and volume apply to the chosen preset.
@@ -144,6 +113,30 @@ sample of that segment to report its time. Text such as `[[voice 2]]`
 cannot switch presets or insert extra timing marks.
 
 ## Check the build
+
+From the Omnivox checkout, use a C compiler for Keynote and the
+[pinned inputs](../../local-helpers/Cargo.toml) for Klatter and Glottis.
+The [build script](../../tools/build_local_helpers.py) checks both the
+BeSTspeech archive and the extracted C source.
+
+```sh
+make build
+python3 -B tools/verify_local_helpers.py target/release/omnivox \
+  --bundled-target "$(rustc --print host-tuple)"
+```
+
+This checks the four new helpers including Clarus. It tests the voice
+inventory, synthesis, rate, timing, Stop, replacement and recovery using
+null output. Use a device to judge the sound.
+
+## Compare a separate build
+
+For an independent test registration run `make local-helpers` on Linux
+or `make local-helpers-windows` for Windows x64 GNU from WSL. Add
+`LOCAL_SYNTHS=keynote` to build only Keynote. Each build writes a private
+`helpers.d` under `target/local-helpers/<target>/` with absolute program
+paths. Use that directory with `--config-dir`. For a Windows executable
+launched from WSL, convert the directory with `wslpath -w`.
 
 ```sh
 make check-local-helpers

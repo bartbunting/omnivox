@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from build_local_helpers import native_path
+from build_local_helpers import WINDOWS, native_path
 from bundled_helpers import verify_payload
 from verify_release import clean_environment, read_wav, require, run
 
@@ -21,9 +21,16 @@ def verify(server: Path, working: Path, target: str | None = None) -> None:
     config.mkdir()
     environment = clean_environment()
     windows = server.suffix.lower() == ".exe"
+    if target is None:
+        from build_tgspeechbox import host_target
+        target = WINDOWS if windows and (server.parent / "libstdc++-6.dll").is_file() else host_target()
     environment.update(OMNIVOX_VOICE_ROOT=native_path(working, windows))
     if windows:
         environment["WSLENV"] = environment.get("WSLENV", "") + ":OMNIVOX_VOICE_ROOT"
+    if target == WINDOWS:
+        # The WSL MinGW build needs the server's two runtime DLLs on relocation.
+        for name in ("libstdc++-6.dll", "libgcc_s_seh-1.dll"):
+            shutil.copy2(server.parent / name, install)
 
     def invoke(*args: str) -> str:
         return run([str(binary), "--audio-output", "null", "--config-dir",
@@ -34,9 +41,6 @@ def verify(server: Path, working: Path, target: str | None = None) -> None:
             "eSpeak failed without Clarus")
     payload = install / "clarus"
     shutil.copytree(server.parent / "clarus", payload)
-    if target is None:
-        from build_tgspeechbox import host_target
-        target = host_target()
     verify_payload(payload, "clarus", target)
 
     voices = invoke("--engine", "clarus", "--list-voices")

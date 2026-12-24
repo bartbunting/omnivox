@@ -93,7 +93,6 @@ release requirement throughout this feature work.
 - **[Keynote Gold](engines/local-helpers.md#keynote-gold)** now streams
   English with Stop and index marks. Listen for differences in questions,
   times and numbers in the [OpenBST comparison](engines/local-helpers.md#compare-keynote-with-openbst).
-  Resolve the terms for the original speech tables before redistribution.
 - **[Klatter](engines/local-helpers.md#klatter)** now streams English locally.
   Check how the voice sounds on short edits, abbreviations and currency.
 - **[Glottis TTS](engines/local-helpers.md#glottis-tts)** now streams eight
@@ -101,7 +100,7 @@ release requirement throughout this feature work.
 
 Compare all three with Clarus and DECtalk using the same
 [listening and interruption checks](#synthesisers-to-investigate).
-Review the code and data terms for each engine before packaging it.
+Repeat the [input review](LICENSING.md#english-helpers) before changing pins.
 
 ### First delivery slice
 
@@ -299,9 +298,9 @@ before distribution.
 
 - [Clarus](https://github.com/Mudb0y/clarus) offers editable speech rules
   and [documented language data sources](https://github.com/Mudb0y/clarus/blob/main/NOTICE).
-  [Development builds](engines/clarus.md) include a helper under
-  [ADR 0022](adr/0022-bundled-clarus.md). Review the pinned data before
-  redistribution and qualify cancellation, recovery and marks on each target.
+  The [bundled helper](engines/clarus.md) follows
+  [ADR 0022](adr/0022-bundled-clarus.md). Qualify cancellation, recovery
+  and marks on each release target.
   Its optional ECI interface is deprecated. Use the [Windows comparison](benchmarks/2026-12-23-clarus-windows.md)
   as a baseline for restarting speech after Stop.
 - [ReLoq C](https://github.com/hozosch/Reloq-C) uses Apple Eloquence as a

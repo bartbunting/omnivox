@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 
+import audit_speech_rates as rates
 from benchmark_server import (
     BENCHMARK_LOGICAL_VOICE_ID, MARKER_PREFIX, IdentitySequence, ServerSession,
     configure_exact_voice, decode_record, execute_case, require_completed, timeline_for_case,
@@ -147,12 +148,28 @@ def verify(server: Path, engines: list[str], work: Path, bundled_target: str | N
                     f"{engine} unavailable")
             require([v["id"]["voice_id"] for v in entry["voices"]] == VOICES[engine],
                     f"unexpected {engine} inventory")
+            markers = entry["capabilities"]["markers"]
+            expected = "exact" if engine == "clarus" else "word_boundary"
+            require(markers["requested_anchors"] == expected and markers["word"] == (engine == "klatter"),
+                    f"wrong {engine} marker capabilities")
         finally:
             session.close()
+        if bundled_target:
+            audit = rates.run_target(
+                command, rates.EngineTarget(engine, VOICES[engine][0]), [0.5, 0.6], 1,
+                rates.DEFAULT_TEXT, rates.count_words(rates.DEFAULT_TEXT), work, 30, None,
+                windows and os.name != "nt",
+            )
+            # The retained Eloquence v1 corpus is common to all four engines.
+            for sample, reference in zip(audit["samples"], (186.494, 235.222), strict=True):
+                wpm = sample["words_per_minute"]
+                require(abs(wpm / reference - 1) < 0.05, f"{engine} rate calibration drift: {wpm} WPM")
+                print(f"{engine} at rate {sample['rate']} measured {wpm:.1f} WPM")
         hashes = set()
         probes = VOICES[engine][:1] if engine == "clarus" else VOICES[engine]
-        for voice in probes:
-            output = work / f"{engine}-{voice}.wav"
+        for index, voice in enumerate(probes):
+            # Clarus IDs contain a colon, which names a stream on Windows.
+            output = work / f"{engine}-probe-{index}.wav"
             subprocess.run([
                 *command, "--engine", engine, "--dump-wav", voice, native_path(output, windows),
                 "The water is better today. Six fresh fish cost $12.50.",

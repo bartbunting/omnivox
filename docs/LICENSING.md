@@ -158,7 +158,7 @@ and exact Omnivox integration used to build the helper. See the
 
 ## Clarus integration
 
-Development builds pin [Clarus 1.0.0](https://github.com/Mudb0y/clarus/tree/cca7e8878479d2bbd3abaaedf2e59380eaabd10c)
+Omnivox 1.20 builds pin [Clarus 1.0.0](https://github.com/Mudb0y/clarus/tree/cca7e8878479d2bbd3abaaedf2e59380eaabd10c)
 and link it into `omnivox-clarus-helper`. Upstream supplies an MIT licence
 for the code and separate [data notices](https://github.com/Mudb0y/clarus/blob/cca7e8878479d2bbd3abaaedf2e59380eaabd10c/NOTICE).
 The staged directory includes both projects' licence files, the upstream
@@ -176,6 +176,11 @@ The [English helpers](engines/local-helpers.md) have separate upstream inputs
 and notices. [ADR 0023](adr/0023-bundled-english-helpers.md) covers distribution.
 Keep downloaded sources and generated binaries out of Git.
 
+The matching `omnivox-VERSION-tgspeechbox-source.tar.gz` includes the
+Omnivox adapters, the pinned Clarus archive, the BeSTspeech C sources
+and data, and the vendored Klatter, Glottis and `libm` sources. Each
+bundled executable has its own provenance record and notices.
+
 The Keynote Gold helper builds the English 1995
 [BeSTspeech C89 engine](https://github.com/joshknnd1982/bestspeech-c89/tree/6c1ab44fb85969ba4eff3f3e706ecb84c2c0c1bc).
 This revision includes tables generated from the original DLL and provides
@@ -187,7 +192,7 @@ The original DLL is outside the package.
 
 [Klatter](https://github.com/SaqibS/klatter/tree/7142b0b67af46c13b3b922f39f1a12362db47337)
 supplies an MIT licence and a separate CMU Pronouncing Dictionary notice.
-The build stages both alongside the local executable as `KLATTER-LICENSE.md`
+The build stages both alongside the executable as `KLATTER-LICENSE.md`
 and `CMUDICT-LICENSE.txt`.
 
 [Glottis TTS](https://github.com/rommix0/glottis-tts/tree/5ff823f8615c7968413ceb4efe1eda949fcefa62)

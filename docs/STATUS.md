@@ -6,6 +6,12 @@ apostrophe. The opt-in testing formula provides 1.19.0-pre.6.
 [Changelog](../CHANGELOG.md) ·
 [1.19.2 publication report](benchmarks/2026-12-02-1.19.2-publication.md)
 
+The 1.20.0 workspace includes [Clarus](engines/clarus.md),
+[Keynote Gold, Klatter and Glottis TTS](engines/local-helpers.md).
+The [licensing map](LICENSING.md#clarus-integration) records the reviewed
+inputs. Publication still requires the native package checks, followed
+by the Homebrew update. The platform defaults are unchanged.
+
 On macOS, 1.19.0 keeps your selected voice if a legacy client requests
 an unavailable one. Intel and Apple Silicon runners verified voice selection
 using null audio on the pre.6 candidate. Listening with Reed and physical
@@ -151,10 +157,10 @@ include the source and CI identities; formula updates remain explicit.
 | RuTTS | All six companion release gates passed for v1.7.1; additional Windows GNU/Linux development evidence. KOI8-R repertoire, two built-in voices, no RuLex or markers. Multi-hour memory and high-rate intelligibility need broader measurement. See [RuTTS](engines/rutts.md). |
 | TGSpeechBox | Bundled in generic and Debian releases from 1.17.0. The 1.18.0 native release gates passed, including supported companion targets; this does not establish listening on every platform. Helper 6 exposes five native voice-quality controls with profile-preserving defaults. Exact requested anchors at the default progressive 44.1 kHz rate; 22.05 kHz remains buffered. See [TGSpeechBox](engines/tgspeechbox.md) and [release evidence](benchmarks/README.md#omnivox-1180-release-evidence). |
 | Windows Eloquence/DECtalk | User-supplied x86 runtimes; qualified helper-6 native controls and progressive markers. Qualification is runtime-specific. See [Windows helpers](../windows-helpers/README.md) and [native evidence](benchmarks/README.md#functional-acceptance-and-additional-reports). |
-| Clarus | [Development helper](engines/clarus.md) with 120 presets across 15 language packs. Redistribution review, native platform qualification and listening checks remain open. |
-| Klatter | [Opt-in helper](engines/local-helpers.md#klatter) with English speech, cancellation and word timing. Local evaluation only. |
-| Keynote Gold | [Opt-in English helper](engines/local-helpers.md#keynote-gold) using BeSTspeech C89 with cancellation and index marks. Keep local pending review of the code and original tables. |
-| Glottis TTS | [Opt-in helper](engines/local-helpers.md#glottis-tts) with eight English presets, cancellation and requested marks. Local evaluation only. |
+| Clarus | [Bundled in 1.20](engines/clarus.md) with 120 presets across 15 language packs, per-voice settings and optional dictionary preload. |
+| Klatter | [Bundled in 1.20](engines/local-helpers.md#klatter) with English speech, cancellation and word timing. |
+| Keynote Gold | [Bundled in 1.20](engines/local-helpers.md#keynote-gold) using the pinned BeSTspeech C89 code and tables with cancellation and index marks. |
+| Glottis TTS | [Bundled in 1.20](engines/local-helpers.md#glottis-tts) with eight English presets, cancellation and requested marks. |
 | Linux ECI/DECtalk | Development checks for installed Voxin 3.4 and x64 DECtalk 4.99, including all 17 voices, ACSS, markers and local navigation. Other runtime/architecture combinations and rate calibration remain unverified. See [Linux helpers](../linux-helpers/README.md) and [parity evidence](experiments/2026-09-07-linux-helper-parity.md). |
 | MBROLA | Explicit private development helper with Linux/native-Windows acquisition, synthesis and paired Apply/rollback evidence. No macOS or release qualification; no streaming or markers. See [MBROLA](engines/mbrola.md). |
 

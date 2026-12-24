@@ -70,7 +70,8 @@ omnivox --version
 omnivox --engine espeak --list-voices
 ```
 
-The executable, RHVoice helper and self-contained `tgspeechbox/` payload live under `/usr/lib/omnivox`, with
+The executable and its RHVoice, TGSpeechBox, Clarus, Keynote Gold, Klatter
+and Glottis TTS helpers live under `/usr/lib/omnivox`, with
 `/usr/bin/omnivox` as the command. Matching eSpeak data lives under
 `/usr/share/omnivox`; relative links preserve the existing adjacent-data
 discovery contract. Notices and build identity are under
@@ -78,6 +79,8 @@ discovery contract. Notices and build identity are under
 `/usr/share/emacs/site-lisp/omnivox` (it is not loaded automatically).
 
 TGSpeechBox includes its helper, profiles, language packs and phonemizer data.
+[Clarus](../engines/clarus.md) includes all 15 language packs. Try the
+[three English engines](../engines/local-helpers.md) without extra downloads.
 The package includes no RHVoice runtime or voices, Flite, RuTTS, Piper,
 proprietary runtime, or downloaded voice model. Other optional engines
 retain their existing separately installed companion boundaries.

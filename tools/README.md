@@ -322,13 +322,16 @@ also requires the checksum manifest to name every archive exactly once; names
 mode protects the uploaded draft and the final publication step from missing,
 duplicate, or stale cached assets.
 
-## Local speech helpers
+## Bundled speech helpers
 
-[Build and check the local English helpers](../docs/engines/local-helpers.md)
-with `build_local_helpers.py` and `verify_local_helpers.py`. The latter
-uses the real server with null output and checks voice identity through
-interruption and replacement. Keep these external registrations outside
-release staging.
+Use `build_clarus.py` and `build_local_helpers.py --bundle` to build
+[Clarus](../docs/engines/clarus.md) and the
+[English helpers](../docs/engines/local-helpers.md). The latter script
+retains a separate local registration mode when `--bundle` is absent.
+`bundled_helpers.py` verifies the release directories and target-specific
+provenance. Run `verify_local_helpers.py SERVER --bundled-target TRIPLE`
+against a relocated installation to check all four engines, including
+voice identity, rate, marks, interruption and recovery on null output.
 
 ## Speech-rate audit
 

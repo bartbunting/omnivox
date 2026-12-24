@@ -17,6 +17,7 @@ The release includes a checksum manifest for both kinds of download.
 | Windows ARM64 | `aarch64-pc-windows-msvc` | `omnivox-VERSION-windows-arm64.zip` |
 
 Each archive contains the main binary, portable RHVoice helper, TGSpeechBox,
+Clarus, Keynote Gold, Klatter, Glottis TTS,
 `omnivox-voices.el`, the matching generated `espeak-ng-data`, `LICENSE`,
 `LICENSING.md`, and `third-party-licenses`. It does not contain the RHVoice
 runtime or voice data. Beginning with v1.7.1, both Windows archives additionally
@@ -217,9 +218,13 @@ Compiled caches are separated by runner image for those builds.
 - Native six-target TGSpeechBox staging, inventory regeneration, voice controls,
   relocation, repeated synthesis, streaming, cancellation, and ACSS checks,
   plus exact routing and WAV synthesis through the matching generic archive.
-- The deterministic TGSpeechBox source artifact, including its exact Omnivox
-  Git tree, vendored Cargo/eSpeak NG source, checksum-locked upstream snapshot,
-  exhaustive manifest, offline input preparation, and offline Cargo graph.
+- Relocated Clarus, Keynote Gold, Klatter and Glottis TTS in each generic
+  archive and the Debian installation. Check provenance, inventory, native
+  speech, rate, timing marks, interruption, replacement, recovery and eSpeak.
+- The deterministic `omnivox-VERSION-tgspeechbox-source.tar.gz` artifact
+  covers all five bundled engines. Verify the exact Omnivox tree, locked
+  native inputs, vendored dependencies, exhaustive manifest, offline input
+  preparation and both offline Cargo graphs.
 - Locked dependency resolution with Rust 1.97.1, matching
   `rust-toolchain.toml`.
 
@@ -379,7 +384,7 @@ adapter_directory="$HOME/.emacs.d/lisp/omnivox"
 mkdir -p "$binary_directory" "$adapter_directory"
 install -m 755 omnivox "$binary_directory/omnivox"
 install -m 644 omnivox-voices.el "$adapter_directory/omnivox-voices.el"
-cp -R espeak-ng-data third-party-licenses rhvoice tgspeechbox "$binary_directory/"
+cp -R espeak-ng-data third-party-licenses rhvoice tgspeechbox clarus keynote klatter glottis "$binary_directory/"
 install -m 644 LICENSE LICENSING.md "$binary_directory/"
 export PATH="$binary_directory:$PATH"
 ```
@@ -395,7 +400,7 @@ $destination = "$env:LOCALAPPDATA\Omnivox\VERSION"
 New-Item -ItemType Directory -Force $destination | Out-Null
 Copy-Item -Force omnivox.exe, omnivox-voices.el, LICENSE, LICENSING.md $destination
 Copy-Item -Force OmnivoxEloquenceHelper32.exe, OmnivoxDectalkHelper32.exe, WINDOWS-HELPERS-COPYING $destination
-Copy-Item -Recurse -Force espeak-ng-data, third-party-licenses, rhvoice, tgspeechbox, windows-helpers-source $destination
+Copy-Item -Recurse -Force espeak-ng-data, third-party-licenses, rhvoice, tgspeechbox, clarus, keynote, klatter, glottis, windows-helpers-source $destination
 ```
 
 For a release that lists Piper, verify and extract the matching companion into
@@ -408,7 +413,12 @@ built-in SLT voice requires no additional runtime. See the
 [Flite companion guide](../docs/engines/flite.md). For RuTTS, extract the matching
 companion's `rutts/` directory beside the generic executable; its built-in
 male and female voices require no additional runtime. See the
-[RuTTS companion guide](../docs/engines/rutts.md). Keep the bundled
+[RuTTS companion guide](../docs/engines/rutts.md).
+
+Keep `clarus/`, `keynote/`, `klatter/` and `glottis/` beside Omnivox.
+They include the embedded voices and notices. See the
+[Clarus guide](../docs/engines/clarus.md) and the
+[English voice guide](../docs/engines/local-helpers.md). Keep the bundled
 `tgspeechbox/` directory beside the generic executable. Its
 packs and eSpeak NG phonemizer data are included. Its rate is calibrated against
 Eloquence and it exposes exact requested anchors, but not general word or
@@ -510,7 +520,8 @@ or cancellation at the speaker.
   absent for the generic server. Linux ARM64 Flite and RuTTS have native
   companion jobs.
 - Piper, Flite and RuTTS companions and optional voice models remain separate
-  from generic release archives; TGSpeechBox is bundled.
+  from generic release archives. TGSpeechBox, Clarus, Keynote Gold, Klatter
+  and Glottis TTS are bundled.
 - Performance/onset and real proprietary-engine smoke tests are not CI gates.
 - Physical audible checks use commit-equivalent pre-tag builds; the workflow
   has no human approval gate for the exact tagged archives.
