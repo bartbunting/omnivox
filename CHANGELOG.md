@@ -6,21 +6,31 @@ Versioning for published releases.
 
 ## [Unreleased]
 
-- You can [try Keynote Gold, Klatter and Glottis TTS locally](docs/engines/local-helpers.md)
-  on Linux and Windows from WSL. These optional helpers stay outside
-  release archives.
+## [1.20.0] - 2026-12-24
 
-- Development builds have [retired the OpenEVV bridge](docs/reference/engine-configuration.md#retired-voice-choices).
-  Saved choices remain on disk. Select Clarus, Eloquence or another available
-  voice to replace them.
+- Omnivox includes four more synthesisers on Linux, macOS and Windows.
+  [Clarus](docs/engines/clarus.md) offers 120 voices in 15 language packs,
+  adjustable consonant clarity, wideband audio and optional dictionary
+  preload. [Keynote Gold, Klatter and Glottis TTS](docs/engines/local-helpers.md)
+  add ten English choices. The platform defaults stay the same. Existing
+  local registrations for the three English engines keep their settings.
 
-- Desktop speech workers accept a reading language with ordered preferred voices
-  and regional fallbacks. Clients can request a notice and ordinary speech or a
-  pause when matching voices run out.
+- Desktop clients can [choose a reading language](docs/protocols/presentation-timeline.md#reading-language-version-8)
+  with ordered voices and regional fallbacks. When those choices run out,
+  clients can request a notice and either continue in the usual voice or pause.
+  If a voice cannot read Han, kana or Hangul, another voice can read just those
+  characters while the surrounding words keep their original voice.
 
 - Linux workers using native PulseAudio can follow the server default or select
   a sink independently for reading and notifications. An interrupted utterance
   is discarded when its output disappears. Fresh speech resumes on reconnect.
+
+- Windows diagnostic WAV exports use buffered writes to reduce the cost of
+  saving recordings across the WSL boundary.
+
+- The development-only [OpenEVV bridge](docs/reference/engine-configuration.md#retired-voice-choices)
+  has been retired. Saved choices remain on disk. Select Clarus, Eloquence or
+  another available voice to replace them.
 
 ## [1.19.2] - 2026-12-02
 
@@ -932,7 +942,8 @@ superseded by `v1.4.1` and its assets should not be used.
 - Added recovery for a draft release whose native verification needs to be
   rerun without rebuilding or replacing its uploaded assets.
 
-[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.19.2...HEAD
+[Unreleased]: https://github.com/bartbunting/omnivox/compare/v1.20.0...HEAD
+[1.20.0]: https://github.com/bartbunting/omnivox/compare/v1.19.2...v1.20.0
 [1.19.2]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.2
 [1.19.1]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.1
 [1.19.0]: https://github.com/bartbunting/omnivox/releases/tag/v1.19.0

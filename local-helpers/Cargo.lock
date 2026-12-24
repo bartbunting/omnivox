@@ -618,7 +618,7 @@ dependencies = [
 
 [[package]]
 name = "omnivox-audio"
-version = "1.19.2"
+version = "1.20.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "omnivox-core"
-version = "1.19.2"
+version = "1.20.0"
 dependencies = [
  "once_cell",
  "regex",
@@ -647,7 +647,7 @@ dependencies = [
 
 [[package]]
 name = "omnivox-helper-host"
-version = "1.19.2"
+version = "1.20.0"
 dependencies = [
  "omnivox-tts",
  "thiserror 1.0.69",
@@ -667,7 +667,7 @@ dependencies = [
 
 [[package]]
 name = "omnivox-tts"
-version = "1.19.2"
+version = "1.20.0"
 dependencies = [
  "base64",
  "cc",
