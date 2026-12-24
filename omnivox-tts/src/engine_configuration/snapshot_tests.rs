@@ -65,15 +65,54 @@ fn prepared() -> LaunchSnapshot {
     LaunchSnapshot::prepare(resolved(None), None, "org.fixture".into(), false).unwrap()
 }
 
+fn historical_registrations(wire: &mut Value, schema: u32) {
+    wire["schema"] = json!(schema);
+    wire["registrations"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|entry| match entry["engine_id"].as_str().unwrap() {
+            "keynote" | "klatter" | "glottis" => false,
+            "clarus" => schema >= 8,
+            _ => true,
+        });
+}
+
+#[test]
+fn upgrading_preserves_old_programs_without_discovering_new_helpers() {
+    let snapshot = prepared();
+    for schema in [7, 9] {
+        reject_mutation(&snapshot, |wire| wire["schema"] = json!(schema));
+        let mut wire = serde_json::to_value(&snapshot).unwrap();
+        historical_registrations(&mut wire, schema);
+        let entries = wire["registrations"].as_array_mut().unwrap();
+        let entry = entries
+            .iter_mut()
+            .find(|entry| entry["engine_id"] == "org.fixture")
+            .unwrap();
+        entry["engine_id"] = json!("keynote");
+        entries.sort_by_key(|entry| entry["engine_id"].as_str().unwrap().to_owned());
+        let restored = LaunchSnapshot::parse(&serde_json::to_vec(&wire).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(&restored).unwrap(), wire);
+        let resolved = restored.resolved();
+        assert_eq!(
+            resolved.registration("keynote").unwrap().origin,
+            EngineOrigin::ExternalHelper
+        );
+        assert_eq!(resolved.registration("clarus").is_some(), schema == 9);
+        assert!(resolved.registration("glottis").is_none());
+        reject_mutation(&restored, |wire| wire["schema"] = json!(CURRENT_SCHEMA));
+    }
+}
+
 #[test]
 fn retired_helpers_round_trip_only_as_inert_historical_records() {
     let snapshot = prepared();
     let mut old = serde_json::to_value(&snapshot).unwrap();
-    assert_eq!(old["schema"], 9);
+    assert_eq!(old["schema"], CURRENT_SCHEMA);
     assert!(snapshot.resolved().registration("openevv").is_none());
     reject_mutation(&snapshot, |wire| wire["schema"] = json!(8));
     for schema in [6, 7] {
-        old["schema"] = json!(schema);
+        historical_registrations(&mut old, schema);
         let decoded = LaunchSnapshot::parse(&serde_json::to_vec(&old).unwrap()).unwrap();
         assert_eq!(serde_json::to_value(decoded).unwrap(), old);
     }
@@ -183,7 +222,7 @@ fn speech_preferences_survive_complete_snapshot_round_trips() {
 fn historical_snapshots_keep_fifteen_words_and_their_old_wire_shape() {
     let mut old = serde_json::to_value(prepared()).unwrap();
     old.as_object_mut().unwrap().remove("punctuation");
-    old["schema"] = json!(1);
+    historical_registrations(&mut old, 1);
     old.as_object_mut().unwrap().remove("speech");
     old.as_object_mut().unwrap().remove("speech_defaults");
     old.as_object_mut().unwrap().remove("capital_pitch");
@@ -225,7 +264,7 @@ fn saved_defaults_are_complete_and_old_chunk_snapshots_keep_their_wire_shape() {
     }
     let mut old = wire;
     old.as_object_mut().unwrap().remove("punctuation");
-    old["schema"] = json!(2);
+    historical_registrations(&mut old, 2);
     old.as_object_mut().unwrap().remove("speech_defaults");
     old.as_object_mut().unwrap().remove("capital_pitch");
     old.as_object_mut().unwrap().remove("audio");
@@ -539,7 +578,7 @@ fn capital_pitch_is_frozen_and_schema_three_retains_its_old_shape() {
     }
     let mut old = serde_json::to_value(snapshot).unwrap();
     old.as_object_mut().unwrap().remove("punctuation");
-    old["schema"] = json!(3);
+    historical_registrations(&mut old, 3);
     old.as_object_mut().unwrap().remove("capital_pitch");
     old.as_object_mut().unwrap().remove("audio");
     let restored = LaunchSnapshot::parse(&serde_json::to_vec(&old).unwrap()).unwrap();
@@ -582,7 +621,7 @@ fn audio_is_complete_frozen_and_old_snapshots_keep_their_shape() {
     }
     let mut old = serde_json::to_value(snapshot).unwrap();
     old.as_object_mut().unwrap().remove("punctuation");
-    old["schema"] = json!(4);
+    historical_registrations(&mut old, 4);
     old.as_object_mut().unwrap().remove("audio");
     let restored = LaunchSnapshot::parse(&serde_json::to_vec(&old).unwrap()).unwrap();
     assert_eq!(restored.resolved().audio, AudioOutputSettings::default());
@@ -615,7 +654,7 @@ fn punctuation_is_complete_frozen_and_historical_schemas_keep_ascii_behavior() {
         reject_mutation(&snapshot, |wire| wire["punctuation"] = value);
     }
     let mut old = serde_json::to_value(&snapshot).unwrap();
-    old["schema"] = json!(5);
+    historical_registrations(&mut old, 5);
     assert!(LaunchSnapshot::parse(&serde_json::to_vec(&old).unwrap()).is_err());
     old.as_object_mut().unwrap().remove("punctuation");
     let restored = LaunchSnapshot::parse(&serde_json::to_vec(&old).unwrap()).unwrap();

@@ -758,6 +758,62 @@ fn retired_settings_cannot_launch_a_helper_or_block_other_speech() {
 }
 
 #[test]
+fn bundled_english_helpers_preserve_local_programs_and_disabled_state() {
+    for id in ["keynote", "klatter", "glottis"] {
+        let directory = Directory::new();
+        let executable = directory.0.join("omnivox");
+        let bundled = directory.0.join(id).join(format!(
+            "omnivox-{id}-helper{}",
+            std::env::consts::EXE_SUFFIX
+        ));
+        fs::create_dir_all(bundled.parent().unwrap()).unwrap();
+        fs::write(&bundled, b"bundled").unwrap();
+        let resolve = || {
+            ResolvedConfiguration::resolve(
+                directory.load().unwrap(),
+                &executable,
+                Platform::native(),
+                LaunchEnvironment::from_variables([]),
+                &Default::default(),
+            )
+            .unwrap()
+        };
+        let shipped = resolve();
+        let launch = shipped.registration(id).unwrap();
+        assert_eq!(launch.origin, EngineOrigin::ShippedHelper);
+        assert_eq!(launch.helper.as_ref().unwrap().program, bundled);
+        assert!(!shipped.selection_permissions().permits_automatic(id));
+        assert_eq!(
+            shipped.startup_order(id, &["espeak"], "winrt"),
+            [id, "espeak"]
+        );
+
+        let mut local = manifest(id);
+        local["arguments"] = json!(["--custom"]);
+        for enabled in [false, true] {
+            local["enabled"] = json!(enabled);
+            directory.write("custom.json", &local);
+            let snapshot = LaunchSnapshot::prepare(resolve(), None, id.into(), false).unwrap();
+            let retained = LaunchSnapshot::parse(&snapshot.to_bytes().unwrap()).unwrap();
+            let entry = retained.resolved().registration(id).unwrap();
+            assert_eq!(entry.origin, EngineOrigin::ExternalHelper);
+            assert_eq!(entry.enabled, enabled);
+            assert_eq!(entry.unavailable.is_none(), enabled);
+            let program = entry.helper.as_ref().unwrap();
+            assert_eq!(
+                program.program,
+                PathBuf::from(local["program"].as_str().unwrap())
+            );
+            assert_eq!(program.arguments, [OsStr::new("--custom")]);
+            assert!(!retained
+                .resolved()
+                .selection_permissions()
+                .permits_automatic(id));
+        }
+    }
+}
+
+#[test]
 fn manifest_order_collisions_and_invalid_files_preserve_unrelated_engines() {
     let directory = Directory::new();
     directory.write("z.json", &manifest("z.engine"));
@@ -788,7 +844,7 @@ fn manifest_order_collisions_and_invalid_files_preserve_unrelated_engines() {
             .keys()
             .map(String::as_str)
             .collect::<Vec<_>>(),
-        ["z.engine"]
+        ["glottis", "keynote", "klatter", "z.engine"]
     );
     assert!(!loaded
         .diagnostics

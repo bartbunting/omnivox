@@ -14,7 +14,17 @@ use crate::voice_library::{HostPlatform, ProviderOverrides, RuntimeLibrary};
 /// Includes native-string encoding and the exact managed generation. Individual
 /// configuration/manifest limits remain enforced at their original read boundary.
 pub const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
-const CURRENT_SCHEMA: u32 = 9;
+const CURRENT_SCHEMA: u32 = 10;
+
+// A recovery must never discover a newer installation's additional engines.
+// Development schema 8 existed both before and after Clarus was added.
+fn required_in_schema(id: &str, schema: u32) -> bool {
+    match id {
+        "clarus" => schema >= 9,
+        "keynote" | "klatter" | "glottis" => schema >= 10,
+        _ => true,
+    }
+}
 
 #[derive(Clone)]
 pub struct ManagedLaunch {
@@ -418,6 +428,7 @@ impl SnapshotWire {
         require(
             shipped::ENGINES
                 .iter()
+                .filter(|entry| required_in_schema(entry.id, self.schema))
                 .all(|entry| registrations.contains_key(entry.id))
                 && (self.schema != 8 || registrations.contains_key(RETIRED_ENGINE)),
             "incomplete shipped registration set",
@@ -465,7 +476,10 @@ impl RegistrationWire {
         schema: u32,
     ) -> Result<ResolvedRegistration> {
         validate_reference(&self.engine_id, "snapshot.engine_id")?;
-        let definition = shipped::definition(&self.engine_id);
+        let definition = shipped::definition(&self.engine_id).filter(|entry| {
+            required_in_schema(entry.id, schema)
+                || (schema == 8 && entry.id == "clarus" && self.origin == "shipped_helper")
+        });
         let origin = match (definition, self.origin.as_str()) {
             (None, "shipped_helper") if self.engine_id == RETIRED_ENGINE && schema == 8 => {
                 EngineOrigin::ShippedHelper
@@ -476,6 +490,12 @@ impl RegistrationWire {
             (Some(definition), "in_process") if definition.in_process => EngineOrigin::InProcess,
             (Some(definition), "shipped_helper") if !definition.in_process => {
                 EngineOrigin::ShippedHelper
+            }
+            (Some(definition), "external_helper")
+                if shipped::accepts_local_manifest(definition.id) =>
+            {
+                validate_external_id(&self.engine_id)?;
+                EngineOrigin::ExternalHelper
             }
             (None, "external_helper") => {
                 validate_external_id(&self.engine_id)?;

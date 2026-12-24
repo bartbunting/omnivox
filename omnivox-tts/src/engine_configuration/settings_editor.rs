@@ -33,6 +33,7 @@ pub fn inspect(root: &ConfigurationRoot) -> Result<Review> {
     let environment = LaunchEnvironment::capture();
     let mut engines = shipped::ENGINES
         .iter()
+        .filter(|engine| !loaded.external.contains_key(engine.id))
         .map(|engine| Engine {
             engine_id: engine.id.into(),
             in_process: engine.in_process,

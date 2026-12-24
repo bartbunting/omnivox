@@ -21,12 +21,12 @@ configuration permits null only as an explicit punctuation character value.
 
 | Field | Value |
 | --- | --- |
-| `schema` | New records use integer `9`. Historical schemas `1`–`8` remain readable. |
-| `speech` | Required in schemas 2–9: object containing required integer `max_chunk_words` from 1 through 100. Unknown fields and null fail. Absent in schema 1, which means the historical fixed 15 words. |
-| `speech_defaults` | Required non-null object in schemas 3–9, absent in schemas 1 and 2. Every [saved-default member](engine-configuration.md#saved-speech-defaults) is required, with the same validated ranges. `voice` is required but nullable: null retains the historical default selection. |
-| `capital_pitch` | Required non-null object in schemas 4–9, absent in earlier schemas. Both `default` and `engines` are required, with the [public value and registered-ID rules](engine-configuration.md#capital-letter-pitch). Earlier schemas imply the historical fixed cue. |
-| `audio` | Required non-null object in schemas 5–9, absent in earlier schemas. All three [audio settings](engine-configuration.md#audio-output-settings) are required with their public types and bounds. Earlier schemas imply built-in file defaults. |
-| `punctuation` | Required non-null object in schemas 6–9, absent in earlier schemas. All three resolved tables (`none`, `some`, `all`) are required with the [public key/name and size bounds](engine-configuration.md#punctuation-tables). Character values may be null; absent characters preserve their input scalar without inheriting current defaults. Earlier schemas use the historical ASCII table. Schemas 7–9 additionally allow `profiles`, a bounded map of fully resolved `{fallback, table}` objects; omitted means empty. Schema 6 rejects nonempty profiles. |
+| `schema` | New records use integer `10`. Historical schemas `1`–`9` remain readable. |
+| `speech` | Required in schemas 2–10: object containing required integer `max_chunk_words` from 1 through 100. Unknown fields and null fail. Absent in schema 1, which means the historical fixed 15 words. |
+| `speech_defaults` | Required non-null object in schemas 3–10, absent in schemas 1 and 2. Every [saved-default member](engine-configuration.md#saved-speech-defaults) is required, with the same validated ranges. `voice` is required but nullable: null retains the historical default selection. |
+| `capital_pitch` | Required non-null object in schemas 4–10, absent in earlier schemas. Both `default` and `engines` are required, with the [public value and registered-ID rules](engine-configuration.md#capital-letter-pitch). Earlier schemas imply the historical fixed cue. |
+| `audio` | Required non-null object in schemas 5–10, absent in earlier schemas. All three [audio settings](engine-configuration.md#audio-output-settings) are required with their public types and bounds. Earlier schemas imply built-in file defaults. |
+| `punctuation` | Required non-null object in schemas 6–10, absent in earlier schemas. All three resolved tables (`none`, `some`, `all`) are required with the [public key/name and size bounds](engine-configuration.md#punctuation-tables). Character values may be null; absent characters preserve their input scalar without inheriting current defaults. Earlier schemas use the historical ASCII table. Schemas 7–10 additionally allow `profiles`, a bounded map of fully resolved `{fallback, table}` objects; omitted means empty. Schema 6 rejects nonempty profiles. |
 | `platform` | Native Rust OS name, exactly matching the recipient. |
 | `activation_id` | Canonical lowercase UUID, freshly generated for a prepared activation and retained by clones/recovery. |
 | `registrations` | Complete registration records, including all shipped IDs reserved by the record's schema and at most 32 external IDs. Duplicate IDs fail. |
@@ -43,11 +43,11 @@ Paths use this representation too. Non-Unicode legacy arguments and environment
 values survive without lossy conversion; external-manifest inputs retain their
 UTF-8 requirements. No shell interpretation occurs.
 
-Historical schemas 1–8 retain their original schema and field shape when
+Historical schemas 1–9 retain their original schema and field shape when
 serialized again. Schema 1 cannot carry `speech`; schemas 1 and 2 cannot
 carry `speech_defaults`. Both imply the old built-in speech defaults. This permits
 retained owners to restart the older executable whose identity they pin. New
-preparations always emit schema 9, including all resolved defaults when public
+preparations always emit schema 10, including all resolved defaults when public
 configuration omits settings. The two workers and every recovery attempt consume
 the same resolved values without consulting changed files. This private schema increment
 does not change the public `engine_configuration_version: 1` acknowledgement.
@@ -66,7 +66,15 @@ grammar and require an absolute source and helper definition. An in-process
 registration cannot contain helper launch data. A disabled registration must
 remain unavailable; a local routing exclusion cannot be restored to enabled.
 
-Schema 9 omits the retired `openevv` registration. Schema 8 requires
+Schema 10 requires one registration apiece for `keynote`, `klatter` and
+`glottis`. Each can be a shipped helper or a retained
+[external registration](engine-configuration.md#english-helpers).
+Earlier schemas can contain these IDs only as external registrations.
+Schemas 9 and 10 require the shipped `clarus` entry. Development schema 8
+existed both before and after Clarus was bundled. Schemas 1–7 can contain
+Clarus only as an external helper. Recovery never adds new registrations.
+
+Schemas 9 and 10 omit the retired `openevv` registration. Schema 8 requires
 its shipped entry and validates any recorded arguments against the
 original platform and environment. Schemas 1–7 can contain an external
 registration for that ID. New workers preserve these records when

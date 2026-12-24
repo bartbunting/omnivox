@@ -689,7 +689,8 @@ list. Fallback lists govern voice resolution after startup; initial engine
 creation retains the startup selection sequence specified below.
 
 `automatic_engine_ids` is an additional permission set for enabled external
-registrations. It does not reorder engines, select the startup engine, enable a
+registrations and the three [English helpers](#english-helpers).
+It does not reorder engines, select the startup engine, enable a
 disabled engine, or remove existing shipped-engine eligibility. Other external
 engines remain selectable only through explicit selectors or policy references.
 Local disablement is a floor: session policy can add disabled engines but cannot
@@ -765,6 +766,26 @@ The helper rejects repeated flags, unknown options and invalid values.
 [Native voice controls](../engines/clarus.md#native-voice-controls) can
 override clarity and wideband per choice without restarting the helper.
 
+### English helpers
+
+Select `keynote`, `klatter` or `glottis` by engine ID or in a saved voice.
+These engines keep their original selection rules. Name them explicitly
+in a selector or policy, or add them to `routing.automatic_engine_ids` to
+allow unrestricted matching. Installing them leaves the platform startup
+order unchanged.
+
+Omnivox looks for `ENGINE/omnivox-ENGINE-helper` beside the server, then the
+adjacent executable of the same name. Windows adds `.exe`. An explicit
+`engine_overrides` entry can change the program or disable the engine.
+
+If you already have a valid `helpers.d` manifest for one of these IDs,
+Omnivox keeps that external program, its arguments, timeouts and enabled
+state. The usual local overrides still apply. A missing or failing local
+program leaves that engine unavailable. To switch to the bundled copy,
+move its manifest outside `helpers.d`, clear any program override and restart
+both workers. Saved voice IDs stay the same. See
+[ADR 0023](../adr/0023-bundled-english-helpers.md).
+
 ### Identity, conflicts and error behavior
 
 New external IDs match `[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*` within the byte limit.
@@ -774,7 +795,8 @@ Existing canonical IDs retain their spelling. Configuration routing/override
 references accept the existing ID syntax; aliases such as `native` are accepted
 only by the existing CLI/environment compatibility path and normalize there.
 
-Reserve every shipped/in-process engine ID and legacy alias, even when its
+Except for the [English helpers](#english-helpers), reserve every shipped
+engine ID and legacy alias, even when its
 platform adapter, feature or companion is unavailable in this build. An
 external registration cannot shadow one. Duplicate otherwise-valid external IDs
 invalidate all registrations for that ID, including disabled entries; there is
@@ -783,7 +805,8 @@ shipped engine. A schema-invalid file supplies no registration.
 
 The descriptor ID must equal the registered ID, and all physical voices must
 belong to it. Preserve engine and voice IDs when an independently maintained
-helper becomes shipped. If its formerly external manifest is still present,
+helper becomes shipped. Outside the three exceptions above, if its formerly
+external manifest is still present,
 report the collision and use the shipped definition; launch overrides must then
 be explicit through the normal override mechanism, never imported silently.
 

@@ -127,6 +127,11 @@ impl ResolvedConfiguration {
         let main_source = loaded.root.as_ref().map(|root| root.join("config.json"));
         for definition in shipped::ENGINES {
             let id = definition.id;
+            if shipped::accepts_local_manifest(id) && loaded.external.contains_key(id) {
+                // The external pass below retains the user's launch and
+                // disabled state, even if the bundled executable is present.
+                continue;
+            }
             let override_value = loaded.configuration.engine_overrides.get(id);
             let inputs = runtime.get(id).cloned().unwrap_or_default();
             if matches!(inputs.invocation, Some(RuntimeInvocation::Managed(_)))
@@ -303,7 +308,10 @@ impl ResolvedConfiguration {
                 .collect(),
             self.registrations
                 .values()
-                .filter(|entry| entry.origin == EngineOrigin::ExternalHelper)
+                .filter(|entry| {
+                    entry.origin == EngineOrigin::ExternalHelper
+                        || shipped::accepts_local_manifest(&entry.engine_id)
+                })
                 .map(|entry| entry.engine_id.clone())
                 .collect(),
             &self.routing.automatic_engine_ids.iter().cloned().collect(),

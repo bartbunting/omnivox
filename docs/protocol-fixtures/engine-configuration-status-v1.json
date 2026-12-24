@@ -61,6 +61,36 @@
       }
     },
     {
+      "engine_id": "glottis",
+      "origin": "shipped_helper",
+      "source": null,
+      "override_source": null,
+      "enabled": true,
+      "availability": {
+        "status": "available"
+      }
+    },
+    {
+      "engine_id": "keynote",
+      "origin": "shipped_helper",
+      "source": null,
+      "override_source": null,
+      "enabled": true,
+      "availability": {
+        "status": "available"
+      }
+    },
+    {
+      "engine_id": "klatter",
+      "origin": "shipped_helper",
+      "source": null,
+      "override_source": null,
+      "enabled": true,
+      "availability": {
+        "status": "available"
+      }
+    },
+    {
       "engine_id": "macos",
       "origin": "in_process",
       "source": null,

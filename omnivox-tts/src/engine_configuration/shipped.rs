@@ -1,4 +1,4 @@
-//! Canonical identities are reserved even when a platform or feature is absent.
+//! Installation-relative programs and canonical engine identities.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -7,6 +7,12 @@ use super::{LaunchEnvironment, Platform};
 use crate::helper_engine::HelperEngineConfig;
 
 pub const ALIASES: &[&str] = &["native"];
+
+/// ADR 0023 preserves the original external registrations and selection
+/// permissions for these engines when upgrading an existing installation.
+pub(super) fn accepts_local_manifest(id: &str) -> bool {
+    matches!(id, "keynote" | "klatter" | "glottis")
+}
 
 pub struct ShippedEngine {
     pub id: &'static str,
@@ -56,8 +62,11 @@ impl ShippedEngine {
         platform: Platform,
         environment: &LaunchEnvironment,
     ) -> Option<HelperEngineConfig> {
-        let variable = self.helper_environment?;
-        let program = match environment.get(variable).filter(|value| !value.is_empty()) {
+        let program = match self
+            .helper_environment
+            .and_then(|variable| environment.get(variable))
+            .filter(|value| !value.is_empty())
+        {
             Some(program) => PathBuf::from(program),
             None => resolve_adjacent(executable, &self.helper_candidates(platform))?,
         };
@@ -121,6 +130,21 @@ pub const ENGINES: &[ShippedEngine] = &[
         id: "clarus",
         in_process: false,
         helper_environment: Some("OMNIVOX_CLARUS_HELPER"),
+    },
+    ShippedEngine {
+        id: "keynote",
+        in_process: false,
+        helper_environment: None,
+    },
+    ShippedEngine {
+        id: "klatter",
+        in_process: false,
+        helper_environment: None,
+    },
+    ShippedEngine {
+        id: "glottis",
+        in_process: false,
+        helper_environment: None,
     },
     ShippedEngine {
         id: "eloquence",

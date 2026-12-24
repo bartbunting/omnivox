@@ -368,6 +368,9 @@ pub fn print_help() {
     println!("    flite     Flite compact English companion (compiled-in SLT voice)");
     println!("    rutts     RuTTS compact Russian companion (built-in male and female voices)");
     println!("    clarus    Clarus multilingual formant-synthesis helper");
+    println!("    keynote   Keynote Gold English helper (BeSTspeech)");
+    println!("    klatter   Klatter English formant-synthesis helper");
+    println!("    glottis   Glottis TTS English helper with eight presets");
     println!("    tgspeechbox TGSpeechBox bundled formant-synthesis engine");
     println!("    mbrola    Opt-in en1 prototype (requires OMNIVOX_MBROLA_HELPER)");
     if cfg!(target_os = "windows") {

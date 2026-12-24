@@ -160,7 +160,7 @@ impl LoadedConfiguration {
                 }
             };
             let id = &manifest.engine_id;
-            if shipped::reserved(id) {
+            if shipped::reserved(id) && !shipped::accepts_local_manifest(id) {
                 self.diagnostics.push(at(
                     &path,
                     "engine ID is reserved by a shipped engine or alias",
