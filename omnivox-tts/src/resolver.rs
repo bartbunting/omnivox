@@ -155,7 +155,7 @@ pub fn resolve_voice(
     )
 }
 
-/// Resolve a logical voice while excluding engines that cannot preserve TEXT.
+/// Resolve a logical voice while excluding choices that cannot preserve TEXT.
 pub fn resolve_voice_for_text(
     engines: &[EngineDescriptor],
     definition: &LogicalVoiceDefinition,
@@ -363,8 +363,8 @@ fn evaluate_selector(
         VoiceSelector::EngineDefault { engine_id } => {
             let engine = find_usable_engine(engines, engine_id, permissions)?;
             let voice = choose_voice(engine, None, None)?;
-            ensure_text_supported(engine, text)?;
-            Ok(voice)
+            ensure_text_supported(engine, voice, text)?;
+            Ok(voice.id.clone())
         }
         VoiceSelector::Properties {
             engine_id,
@@ -374,8 +374,8 @@ fn evaluate_selector(
             if let Some(engine_id) = engine_id {
                 let engine = find_usable_engine(engines, engine_id, permissions)?;
                 let voice = choose_voice(engine, language.as_deref(), *gender)?;
-                ensure_text_supported(engine, text)?;
-                Ok(voice)
+                ensure_text_supported(engine, voice, text)?;
+                Ok(voice.id.clone())
             } else {
                 choose_across_engines(
                     engines,
@@ -403,8 +403,8 @@ fn evaluate_exact(
 
     match &voice.availability {
         Availability::Available => {
-            ensure_text_supported(engine, text)?;
-            Ok(voice.id.clone())
+            ensure_text_supported(engine, &voice, text)?;
+            Ok(voice.id)
         }
         Availability::Unavailable { reason } => Err(ResolutionFailure::VoiceUnavailable {
             id: id.clone(),
@@ -453,19 +453,100 @@ fn find_usable_engine<'a>(
 
 fn ensure_text_supported(
     engine: &EngineDescriptor,
+    voice: &VoiceDescriptor,
     text: Option<&str>,
 ) -> Result<(), ResolutionFailure> {
-    match text.and_then(|text| text_failure(engine, text)) {
+    match text.and_then(|text| text_failure(engine, voice, text)) {
         Some(failure) => Err(failure),
         None => Ok(()),
     }
 }
 
-fn text_failure(engine: &EngineDescriptor, text: &str) -> Option<ResolutionFailure> {
+// Clarus accepts UTF-8 even when the active pack silently drops the letters.
+// Check the chosen voice, without excluding the other packs on that engine.
+fn unsupported_clarus_letter(voice: &VoiceDescriptor, text: &str) -> Option<(usize, char)> {
+    if voice.id.engine_id != "clarus" || text.is_ascii() {
+        return None;
+    }
+    let tag = voice.language.as_deref().unwrap_or_default();
+    let language = tag.split_once('-').map_or(tag, |(language, _)| language);
+    let japanese = language.eq_ignore_ascii_case("ja");
+    let korean = language.eq_ignore_ascii_case("ko");
+    let han = japanese || korean || language.eq_ignore_ascii_case("zh");
+    // Match the Han, Hiragana, Katakana and Hangul scripts used by the
+    // desktop routing rules. Common punctuation stays with its neighbours.
+    text.char_indices().find(|&(_, ch)| match ch as u32 {
+        // Hiragana and katakana, including half-width forms.
+        0x3041..=0x3096
+        | 0x309d..=0x309f
+        | 0x30a1..=0x30fa
+        | 0x30fd..=0x30ff
+        | 0x31f0..=0x31ff
+        | 0x32d0..=0x32fe
+        | 0x3300..=0x3357
+        | 0xff66..=0xff6f
+        | 0xff71..=0xff9d
+        | 0x1aff0..=0x1aff3
+        | 0x1aff5..=0x1affb
+        | 0x1affd..=0x1affe
+        | 0x1b000..=0x1b122
+        | 0x1b132
+        | 0x1b150..=0x1b152
+        | 0x1b155
+        | 0x1b164..=0x1b167
+        | 0x1f200 => !japanese,
+        // Hangul syllables and jamo, including compatibility forms.
+        0x1100..=0x11ff
+        | 0x302e..=0x302f
+        | 0x3131..=0x318e
+        | 0x3200..=0x321e
+        | 0x3260..=0x327e
+        | 0xa960..=0xa97c
+        | 0xac00..=0xd7a3
+        | 0xd7b0..=0xd7c6
+        | 0xd7cb..=0xd7fb
+        | 0xffa0..=0xffbe
+        | 0xffc2..=0xffc7
+        | 0xffca..=0xffcf
+        | 0xffd2..=0xffd7
+        | 0xffda..=0xffdc => !korean,
+        // Han is shared across the Chinese, Japanese and Korean packs.
+        0x2e80..=0x2e99
+        | 0x2e9b..=0x2ef3
+        | 0x2f00..=0x2fd5
+        | 0x3005
+        | 0x3007
+        | 0x3021..=0x3029
+        | 0x3038..=0x303b
+        | 0x3400..=0x4dbf
+        | 0x4e00..=0x9fff
+        | 0xf900..=0xfa6d
+        | 0xfa70..=0xfad9
+        | 0x16fe2..=0x16fe3
+        | 0x16ff0..=0x16ff1
+        | 0x20000..=0x2a6df
+        | 0x2a700..=0x2b739
+        | 0x2b740..=0x2b81d
+        | 0x2b820..=0x2cea1
+        | 0x2ceb0..=0x2ebe0
+        | 0x2ebf0..=0x2ee5d
+        | 0x2f800..=0x2fa1d
+        | 0x30000..=0x3134a
+        | 0x31350..=0x323af => !han,
+        _ => false,
+    })
+}
+
+fn text_failure(
+    engine: &EngineDescriptor,
+    voice: &VoiceDescriptor,
+    text: &str,
+) -> Option<ResolutionFailure> {
     engine
         .capabilities
         .text_repertoire
         .first_unsupported(text)
+        .or_else(|| unsupported_clarus_letter(voice, text))
         .map(
             |(utf8_offset, character)| ResolutionFailure::TextUnsupported {
                 engine_id: engine.id.clone(),
@@ -519,21 +600,21 @@ fn choose_across_matching(
         let Ok(voice) = choose_matching(engine, &matches) else {
             continue;
         };
-        if let Some(failure) = text.and_then(|text| text_failure(engine, text)) {
+        if let Some(failure) = text.and_then(|text| text_failure(engine, voice, text)) {
             first_text_failure.get_or_insert(failure);
             continue;
         }
-        return Ok(voice);
+        return Ok(voice.id.clone());
     }
 
     Err(first_text_failure.unwrap_or(ResolutionFailure::NoMatchingVoice))
 }
 
-fn choose_voice(
-    engine: &EngineDescriptor,
+fn choose_voice<'a>(
+    engine: &'a EngineDescriptor,
     language: Option<&str>,
     gender: Option<crate::contracts::VoiceGender>,
-) -> Result<PhysicalVoiceId, ResolutionFailure> {
+) -> Result<&'a VoiceDescriptor, ResolutionFailure> {
     choose_matching(engine, |voice| {
         language_matches(voice, language) && (gender.is_none() || voice.gender == gender)
     })
@@ -542,7 +623,7 @@ fn choose_voice(
 fn choose_matching(
     engine: &EngineDescriptor,
     matches: impl Fn(&VoiceDescriptor) -> bool,
-) -> Result<PhysicalVoiceId, ResolutionFailure> {
+) -> Result<&VoiceDescriptor, ResolutionFailure> {
     let mut voices: Vec<&VoiceDescriptor> = engine
         .voices
         .iter()
@@ -560,7 +641,7 @@ fn choose_matching(
 
     voices
         .first()
-        .map(|voice| voice.id.clone())
+        .copied()
         .ok_or(ResolutionFailure::NoMatchingVoice)
 }
 
@@ -912,6 +993,48 @@ mod tests {
                 codepoint: 0x65e5,
             } if engine_id == "eloquence"
         ));
+    }
+
+    #[test]
+    fn clarus_reports_the_first_skipped_letter_for_each_selector() {
+        let engines = [engine(
+            "clarus",
+            "english",
+            vec![voice("clarus", "english", "en-US")],
+        )];
+        for selector in [
+            exact("clarus", "english"),
+            VoiceSelector::EngineDefault {
+                engine_id: "clarus".into(),
+            },
+            VoiceSelector::Properties {
+                engine_id: Some("clarus".into()),
+                language: Some("en-US".into()),
+                gender: None,
+            },
+            VoiceSelector::Properties {
+                engine_id: None,
+                language: Some("en-US".into()),
+                gender: None,
+            },
+        ] {
+            let error = resolve_voice_for_text(
+                &engines,
+                &logical(vec![selector]),
+                &FallbackPolicy::default(),
+                "Élan「東京」",
+            )
+            .unwrap_err();
+            assert_eq!(
+                error.attempts[0].failure,
+                ResolutionFailure::TextUnsupported {
+                    engine_id: "clarus".into(),
+                    text_repertoire: TextRepertoire::Unicode,
+                    utf8_offset: "Élan「".len(),
+                    codepoint: u32::from('東'),
+                }
+            );
+        }
     }
 
     #[test]

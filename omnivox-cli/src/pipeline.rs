@@ -3016,7 +3016,7 @@ fn process_prepared_timeline(
         };
         let ctx = &span_ctx;
 
-        let split = logical_voice_routing.needs_script_windows(route.as_ref());
+        let split = logical_voice_routing.needs_script_windows(route.as_ref(), &span.chunks);
         let mut windows = span
             .chunks
             .into_iter()
@@ -3345,7 +3345,8 @@ pub fn process_batch(
                 );
                 speech_item_index += 1;
                 primary_window_index += 1;
-                let split = logical_voice_routing.needs_script_windows(logical_route.as_ref());
+                let split =
+                    logical_voice_routing.needs_script_windows(logical_route.as_ref(), &chunks);
                 let mut windows = chunks
                     .into_iter()
                     .flat_map(|chunk| script::windows(split, chunk, Vec::new()))

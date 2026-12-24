@@ -1,9 +1,9 @@
-//! Keep script-specific pronunciation local to an encoding fallback.
+//! Keep script-specific pronunciation local to a text fallback.
 
 use super::{LogicalRoute, LogicalVoiceRoutingSnapshot, VoiceResolution, VoiceSelector};
 use omnivox_core::text::PreparedSpeechChunk;
 use omnivox_tts::contracts::TextRepertoire;
-use omnivox_tts::resolver::{ResolutionFailure, ResolutionReason};
+use omnivox_tts::resolver::{resolve_voice_with_permissions, ResolutionFailure, ResolutionReason};
 use omnivox_tts::timeline_playback::TimelineChunkAction;
 use omnivox_tts::AnchorAffinity;
 use once_cell::sync::Lazy;
@@ -35,16 +35,43 @@ fn encoding_fallback(resolution: &VoiceResolution) -> bool {
 }
 
 impl LogicalVoiceRoutingSnapshot {
-    pub(crate) fn needs_script_windows(&self, route: Option<&LogicalRoute>) -> bool {
-        !self.has_language()
-            && route.is_some_and(|route| {
-                // A previous chunk may already have switched to the fallback engine.
-                encoding_fallback(&route.resolution)
-                    || self.inventory.iter().any(|engine| {
-                        engine.id == route.realized.engine_id
-                            && engine.capabilities.text_repertoire != TextRepertoire::Unicode
-                    })
-            })
+    pub(crate) fn needs_script_windows(
+        &self,
+        route: Option<&LogicalRoute>,
+        chunks: &[PreparedSpeechChunk],
+    ) -> bool {
+        let Some(route) = route.filter(|_| !self.has_language()) else {
+            return false;
+        };
+        // A previous chunk may already have switched to the fallback engine.
+        if encoding_fallback(&route.resolution) {
+            return true;
+        }
+        if route.realized.engine_id != "clarus" {
+            return self.inventory.iter().any(|engine| {
+                engine.id == route.realized.engine_id
+                    && engine.capabilities.text_repertoire != TextRepertoire::Unicode
+            });
+        }
+        // Keep a sentence together when the selected pack can read it all.
+        let Some(definition) = self
+            .definitions
+            .iter()
+            .find(|d| d.id == route.logical_voice_id)
+        else {
+            return false;
+        };
+        chunks.iter().any(|chunk| {
+            contains_letters(&chunk.text)
+                && !resolve_voice_with_permissions(
+                    &self.inventory,
+                    definition,
+                    &self.fallback_policy,
+                    Some(&chunk.text),
+                    &self.engine_permissions,
+                )
+                .is_ok_and(|resolution| resolution.realized == route.realized)
+        })
     }
 
     pub(super) fn prefer_script_voice(&self, resolution: &mut VoiceResolution, text: &str) {

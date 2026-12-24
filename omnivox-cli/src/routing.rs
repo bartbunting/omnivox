@@ -3082,6 +3082,93 @@ mod tests {
     }
 
     #[test]
+    fn clarus_routes_by_language_pack_without_disabling_other_choices() {
+        use omnivox_tts::resolver::language::{LanguageMatch, LanguageTier};
+        let en = "en-us:adult-male-1";
+        let ja = "ja-jp:adult-male-1";
+        let ko = "ko-kr:adult-male-1";
+        let zh = "zh-tw:adult-male-1";
+        let mut clarus = synthesis_engine_with_repertoire("clarus", en, TextRepertoire::Unicode);
+        let engine = &mut Arc::get_mut(&mut clarus).unwrap().descriptor;
+        for (id, tag) in [(ja, "ja-JP"), (ko, "ko-KR"), (zh, "zh-TW")] {
+            let mut voice = engine.voices[0].clone();
+            voice.id.voice_id = id.into();
+            voice.language = Some(tag.into());
+            engine.voices.push(voice);
+        }
+        let mut engines = EngineRegistry::new();
+        engines.register(clarus).unwrap();
+        register_engine(&mut engines, "espeak", &["en"]);
+        let mut reading = definition(vec![
+            exact("clarus", en),
+            exact("clarus", ja),
+            exact("clarus", ko),
+            exact("clarus", zh),
+        ]);
+        reading.id = "default".into();
+        let routes = snapshot(&engines, reading.clone(), FallbackPolicy::default());
+        let mut route = routes.initial_route("default", &engines).unwrap();
+        for (text, expected) in [
+            ("café", en),
+            ("東京です", ja),
+            ("안녕하세요", ko),
+            ("東京", ja),
+            ("ｶﾀｶﾅ", ja),
+            ("resume", en),
+        ] {
+            route = routes.route_for_text(&route, text, &engines).unwrap();
+            assert_eq!(
+                route.realized,
+                PhysicalVoiceId::new("clarus", expected),
+                "{text}"
+            );
+        }
+        for (id, supported, unsupported) in [
+            (en, "e\u{301}lan", "中文"),
+            (ja, "東京", "한글"),
+            (ko, "서울 漢字", "カナ"),
+            (zh, "中文", "かな"),
+        ] {
+            reading.preferences = vec![exact("clarus", id)];
+            let exact = snapshot(&engines, reading.clone(), FallbackPolicy::default());
+            let route = exact.initial_route("default", &engines).unwrap();
+            assert!(
+                exact.route_for_text(&route, unsupported, &engines).is_err(),
+                "{id}"
+            );
+            let restored = exact.route_for_text(&route, supported, &engines).unwrap();
+            assert_eq!(restored.realized.voice_id, id);
+        }
+
+        // An explicit reading language overrides the default reading for Han.
+        let mut requested = routes;
+        requested.set_language(
+            LanguageRequest {
+                requested: "zh-TW".into(),
+                on_missing: MissingLanguage::Pause,
+                tiers: vec![LanguageTier {
+                    tag: "zh-TW".into(),
+                    matching: LanguageMatch::Exact,
+                    voices: vec![PhysicalVoiceId::new("clarus", zh)],
+                }],
+            },
+            21,
+        );
+        let route = requested.initial_route("default", &engines).unwrap();
+        assert_eq!(
+            requested
+                .route_for_text(&route, "東京", &engines)
+                .unwrap()
+                .realized
+                .voice_id,
+            zh
+        );
+        assert!(requested
+            .route_for_text(&route, "안녕하세요", &engines)
+            .is_err());
+    }
+
+    #[test]
     fn repertoire_routing_returns_to_preferred_engine_for_compatible_text() {
         let helper =
             synthesis_engine_with_repertoire("eloquence", "v1", TextRepertoire::Windows1252);

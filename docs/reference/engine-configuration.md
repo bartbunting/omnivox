@@ -955,9 +955,14 @@ Matching across engines follows preferred engine order, then engine ID; within
 an engine it prefers a matching default voice, then voice ID. It does not rank
 regional variants or discover the text's language.
 
-When an engine cannot encode Han, kana or Hangul, desktop Omnivox separates
+When a voice cannot read Han, kana or Hangul, desktop Omnivox separates
 those characters from surrounding speech. For example, Eloquence can read
 the English words on either side of a name while eSpeak reads the name.
+Clarus accepts Unicode in every pack. Omnivox also checks the selected
+pack. Japanese, Korean and Mandarin can read Han. Kana requires Japanese
+and Hangul requires Korean. Another saved Clarus voice can therefore read
+the name before Omnivox tries the fallback engines.
+
 If routing selects an engine default as a fallback, Omnivox looks for an
 available voice on that engine. It tries Japanese for text containing kana,
 Korean for text containing Hangul and Mandarin for Han alone. If both kana

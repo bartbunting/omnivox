@@ -30,6 +30,12 @@ Mandarin Chinese for mainland China and Taiwan. Listing voices uses the
 catalogue for the pinned build. By default, the helper loads each dictionary the
 first time it speaks that language.
 
+For mixed text, put a second voice in your saved choices. For example, put
+a Japanese voice after US English to read Japanese names in an English
+sentence. Desktop Omnivox tries the next choice for letters the first pack
+would skip, then returns to English. If you need a specific reading for
+shared Chinese and Japanese characters, [choose a reading language](../protocols/presentation-timeline.md#reading-language-version-8).
+
 You can change rate, pitch, pitch range and volume. US English Adult Male 1
 follows the [Eloquence reference](../rate-audits/README.md#clarus)
 within 2% at the measured rates through `1.5`. For faster reading, try the

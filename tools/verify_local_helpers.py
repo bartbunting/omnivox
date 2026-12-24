@@ -15,7 +15,7 @@ import time
 
 import audit_speech_rates as rates
 from benchmark_server import (
-    BENCHMARK_LOGICAL_VOICE_ID, MARKER_PREFIX, IdentitySequence, ServerSession,
+    BENCHMARK_LOGICAL_VOICE_ID, MARKER_PREFIX, TRACKED_PREFIX, IdentitySequence, ServerSession,
     configure_exact_voice, decode_record, execute_case, require_completed, timeline_for_case,
 )
 from build_local_helpers import ENGINES, OUT, WINDOWS, native_path
@@ -117,6 +117,55 @@ def verify_recovery(server: Path, work: Path, engine: str, helper: Path) -> None
     print(f"{engine} passed failure, independent eSpeak and live recovery")
 
 
+def verify_clarus_routing(command: list[str]) -> None:
+    """Require source starts for the entire text, including the fallback and return."""
+    session = ServerSession([*command, "--engine", "espeak"], None, 30)
+    voice = "en-us:adult-male-1"
+    english = ("clarus", voice)
+    japanese = ("clarus", "ja-jp:adult-male-1")
+    try:
+        session.negotiate(1)
+        reply, _ = session.request_control(dict(
+            protocol_version=1, request_id=2, type="register_logical_voices", registry_generation=1,
+            definitions=[dict(id=name, language=None, acss={}, effects={}, preferences=[
+                dict(kind="exact", engine_id="clarus", voice_id=preset)])
+                for name, preset in (("reading", voice), ("japanese", japanese[1]))],
+            fallback_policy=dict(preferred_engines=[], allow_same_language_on_requested_engine=False,
+                                 global_default=None, fallback_engines=["espeak"]),
+        ))
+        require(reply["type"] == "logical_voices_registered", "Clarus registration failed")
+        ids = IdentitySequence()
+        intact = "start 東京です end"
+        cases = [("japanese", intact, [(intact, japanese)])]
+        for word, fallback in (("中文", "sit/cmn"), ("東京に行く", "jpx/ja"), ("안녕하세요", "ko")):
+            other = ("espeak", f"espeak:{fallback}")
+            cases.append(("reading", word, [(word, other)]))
+            cases.append(("reading", f"start {word} end", [("start", english), (word, other), ("end", english)]))
+        for name, text, expected in cases:
+            timeline = timeline_for_case("word", *ids.next(), logical_voice_id=name)
+            timeline["spans"][0]["text"] = text
+            dispatch = timeline["dispatch_id"]
+            session.send_timeline(timeline)
+            starts = []
+            deadline = time.monotonic() + session.timeout
+            while True:
+                _, line = session.receive_line(deadline)
+                if line.startswith(TRACKED_PREFIX):
+                    require(line == f"{TRACKED_PREFIX}{dispatch} completed", f"routing failed: {line}")
+                    break
+                if line.startswith(MARKER_PREFIX):
+                    event = decode_record(line[len(MARKER_PREFIX):])
+                    if event["type"] == "utterance_started":
+                        require(event["dispatch_id"] == dispatch, "unexpected playback dispatch")
+                        actual = event["actual_voice"]
+                        starts.append((event["text"].strip(), (actual["engine_id"], actual["voice_id"])))
+            require(starts == expected, f"unexpected playback for {text!r}: {starts}")
+    finally:
+        session.close()
+    require(session.process.returncode == 0, "Clarus routing server failed to shut down")
+    print("Clarus mixed text, script fallback and return to the selected voice passed")
+
+
 def verify_local_registration(server: Path, work: Path, engine: str) -> None:
     """A local manifest must win, with an actionable failure and no silent substitution."""
     windows = server.suffix.lower() == ".exe"
@@ -210,6 +259,7 @@ def verify(server: Path, engines: list[str], work: Path, bundled_target: str | N
         require(len(hashes) == len(probes), f"{engine} returned identical recordings")
     if bundled_target:
         from verify_clarus import verify as verify_clarus
+        verify_clarus_routing(command)
         verify_clarus(server, work, bundled_target)
 
 
